@@ -2,11 +2,29 @@
 
 import Image from "next/image";
 import { FormEvent, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
+import {
+    AlertTriangle,
+    ArrowUp,
+    Check,
+    ChevronDown,
+    Copy,
+    History,
+    ImageIcon,
+    Loader2,
+    Menu,
+    MessageSquare,
+    Pencil,
+    Plus,
+    Sparkles,
+    Square,
+    X,
+} from "lucide-react";
 import {
     askChatStream,
     ChatCitation,
@@ -20,12 +38,147 @@ import {
     renameChatSession,
 } from "@/lib/api-client";
 import { BottomSheet } from "@/components/BottomSheet";
+import { useDashboardShell } from "@/components/DashboardShellContext";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Select } from "@/components/ui/Input";
 
 function generateTempId(prefix: string): string {
     return `${prefix}-${Date.now()}`;
 }
 
+interface ChatSidebarContentProps {
+    subjects: Subject[];
+    sessions: ChatSession[];
+    currentSessionId: string | null;
+    subjectFilter: string;
+    editingSessionId: string | null;
+    editingTitle: string;
+    isRenaming: boolean;
+    onStartNewChat: () => void;
+    onChangeSubjectFilter: (value: string) => void;
+    onSelectSession: (sessionId: string) => void;
+    onStartRename: (session: ChatSession) => void;
+    onChangeEditingTitle: (value: string) => void;
+    onCancelRename: () => void;
+    onSubmitRename: (e: FormEvent, sessionId: string) => void;
+}
+
+function ChatSidebarContent({
+    subjects,
+    sessions,
+    currentSessionId,
+    subjectFilter,
+    editingSessionId,
+    editingTitle,
+    isRenaming,
+    onStartNewChat,
+    onChangeSubjectFilter,
+    onSelectSession,
+    onStartRename,
+    onChangeEditingTitle,
+    onCancelRename,
+    onSubmitRename,
+}: ChatSidebarContentProps) {
+    return (
+        <div className="flex flex-1 min-h-0 flex-col border-t border-border">
+            <div className="p-3 pb-2">
+                <Button
+                    type="button"
+                    variant="primary"
+                    size="md"
+                    onClick={onStartNewChat}
+                    className="w-full"
+                >
+                    <Plus className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                    New chat
+                </Button>
+            </div>
+
+            <div className="px-3 py-2">
+                <label className="block px-1 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    Search scope
+                </label>
+                <Select
+                    value={subjectFilter}
+                    onChange={(e) => onChangeSubjectFilter(e.target.value)}
+                    className="mt-1.5 h-9 px-2.5 py-1 text-xs"
+                >
+                    <option value="">All subjects</option>
+                    {subjects.map((s) => (
+                        <option key={s.id} value={s.id}>
+                            {s.name}
+                        </option>
+                    ))}
+                </Select>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto px-3 pb-3 pt-1">
+                <p className="px-1 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    History
+                </p>
+                <div className="mt-1.5 space-y-0.5">
+                    {sessions.length === 0 ? (
+                        <p className="px-1 py-2 text-xs text-ink-muted">No conversations yet.</p>
+                    ) : (
+                        sessions.map((session) => (
+                            <div key={session.sessionId} className="group relative flex items-center">
+                                {editingSessionId === session.sessionId ? (
+                                    <form
+                                        onSubmit={(e) => onSubmitRename(e, session.sessionId)}
+                                        className="flex w-full items-center gap-1.5 py-1"
+                                    >
+                                        <input
+                                            autoFocus
+                                            value={editingTitle}
+                                            onChange={(e) => onChangeEditingTitle(e.target.value)}
+                                            className="h-8 flex-1 rounded-lg border border-primary bg-surface px-2.5 text-xs text-ink outline-none focus:ring-2 focus:ring-primary/15"
+                                            disabled={isRenaming}
+                                            onBlur={onCancelRename}
+                                        />
+                                    </form>
+                                ) : (
+                                    <>
+                                        <button
+                                            type="button"
+                                            onClick={() => onSelectSession(session.sessionId)}
+                                            className={`flex flex-1 min-w-0 items-center rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors cursor-pointer ${
+                                                currentSessionId === session.sessionId
+                                                    ? "bg-primary-soft font-medium text-primary"
+                                                    : "text-ink-secondary hover:bg-surface-hover hover:text-ink"
+                                            }`}
+                                        >
+                                            <MessageSquare
+                                                className="mr-2 h-3.5 w-3.5 shrink-0 opacity-70"
+                                                strokeWidth={1.75}
+                                            />
+                                            <span className="truncate pr-6">
+                                                {session.title || "New conversation"}
+                                            </span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => onStartRename(session)}
+                                            className="absolute right-1.5 opacity-0 group-hover:opacity-100 rounded-md border border-border bg-surface p-1 text-ink-muted hover:text-primary transition-opacity cursor-pointer"
+                                            title="Rename"
+                                            aria-label="Rename"
+                                        >
+                                            <Pencil className="h-3 w-3" strokeWidth={1.75} />
+                                        </button>
+                                    </>
+                                )}
+                            </div>
+                        ))
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+}
+
 export default function ChatPage() {
+    const { sidebarSlotEl, isSidebarCollapsed, expandSidebar } = useDashboardShell();
+
     const [subjects, setSubjects] = useState<Subject[]>([]);
     const [sessions, setSessions] = useState<ChatSession[]>([]);
     const [messages, setMessages] = useState<ChatHistoryMessage[]>([]);
@@ -47,14 +200,18 @@ export default function ChatPage() {
     const typewriterTimerRef = useRef<NodeJS.Timeout | null>(null);
     const isStreamCompletedRef = useRef<boolean>(false);
     const activeAssistantIdRef = useRef<string | null>(null);
-    
+
     // Rename state
     const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
     const [editingTitle, setEditingTitle] = useState("");
     const [isRenaming, setIsRenaming] = useState(false);
 
     // Stores the last failed send payload so it can be retried inline
-    const [failedPayload, setFailedPayload] = useState<{ question: string; sessionId: string | null; subjectId: string | null } | null>(null);
+    const [failedPayload, setFailedPayload] = useState<{
+        question: string;
+        sessionId: string | null;
+        subjectId: string | null;
+    } | null>(null);
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const chatContainerRef = useRef<HTMLDivElement>(null);
     const abortControllerRef = useRef<AbortController | null>(null);
@@ -261,7 +418,7 @@ export default function ChatPage() {
                         setStreamingMessageId(null);
                     },
                 },
-                abortController.signal,
+                abortController.signal
             );
         } catch (sendError: unknown) {
             stopTypewriter();
@@ -291,7 +448,8 @@ export default function ChatPage() {
                     })
                 );
             } else {
-                const errorText = sendError instanceof Error ? sendError.message : "Could not send question.";
+                const errorText =
+                    sendError instanceof Error ? sendError.message : "Could not send question.";
                 setMessages((current) =>
                     current.map((m) =>
                         m.messageId === assistantId
@@ -374,7 +532,7 @@ export default function ChatPage() {
                         setStreamingMessageId(null);
                     },
                 },
-                abortController.signal,
+                abortController.signal
             );
         } catch (retryError: unknown) {
             stopTypewriter();
@@ -399,7 +557,8 @@ export default function ChatPage() {
                     })
                 );
             } else {
-                const errorText = retryError instanceof Error ? retryError.message : "Could not send question.";
+                const errorText =
+                    retryError instanceof Error ? retryError.message : "Could not send question.";
                 setMessages((current) =>
                     current.map((m) =>
                         m.messageId === assistantId
@@ -426,7 +585,7 @@ export default function ChatPage() {
         });
     }, []);
 
-    async function handleRenameSubmit(e: React.FormEvent, sessionId: string) {
+    async function handleRenameSubmit(e: FormEvent, sessionId: string) {
         e.preventDefault();
         const trimmed = editingTitle.trim();
         setIsRenaming(true);
@@ -447,152 +606,104 @@ export default function ChatPage() {
         }
     }, [messages]);
 
-    if (!subjects && !sessions) {
-        return (
-            <div className="flex h-full items-center justify-center text-sm text-[#727687]">
-                Loading…
-            </div>
-        );
-    }
+    const activeSessionTitle = currentSessionId
+        ? sessions.find((s) => s.sessionId === currentSessionId)?.title || "Chat"
+        : "New conversation";
+    const activeSubject = subjectFilter ? subjects.find((s) => s.id === subjectFilter) : null;
+
     return (
-        <div className="flex h-full flex-col md:flex-row">
-            {/* ── Sessions sidebar (Desktop) ── */}
-            <aside className="hidden md:flex w-64 shrink-0 flex-col border-r border-[#e2e8f0] bg-white">
-                <div className="border-b border-[#e2e8f0] px-4 py-4">
-                    <button
-                        onClick={startNewChat}
-                        className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#0050cb] py-2.5 text-sm font-semibold text-white hover:bg-[#0066ff] transition-colors"
-                    >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-                        </svg>
-                        New chat
-                    </button>
-                </div>
-
-                <div className="px-3 py-3">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#727687] px-2">
-                        Search scope
-                    </label>
-                    <select
-                        value={subjectFilter}
-                        onChange={(e) => setSubjectFilter(e.target.value)}
-                        className="mt-1.5 h-9 w-full rounded-lg border border-[#e2e8f0] bg-[#f9f9ff] px-2.5 text-sm text-[#424656] outline-none transition focus:border-[#0050cb]"
-                    >
-                        <option value="">All subjects</option>
-                        {subjects.map((s) => (
-                            <option key={s.id} value={s.id}>{s.name}</option>
-                        ))}
-                    </select>
-                </div>
-
-                <div className="flex-1 overflow-y-auto px-3 pb-3">
-                    <p className="px-2 text-[11px] font-semibold uppercase tracking-wider text-[#727687]">
-                        History
-                    </p>
-                    <div className="mt-2 space-y-0.5">
-                        {sessions.length === 0 ? (
-                            <p className="px-2 py-2 text-sm text-[#727687]">No conversations yet.</p>
-                        ) : (
-                            sessions.map((session) => (
-                                <div key={session.sessionId} className="group relative flex items-center">
-                                    {editingSessionId === session.sessionId ? (
-                                        <form onSubmit={(e) => handleRenameSubmit(e, session.sessionId)} className="flex w-full items-center gap-2 px-2 py-1">
-                                            <input
-                                                autoFocus
-                                                value={editingTitle}
-                                                onChange={(e) => setEditingTitle(e.target.value)}
-                                                className="h-8 flex-1 rounded-md border border-[#0050cb] px-2 text-sm outline-none"
-                                                disabled={isRenaming}
-                                                onBlur={() => setEditingSessionId(null)}
-                                            />
-                                        </form>
-                                    ) : (
-                                        <>
-                                            <button
-                                                onClick={() => handleSelectSession(session.sessionId)}
-                                                className={`flex flex-1 items-center rounded-lg px-3 py-2.5 text-left text-sm transition-colors ${
-                                                    currentSessionId === session.sessionId
-                                                        ? "bg-[#e7eeff] font-medium text-[#0050cb]"
-                                                        : "text-[#424656] hover:bg-[#f0f3ff]"
-                                                }`}
-                                            >
-                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="mr-2 shrink-0 opacity-60">
-                                                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-                                                </svg>
-                                                <span className="truncate pr-6">{session.title || "New conversation"}</span>
-                                            </button>
-                                            <button
-                                                onClick={() => {
-                                                    setEditingSessionId(session.sessionId);
-                                                    setEditingTitle(session.title || "");
-                                                }}
-                                                className="absolute right-2 opacity-0 group-hover:opacity-100 p-1.5 text-[#727687] hover:text-[#0050cb] transition-opacity bg-white rounded-md shadow-sm border border-[#e2e8f0]"
-                                                title="Rename"
-                                            >
-                                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-                                                </svg>
-                                            </button>
-                                        </>
-                                    )}
-                                </div>
-                            ))
-                        )}
-                    </div>
-                </div>
-            </aside>
+        <div className="flex h-full flex-col">
+            {/* Portal Desktop Chat Sidebar into Unified Left Sidebar */}
+            {sidebarSlotEl &&
+                !isSidebarCollapsed &&
+                createPortal(
+                    <ChatSidebarContent
+                        subjects={subjects}
+                        sessions={sessions}
+                        currentSessionId={currentSessionId}
+                        subjectFilter={subjectFilter}
+                        editingSessionId={editingSessionId}
+                        editingTitle={editingTitle}
+                        isRenaming={isRenaming}
+                        onStartNewChat={startNewChat}
+                        onChangeSubjectFilter={setSubjectFilter}
+                        onSelectSession={handleSelectSession}
+                        onStartRename={(session) => {
+                            setEditingSessionId(session.sessionId);
+                            setEditingTitle(session.title || "");
+                        }}
+                        onChangeEditingTitle={setEditingTitle}
+                        onCancelRename={() => setEditingSessionId(null)}
+                        onSubmitRename={handleRenameSubmit}
+                    />,
+                    sidebarSlotEl
+                )}
 
             {/* ── Chat area ── */}
-            <div className="flex flex-1 flex-col overflow-hidden relative bg-white">
-                {/* Desktop Chat Header */}
-                <div className="hidden md:flex shrink-0 items-center border-b border-[#e2e8f0] bg-white px-6 py-3">
-                    <h2 className="text-lg font-bold text-[#111c2d]">
-                        {currentSessionId
-                            ? sessions.find(s => s.sessionId === currentSessionId)?.title || "Chat"
-                            : "New conversation"}
-                    </h2>
+            <div className="relative flex flex-1 min-h-0 flex-col overflow-hidden bg-surface">
+                {/* Slim Desktop Chat Header */}
+                <div className="hidden md:flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border bg-surface px-6">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                        <h2 className="truncate text-base font-semibold text-ink tracking-tight">
+                            {activeSessionTitle}
+                        </h2>
+                        {activeSubject && (
+                            <Badge variant="primary" dot className="shrink-0">
+                                {activeSubject.name}
+                            </Badge>
+                        )}
+                    </div>
+                    {isSidebarCollapsed && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={expandSidebar}
+                            className="shrink-0"
+                        >
+                            <History className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            Show history
+                        </Button>
+                    )}
                 </div>
 
                 {/* Mobile controls (Subject filter + New Chat + History) */}
-                <div className="md:hidden flex flex-col border-b border-[#e2e8f0] bg-white shrink-0">
-                    {/* Row 1: session title centered */}
+                <div className="md:hidden flex flex-col border-b border-border bg-surface shrink-0">
                     <div className="flex items-center gap-2 px-3 pt-2.5 pb-1">
                         <button
+                            type="button"
                             onClick={() => setShowHistorySheet(true)}
-                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#424656] active:bg-[#f0f3ff] transition-colors"
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-secondary active:bg-surface-subtle transition-colors cursor-pointer"
                             aria-label="History"
                         >
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                <line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/>
-                            </svg>
+                            <Menu className="h-5 w-5" strokeWidth={1.75} />
                         </button>
 
-                        <h2 className="flex-1 text-center text-[15px] font-semibold text-[#111c2d] truncate">
+                        <h2 className="flex-1 truncate text-center text-[15px] font-semibold text-ink">
                             {currentSessionId
-                                ? sessions.find(s => s.sessionId === currentSessionId)?.title || "Chat"
+                                ? sessions.find((s) => s.sessionId === currentSessionId)?.title ||
+                                  "Chat"
                                 : "New chat"}
                         </h2>
 
                         <button
+                            type="button"
                             onClick={startNewChat}
-                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#0050cb] active:bg-[#e7eeff] transition-colors"
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-primary active:bg-primary-soft transition-colors cursor-pointer"
                             aria-label="New chat"
                         >
-                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                                <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-                            </svg>
+                            <Plus className="h-5 w-5" strokeWidth={1.75} />
                         </button>
                     </div>
 
-                    {/* Row 2: subject filter as compact pill row */}
                     <div className="flex gap-1.5 overflow-x-auto no-scrollbar px-3 pb-2.5 pt-0.5">
                         <button
+                            type="button"
                             onClick={() => setSubjectFilter("")}
-                            className={`shrink-0 h-7 rounded-full px-3 text-[11px] font-semibold transition-colors active:scale-95 ${
+                            className={`shrink-0 h-7 rounded-full px-3 text-[11px] font-semibold transition-colors active:scale-95 cursor-pointer ${
                                 subjectFilter === ""
-                                    ? "bg-[#0050cb] text-white"
-                                    : "bg-[#f0f3ff] text-[#424656]"
+                                    ? "bg-primary text-white"
+                                    : "bg-surface-subtle text-ink-secondary"
                             }`}
                         >
                             All
@@ -600,11 +711,12 @@ export default function ChatPage() {
                         {subjects.map((s) => (
                             <button
                                 key={s.id}
+                                type="button"
                                 onClick={() => setSubjectFilter(s.id)}
-                                className={`shrink-0 h-7 rounded-full px-3 text-[11px] font-semibold transition-colors active:scale-95 ${
+                                className={`shrink-0 h-7 rounded-full px-3 text-[11px] font-semibold transition-colors active:scale-95 cursor-pointer ${
                                     subjectFilter === s.id
-                                        ? "bg-[#0050cb] text-white"
-                                        : "bg-[#f0f3ff] text-[#424656]"
+                                        ? "bg-primary text-white"
+                                        : "bg-surface-subtle text-ink-secondary"
                                 }`}
                             >
                                 {s.name}
@@ -615,41 +727,49 @@ export default function ChatPage() {
 
                 {/* Error banner */}
                 {error && (
-                    <div className="mx-4 md:mx-6 mt-4 rounded-xl border border-[#ffdad6] bg-[#fff5f5] px-4 py-3 text-sm text-[#93000a]">
-                        {error}
+                    <div className="mx-4 md:mx-6 mt-4 flex items-center gap-2.5 rounded-xl border border-danger/30 bg-danger-soft/50 px-4 py-3 text-sm text-danger-ink">
+                        <AlertTriangle className="h-4 w-4 shrink-0 text-danger" strokeWidth={1.75} />
+                        <span>{error}</span>
                     </div>
                 )}
 
                 {/* Messages */}
-                <div ref={chatContainerRef} onScroll={handleScroll} className="flex-1 overflow-y-auto px-4 md:px-8 py-6">
+                <div
+                    ref={chatContainerRef}
+                    onScroll={handleScroll}
+                    className="flex-1 overflow-y-auto px-4 md:px-6 py-6"
+                >
                     {isLoadingHistory ? (
                         <div className="flex h-full items-center justify-center">
-                            <p className="text-sm text-[#727687]">Loading conversation…</p>
+                            <p className="text-sm text-ink-muted">Loading conversation…</p>
                         </div>
                     ) : messages.length === 0 ? (
-                        <div className="flex h-full flex-col items-center justify-center text-center">
-                            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#e7eeff]">
-                                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#0050cb" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-                                </svg>
+                        <div className="flex h-full flex-col items-center justify-center px-4 text-center">
+                            <div className="flex h-14 w-14 items-center justify-center rounded-xl border border-border bg-primary-soft text-primary">
+                                <Sparkles className="h-6 w-6" strokeWidth={1.75} />
                             </div>
-                            <p className="mt-4 text-base font-semibold text-[#111c2d]">What do you want to ask about your notes?</p>
-                            <p className="mt-1 text-sm text-[#727687]">Answers will cite the exact photos you uploaded.</p>
+                            <p className="mt-4 text-base font-semibold text-ink">
+                                What do you want to ask about your notes?
+                            </p>
+                            <p className="mt-1 max-w-sm text-sm text-ink-muted">
+                                Answers will cite the exact photos you uploaded.
+                            </p>
                         </div>
                     ) : (
-                        <div className="space-y-6 max-w-3xl mx-auto w-full">
+                        <div className="mx-auto w-full max-w-3xl space-y-6">
                             {messages.map((message) => {
                                 const isError = message.content.startsWith("__error__");
                                 const displayContent = isError
                                     ? message.content.replace("__error__", "")
                                     : message.content;
-                                const isStreamingThis = isStreaming && message.messageId === streamingMessageId;
+                                const isStreamingThis =
+                                    isStreaming && message.messageId === streamingMessageId;
                                 const isSourcesOpen = !!openSourcesMap[message.messageId];
 
                                 if (message.role === "user") {
                                     return (
                                         <div key={message.messageId} className="flex justify-end">
-                                            <div className="max-w-[85%] md:max-w-xl rounded-2xl bg-[#f1f5f9] px-4 py-2.5 text-sm text-[#0f172a] leading-relaxed shadow-xs">
+                                            <div className="max-w-[85%] md:max-w-xl rounded-2xl rounded-tr-sm bg-surface-subtle px-4 py-2.5 text-sm text-ink leading-relaxed">
                                                 {displayContent}
                                             </div>
                                         </div>
@@ -657,24 +777,34 @@ export default function ChatPage() {
                                 }
 
                                 return (
-                                    <div key={message.messageId} className="flex flex-col w-full group">
+                                    <div
+                                        key={message.messageId}
+                                        className="group flex w-full flex-col"
+                                    >
                                         {isError ? (
-                                            <div className="rounded-xl border border-[#ffdad6] bg-[#fff5f5] px-4 py-3 text-sm text-[#93000a] flex items-center justify-between gap-3">
-                                                <span>⚠ {displayContent}</span>
+                                            <div className="flex items-center justify-between gap-3 rounded-xl border border-danger/30 bg-danger-soft/50 px-4 py-3 text-sm text-danger-ink">
+                                                <div className="flex items-center gap-2.5 min-w-0">
+                                                    <AlertTriangle
+                                                        className="h-4 w-4 shrink-0 text-danger"
+                                                        strokeWidth={1.75}
+                                                    />
+                                                    <span>{displayContent}</span>
+                                                </div>
                                                 {failedPayload && (
-                                                    <button
+                                                    <Button
                                                         type="button"
+                                                        size="sm"
                                                         onClick={handleRetry}
                                                         disabled={isSending || isStreaming}
-                                                        className="shrink-0 rounded-md bg-[#0050cb] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#0066ff] disabled:opacity-50 transition-colors"
+                                                        className="shrink-0"
                                                     >
                                                         Retry
-                                                    </button>
+                                                    </Button>
                                                 )}
                                             </div>
                                         ) : (
                                             <>
-                                                <div className="prose prose-slate max-w-none text-sm text-[#0f172a] leading-relaxed prose-p:my-2 prose-pre:my-2 prose-pre:bg-[#f8fafc] prose-pre:text-[#0f172a] prose-pre:border prose-pre:border-[#e2e8f0]">
+                                                <div className="prose prose-slate max-w-none text-sm text-ink leading-relaxed prose-p:my-2 prose-pre:my-2 prose-pre:border prose-pre:border-border prose-pre:bg-canvas prose-pre:text-ink">
                                                     {displayContent ? (
                                                         <ReactMarkdown
                                                             remarkPlugins={[remarkGfm, remarkMath]}
@@ -684,81 +814,111 @@ export default function ChatPage() {
                                                         </ReactMarkdown>
                                                     ) : null}
                                                     {isStreamingThis && (
-                                                        <span className="inline-block animate-pulse font-bold text-[#0050cb] select-none ml-0.5">
+                                                        <span className="ml-0.5 inline-block animate-pulse select-none font-bold text-primary">
                                                             ▍
                                                         </span>
                                                     )}
                                                 </div>
 
                                                 {/* Citations / Sources collapsible dropdown */}
-                                                {!isError && message.role === "assistant" && message.citations && message.citations.length > 0 && (
-                                                    <div className="mt-3">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => toggleSources(message.messageId)}
-                                                            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-[#64748b] hover:text-[#0f172a] hover:bg-[#f1f5f9] transition-all"
-                                                        >
-                                                            <span>Source</span>
-                                                            <svg
-                                                                width="12"
-                                                                height="12"
-                                                                viewBox="0 0 24 24"
-                                                                fill="none"
-                                                                stroke="currentColor"
-                                                                strokeWidth="2.5"
-                                                                strokeLinecap="round"
-                                                                strokeLinejoin="round"
-                                                                className={`transition-transform duration-200 ${isSourcesOpen ? "rotate-180" : ""}`}
+                                                {!isError &&
+                                                    message.role === "assistant" &&
+                                                    message.citations &&
+                                                    message.citations.length > 0 && (
+                                                        <div className="mt-3">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    toggleSources(message.messageId)
+                                                                }
+                                                                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-canvas px-2.5 py-1 text-xs font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink transition-colors cursor-pointer"
                                                             >
-                                                                <polyline points="6 9 12 15 18 9" />
-                                                            </svg>
-                                                        </button>
+                                                                <ImageIcon
+                                                                    className="h-3.5 w-3.5 text-ink-muted"
+                                                                    strokeWidth={1.75}
+                                                                />
+                                                                <span>
+                                                                    Sources ({message.citations.length})
+                                                                </span>
+                                                                <ChevronDown
+                                                                    className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                                                                        isSourcesOpen
+                                                                            ? "rotate-180"
+                                                                            : ""
+                                                                    }`}
+                                                                    strokeWidth={1.75}
+                                                                />
+                                                            </button>
 
-                                                        {isSourcesOpen && (
-                                                            <div className="mt-2 flex flex-wrap gap-2.5 pt-1">
-                                                                {message.citations.map((citation, idx) => (
-                                                                    <button
-                                                                        key={citation.chunkId}
-                                                                        type="button"
-                                                                        onClick={() => setPreviewCitation(citation)}
-                                                                        className="group relative h-20 w-20 overflow-hidden rounded-xl border border-[#e2e8f0] bg-white shadow-xs transition-all hover:border-[#0050cb] hover:shadow-md hover:scale-105 active:scale-95 cursor-pointer"
-                                                                        title={`View source citation ${idx + 1}`}
-                                                                    >
-                                                                        <Image
-                                                                            src={citation.imageUrl}
-                                                                            alt={`Source ${idx + 1}`}
-                                                                            fill
-                                                                            unoptimized
-                                                                            className="object-cover transition-transform group-hover:scale-110"
-                                                                        />
-                                                                    </button>
-                                                                ))}
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                )}
+                                                            {isSourcesOpen && (
+                                                                <div className="mt-2 flex flex-wrap gap-2.5 pt-1">
+                                                                    {message.citations.map(
+                                                                        (citation, idx) => (
+                                                                            <button
+                                                                                key={
+                                                                                    citation.chunkId
+                                                                                }
+                                                                                type="button"
+                                                                                onClick={() =>
+                                                                                    setPreviewCitation(
+                                                                                        citation
+                                                                                    )
+                                                                                }
+                                                                                className="group relative h-20 w-20 overflow-hidden rounded-xl border border-border bg-surface transition-colors hover:border-primary cursor-pointer"
+                                                                                title={`View source citation ${
+                                                                                    idx + 1
+                                                                                }`}
+                                                                            >
+                                                                                <Image
+                                                                                    src={
+                                                                                        citation.imageUrl
+                                                                                    }
+                                                                                    alt={`Source ${
+                                                                                        idx + 1
+                                                                                    }`}
+                                                                                    fill
+                                                                                    unoptimized
+                                                                                    className="object-cover transition-transform group-hover:scale-105"
+                                                                                />
+                                                                            </button>
+                                                                        )
+                                                                    )}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    )}
 
                                                 {/* Action buttons (copy response) */}
                                                 {!isStreamingThis && displayContent && (
-                                                    <div className="mt-2 flex items-center gap-2 text-[#94a3b8] opacity-80 group-hover:opacity-100 transition-opacity">
+                                                    <div className="mt-2 flex items-center gap-2 text-ink-muted opacity-80 group-hover:opacity-100 transition-opacity">
                                                         <button
                                                             type="button"
-                                                            onClick={() => handleCopy(displayContent, message.messageId)}
-                                                            className="flex items-center gap-1 rounded p-1 hover:bg-[#f1f5f9] hover:text-[#0f172a] transition-colors"
+                                                            onClick={() =>
+                                                                handleCopy(
+                                                                    displayContent,
+                                                                    message.messageId
+                                                                )
+                                                            }
+                                                            className="flex items-center gap-1 rounded-md p-1 hover:bg-surface-hover hover:text-ink transition-colors cursor-pointer"
                                                             title="Copy response"
+                                                            aria-label="Copy response"
                                                         >
-                                                            {copiedMessageId === message.messageId ? (
+                                                            {copiedMessageId ===
+                                                            message.messageId ? (
                                                                 <>
-                                                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                                                        <polyline points="20 6 9 17 4 12" />
-                                                                    </svg>
-                                                                    <span className="text-[11px] font-medium text-[#16a34a]">Copied</span>
+                                                                    <Check
+                                                                        className="h-3.5 w-3.5 text-success"
+                                                                        strokeWidth={1.75}
+                                                                    />
+                                                                    <span className="text-[11px] font-medium text-success">
+                                                                        Copied
+                                                                    </span>
                                                                 </>
                                                             ) : (
-                                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                                                                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                                                                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                                                                </svg>
+                                                                <Copy
+                                                                    className="h-3.5 w-3.5"
+                                                                    strokeWidth={1.75}
+                                                                />
                                                             )}
                                                         </button>
                                                     </div>
@@ -774,41 +934,39 @@ export default function ChatPage() {
                 </div>
 
                 {/* Input bar */}
-                <form onSubmit={handleSend} className="shrink-0 border-t border-[#e2e8f0] bg-white px-4 md:px-6 py-3 md:py-4">
-                    <div className="flex items-center gap-3 rounded-xl border border-[#c2c6d8] bg-[#f9f9ff] px-4 py-2 transition-colors focus-within:border-[#0050cb] focus-within:ring-2 focus-within:ring-[#0050cb]/15">
+                <form
+                    onSubmit={handleSend}
+                    className="shrink-0 border-t border-border bg-surface px-4 md:px-6 py-3 md:py-4"
+                >
+                    <div className="mx-auto flex w-full max-w-3xl items-center gap-3 rounded-xl border border-border-strong bg-canvas/60 px-4 py-2 transition-colors focus-within:border-primary focus-within:bg-surface focus-within:ring-2 focus-within:ring-primary/15">
                         <input
                             value={question}
                             onChange={(e) => setQuestion(e.target.value)}
                             placeholder="Ask anything about your notes…"
                             disabled={isSending || isStreaming}
-                            className="flex-1 bg-transparent text-sm text-[#111c2d] placeholder:text-[#727687] outline-none disabled:opacity-60"
+                            className="flex-1 bg-transparent text-sm text-ink placeholder:text-ink-muted outline-none disabled:opacity-60"
                         />
                         {isStreaming && (
                             <button
                                 type="button"
                                 onClick={handleStopGenerating}
-                                className="flex items-center gap-1.5 rounded-lg border border-[#ba1a1a] bg-white px-2.5 py-1 text-xs font-semibold text-[#ba1a1a] hover:bg-[#fff5f5] active:scale-95 transition-all shadow-sm"
+                                className="flex items-center gap-1.5 rounded-lg border border-danger bg-surface px-2.5 py-1 text-xs font-semibold text-danger hover:bg-danger-soft/40 active:scale-95 transition-colors cursor-pointer"
                                 title="Stop generating"
                             >
-                                <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor">
-                                    <rect x="4" y="4" width="16" height="16" rx="2" />
-                                </svg>
+                                <Square className="h-2.5 w-2.5 fill-current" strokeWidth={1.75} />
                                 <span>Stop</span>
                             </button>
                         )}
                         <button
                             type="submit"
                             disabled={isSending || isStreaming || !question.trim()}
-                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#0050cb] text-white hover:bg-[#0066ff] disabled:opacity-50 transition-colors"
+                            aria-label="Send message"
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-white hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
                         >
                             {isSending && !isStreaming ? (
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="animate-spin" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
-                                </svg>
+                                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
                             ) : (
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                                    <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
-                                </svg>
+                                <ArrowUp className="h-4 w-4" strokeWidth={2} />
                             )}
                         </button>
                     </div>
@@ -822,18 +980,21 @@ export default function ChatPage() {
                     onClick={() => setPreviewCitation(null)}
                 >
                     <div
-                        className="max-h-[85vh] max-w-2xl overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white shadow-2xl"
+                        className="max-h-[85vh] max-w-2xl overflow-hidden rounded-xl border border-border bg-surface shadow-xl"
                         onClick={(e) => e.stopPropagation()}
                     >
-                        <div className="flex items-center justify-between border-b border-[#e2e8f0] px-5 py-3">
-                            <p className="truncate text-sm font-semibold text-[#111c2d]">Source photo</p>
-                            <button onClick={() => setPreviewCitation(null)} className="text-[#727687] hover:text-[#111c2d] transition-colors">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                    <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-                                </svg>
+                        <div className="flex items-center justify-between border-b border-border px-5 py-3">
+                            <p className="truncate text-sm font-semibold text-ink">Source photo</p>
+                            <button
+                                type="button"
+                                onClick={() => setPreviewCitation(null)}
+                                aria-label="Close source preview"
+                                className="rounded-md p-1 text-ink-muted hover:bg-surface-hover hover:text-ink transition-colors cursor-pointer"
+                            >
+                                <X className="h-4 w-4" strokeWidth={1.75} />
                             </button>
                         </div>
-                        <div className="flex max-h-[70vh] items-center justify-center overflow-auto bg-[#f0f3ff] p-4">
+                        <div className="flex max-h-[70vh] items-center justify-center overflow-auto bg-surface-subtle p-4">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
                                 src={previewCitation.imageUrl}
@@ -844,6 +1005,7 @@ export default function ChatPage() {
                     </div>
                 </div>
             )}
+
             {/* Mobile History Sheet */}
             <BottomSheet
                 open={showHistorySheet}
@@ -853,17 +1015,22 @@ export default function ChatPage() {
                 <div className="px-5 py-2">
                     <div className="space-y-1 pb-4">
                         {sessions.length === 0 ? (
-                            <p className="py-4 text-center text-sm text-[#727687]">No conversations yet.</p>
+                            <p className="py-4 text-center text-sm text-ink-muted">
+                                No conversations yet.
+                            </p>
                         ) : (
                             sessions.map((session) => (
                                 <div key={session.sessionId} className="relative flex items-center">
                                     {editingSessionId === session.sessionId ? (
-                                        <form onSubmit={(e) => handleRenameSubmit(e, session.sessionId)} className="flex w-full items-center gap-2 py-2">
+                                        <form
+                                            onSubmit={(e) => handleRenameSubmit(e, session.sessionId)}
+                                            className="flex w-full items-center gap-2 py-2"
+                                        >
                                             <input
                                                 autoFocus
                                                 value={editingTitle}
                                                 onChange={(e) => setEditingTitle(e.target.value)}
-                                                className="h-10 flex-1 rounded-lg border border-[#0050cb] px-3 text-sm outline-none"
+                                                className="h-10 flex-1 rounded-lg border border-primary bg-surface px-3 text-sm text-ink outline-none"
                                                 disabled={isRenaming}
                                                 onBlur={() => setEditingSessionId(null)}
                                             />
@@ -871,32 +1038,36 @@ export default function ChatPage() {
                                     ) : (
                                         <>
                                             <button
+                                                type="button"
                                                 onClick={() => {
                                                     handleSelectSession(session.sessionId);
                                                     setShowHistorySheet(false);
                                                 }}
-                                                className={`flex flex-1 items-center rounded-xl px-4 py-3.5 text-left text-[15px] transition-colors ${
+                                                className={`flex flex-1 items-center rounded-xl px-4 py-3.5 text-left text-[15px] transition-colors cursor-pointer ${
                                                     currentSessionId === session.sessionId
-                                                        ? "bg-[#e7eeff] font-medium text-[#0050cb]"
-                                                        : "text-[#111c2d] hover:bg-[#f0f3ff]"
+                                                        ? "bg-primary-soft font-medium text-primary"
+                                                        : "text-ink hover:bg-surface-hover"
                                                 }`}
                                             >
-                                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="mr-3 shrink-0 opacity-60">
-                                                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-                                                </svg>
-                                                <span className="truncate pr-8">{session.title || "New conversation"}</span>
+                                                <MessageSquare
+                                                    className="mr-3 h-4 w-4 shrink-0 opacity-60"
+                                                    strokeWidth={1.75}
+                                                />
+                                                <span className="truncate pr-8">
+                                                    {session.title || "New conversation"}
+                                                </span>
                                             </button>
                                             <button
+                                                type="button"
                                                 onClick={() => {
                                                     setEditingSessionId(session.sessionId);
                                                     setEditingTitle(session.title || "");
                                                 }}
-                                                className="absolute right-3 p-2 text-[#727687] hover:text-[#0050cb]"
+                                                className="absolute right-3 p-2 text-ink-muted hover:text-primary cursor-pointer"
                                                 title="Rename"
+                                                aria-label="Rename"
                                             >
-                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-                                                </svg>
+                                                <Pencil className="h-4 w-4" strokeWidth={1.75} />
                                             </button>
                                         </>
                                     )}

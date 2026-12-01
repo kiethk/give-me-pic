@@ -1,8 +1,16 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
+const plusJakartaSans = Plus_Jakarta_Sans({
+    subsets: ["latin", "vietnamese"],
+    variable: "--font-jakarta",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+    subsets: ["latin"],
+    variable: "--font-jetbrains-mono",
+});
 
 export const metadata: Metadata = {
     title: "Give Me Pic",
@@ -25,7 +33,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
     return (
-        <html lang="en" className={`h-full ${inter.variable}`} suppressHydrationWarning>
+        <html
+            lang="en"
+            className={`h-full ${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
+            suppressHydrationWarning
+        >
             <head>
                 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
             </head>

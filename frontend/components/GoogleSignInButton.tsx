@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Script from "next/script";
+import { Loader2 } from "lucide-react";
 import { loginWithGoogle } from "@/lib/api-client";
 
 declare global {
@@ -105,7 +106,6 @@ export default function GoogleSignInButton({
     [onError, onSuccess, router]
   );
 
-
   useEffect(() => {
     if (!clientId || !scriptLoaded || !googleBtnContainerRef.current) return;
 
@@ -150,26 +150,16 @@ export default function GoogleSignInButton({
       )}
 
       {/* ── Native Mobile App Style Button with Invisible Google Click Target ── */}
-      <div className="relative flex h-10 w-full items-center justify-center overflow-hidden rounded-lg border border-slate-300 bg-white px-4 shadow-sm transition hover:bg-slate-50 active:scale-[0.99] cursor-pointer">
+      <div className="relative flex h-10 w-full items-center justify-center overflow-hidden rounded-lg border border-border-strong bg-surface px-4 shadow-sm transition hover:bg-surface-hover active:scale-[0.99] cursor-pointer">
         {isLoading ? (
-          <span className="flex items-center gap-2 text-sm font-medium text-slate-700">
-            <svg
-              className="h-4 w-4 animate-spin text-[#0050cb]"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-            </svg>
+          <span className="flex items-center gap-2 text-sm font-medium text-ink">
+            <Loader2 className="h-4 w-4 animate-spin text-primary" strokeWidth={2} />
             Connecting...
           </span>
         ) : (
           <>
             {/* Native visible UI: clean Google logo + clean text */}
-            <div className="pointer-events-none flex items-center justify-center gap-2.5 text-sm font-medium text-slate-700">
+            <div className="pointer-events-none flex items-center justify-center gap-2.5 text-sm font-medium text-ink">
               <GoogleIcon className="h-5 w-5 shrink-0" />
               <span>Continue with Google</span>
             </div>

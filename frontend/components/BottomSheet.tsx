@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
 
 interface BottomSheetProps {
     /** Whether the sheet is visible */
@@ -143,7 +144,7 @@ export function BottomSheet({
         >
             {/* Backdrop */}
             <div
-                className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+                className="absolute inset-0 bg-ink/40 backdrop-blur-sm"
                 style={{
                     opacity: visible ? 1 : 0,
                     transition: "opacity 0.25s ease",
@@ -155,7 +156,7 @@ export function BottomSheet({
             {/* Sheet / Dialog Container */}
             <div
                 ref={sheetRef}
-                className="relative z-10 flex flex-col overflow-hidden rounded-t-3xl md:rounded-2xl bg-white shadow-2xl w-full md:max-w-lg md:max-h-[85vh]"
+                className="relative z-10 flex flex-col overflow-hidden rounded-t-3xl md:rounded-2xl border border-border bg-surface shadow-xl w-full md:max-w-lg md:max-h-[85vh]"
                 style={sheetStyle}
             >
                 {/* Drag handle / header */}
@@ -169,25 +170,24 @@ export function BottomSheet({
                     onPointerUp={handlePointerUp}
                 >
                     {/* Pill handle (mobile only) */}
-                    <div className="h-1 w-10 rounded-full bg-[#c2c6d8] md:hidden" />
+                    <div className="h-1 w-10 rounded-full bg-border-strong md:hidden" />
                     {title && (
                         <div className="flex w-full items-center justify-between">
-                            <h2 className="text-base font-semibold text-[#111c2d]">{title}</h2>
+                            <h2 className="text-base font-semibold text-ink">{title}</h2>
                             <button
+                                type="button"
                                 onClick={onClose}
-                                className="flex h-7 w-7 items-center justify-center rounded-full bg-[#f0f3ff] text-[#424656] hover:bg-[#e7eeff] transition-colors"
+                                className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-subtle text-ink-secondary hover:bg-surface-tint hover:text-ink transition-colors duration-150 cursor-pointer"
                                 aria-label="Close"
                             >
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                                    <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-                                </svg>
+                                <X className="h-3.5 w-3.5" strokeWidth={2} />
                             </button>
                         </div>
                     )}
                 </div>
 
                 {/* Divider */}
-                <div className="shrink-0 border-t border-[#f0f3ff]" />
+                <div className="shrink-0 border-t border-border" />
 
                 {/* Scrollable content */}
                 <div

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { AlertCircle, Check, ExternalLink } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import {
     BillingOrder,
@@ -10,6 +11,8 @@ import {
     getBillingOrderStatus,
 } from "@/lib/api-client";
 import { BottomSheet } from "@/components/BottomSheet";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 
 interface UpgradeProModalProps {
     open: boolean;
@@ -150,23 +153,15 @@ function UpgradeProContent({
     return (
         <div className="px-5 py-4 space-y-4">
             {initialNotice && step === "select" && (
-                <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[13px] text-amber-900">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 shrink-0 text-amber-600">
-                        <circle cx="12" cy="12" r="10" />
-                        <line x1="12" y1="8" x2="12" y2="12" />
-                        <line x1="12" y1="16" x2="12.01" y2="16" />
-                    </svg>
+                <div className="flex items-start gap-2.5 rounded-xl border border-warning/30 bg-warning-soft px-3.5 py-2.5 text-[13px] text-warning">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
                     <span>{initialNotice}</span>
                 </div>
             )}
 
             {errorMessage && (
-                <div className="flex items-start gap-2.5 rounded-xl bg-[#ffdad6] px-3.5 py-2.5 text-[13px] text-[#93000a]">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 shrink-0">
-                        <circle cx="12" cy="12" r="10" />
-                        <line x1="12" y1="8" x2="12" y2="12" />
-                        <line x1="12" y1="16" x2="12.01" y2="16" />
-                    </svg>
+                <div className="flex items-start gap-2.5 rounded-xl border border-danger/20 bg-danger-soft px-3.5 py-2.5 text-[13px] text-danger-ink">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
                     <span>{errorMessage}</span>
                 </div>
             )}
@@ -174,20 +169,18 @@ function UpgradeProContent({
             {step === "select" && (
                 <div className="space-y-4">
                     {isPro && (
-                        <div className="flex items-center justify-between rounded-xl border border-[#0050cb]/20 bg-[#f0f3ff] px-3.5 py-2.5">
+                        <div className="flex items-center justify-between rounded-xl border border-primary/20 bg-surface-subtle px-3.5 py-2.5">
                             <div>
-                                <p className="text-[13px] font-semibold text-[#0050cb]">
+                                <p className="text-[13px] font-semibold text-primary">
                                     Pro plan active
                                 </p>
-                                <p className="text-[12px] text-[#424656]">
+                                <p className="text-[12px] text-ink-secondary">
                                     {proExpiresLabel
                                         ? `Valid until ${proExpiresLabel}`
                                         : "Your Pro subscription is currently active."}
                                 </p>
                             </div>
-                            <span className="rounded-full bg-[#0050cb] px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                                PRO
-                            </span>
+                            <Badge variant="pro">PRO</Badge>
                         </div>
                     )}
 
@@ -200,23 +193,23 @@ function UpgradeProContent({
                                     key={plan.code}
                                     type="button"
                                     onClick={() => setSelectedPlan(plan.code)}
-                                    className={`relative flex flex-col items-start rounded-xl border p-3.5 text-left transition-all ${
+                                    className={`relative flex flex-col items-start rounded-xl border p-3.5 text-left transition-colors duration-150 cursor-pointer ${
                                         selected
-                                            ? "border-[#0050cb] bg-[#f0f3ff] ring-2 ring-[#0050cb]/15"
-                                            : "border-[#e2e8f0] bg-[#f8fafc] hover:border-[#c2c6d8]"
+                                            ? "border-primary bg-surface-subtle ring-2 ring-primary/15"
+                                            : "border-border bg-canvas/60 hover:border-border-strong"
                                     }`}
                                 >
                                     <div className="flex w-full items-center justify-between gap-1">
-                                        <span className="text-[13px] font-semibold text-[#0f172a]">
+                                        <span className="text-[13px] font-semibold text-ink">
                                             {plan.label}
                                         </span>
                                         {plan.badge && (
-                                            <span className="rounded-full bg-[#0050cb] px-2 py-0.5 text-[10px] font-semibold text-white">
+                                            <Badge variant="pro" className="px-2 py-0.5 text-[10px]">
                                                 {plan.badge}
-                                            </span>
+                                            </Badge>
                                         )}
                                     </div>
-                                    <span className="mt-1.5 text-[14px] font-bold text-[#0050cb]">
+                                    <span className="mt-1.5 font-mono text-[13px] font-bold tabular-nums text-primary">
                                         {plan.priceDisplay}
                                     </span>
                                 </button>
@@ -225,80 +218,77 @@ function UpgradeProContent({
                     </div>
 
                     {/* Free vs Pro comparison */}
-                    <div className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3.5 space-y-2.5">
-                        <div className="rounded-lg border border-[#e2e8f0] bg-white px-3 py-2.5">
-                            <p className="text-[12px] font-semibold uppercase tracking-wide text-[#727687]">
+                    <div className="rounded-xl border border-border bg-canvas/60 p-3.5 space-y-2.5">
+                        <div className="rounded-lg border border-border bg-surface px-3 py-2.5">
+                            <p className="text-[12px] font-semibold uppercase tracking-wide text-ink-muted">
                                 Free
                             </p>
-                            <p className="mt-1 text-[13px] text-[#424656]">
+                            <p className="mt-1 text-[13px] text-ink-secondary">
                                 20 photos/mo · 30 AI questions/mo · 500 MB
                             </p>
                         </div>
-                        <div className="rounded-lg border border-[#0050cb]/30 bg-white px-3 py-2.5">
+                        <div className="rounded-lg border border-primary/30 bg-surface px-3 py-2.5">
                             <div className="flex items-center justify-between">
-                                <p className="text-[12px] font-semibold uppercase tracking-wide text-[#0050cb]">
+                                <p className="text-[12px] font-semibold uppercase tracking-wide text-primary">
                                     Pro
                                 </p>
-                                <span className="text-[11px] font-medium text-[#0050cb]">
+                                <span className="text-[11px] font-medium text-primary">
                                     Recommended
                                 </span>
                             </div>
-                            <p className="mt-1 text-[13px] font-medium text-[#0f172a]">
+                            <p className="mt-1 text-[13px] font-medium text-ink">
                                 500 photos/mo · 500 AI questions/mo · 10 GB
                             </p>
                         </div>
                     </div>
 
-                    <button
+                    <Button
                         type="button"
                         onClick={() => handleCreateOrder()}
-                        disabled={isCreating}
-                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0050cb] px-4 py-3 text-[14px] font-semibold text-white shadow-sm transition-colors hover:bg-[#0042a8] disabled:cursor-not-allowed disabled:opacity-60"
+                        loading={isCreating}
+                        size="lg"
+                        className="w-full"
                     >
-                        {isCreating ? (
-                            <>
-                                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                                Creating VietQR order…
-                            </>
-                        ) : (
-                            "Pay with VietQR"
-                        )}
-                    </button>
+                        {isCreating ? "Creating VietQR order…" : "Pay with VietQR"}
+                    </Button>
                 </div>
             )}
 
             {step === "qr" && order && (
                 <div className="space-y-4">
-                    <div className="flex flex-col items-center rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] p-5 text-center">
-                        <div className="rounded-2xl border border-[#e2e8f0] bg-white p-3.5 shadow-sm">
+                    <div className="flex flex-col items-center rounded-xl border border-border bg-canvas/60 p-5 text-center">
+                        <div className="rounded-xl border border-border bg-surface p-3.5">
                             {order.qrCode ? (
                                 <QRCodeSVG
                                     value={order.qrCode}
                                     size={200}
                                     level="M"
                                     bgColor="#ffffff"
-                                    fgColor="#0f172a"
+                                    fgColor="#111c2d"
                                 />
                             ) : (
-                                <div className="flex h-[200px] w-[200px] items-center justify-center text-xs text-[#727687]">
+                                <div className="flex h-[200px] w-[200px] items-center justify-center text-xs text-ink-muted">
                                     QR code unavailable — use checkout link below
                                 </div>
                             )}
                         </div>
 
-                        <p className="mt-4 text-lg font-bold text-[#0f172a]">
+                        <p className="mt-4 font-mono text-lg font-bold tabular-nums text-ink">
                             {formatVnd(order.amountVnd)}
                         </p>
-                        <p className="mt-0.5 text-[13px] text-[#424656]">
-                            Order code: <span className="font-mono font-semibold text-[#0f172a]">#{order.orderCode}</span>
+                        <p className="mt-0.5 text-[13px] text-ink-secondary">
+                            Order code:{" "}
+                            <span className="font-mono font-semibold tabular-nums text-ink">
+                                #{order.orderCode}
+                            </span>
                         </p>
-                        <p className="mt-1.5 text-[12px] text-[#727687]">
+                        <p className="mt-1.5 text-[12px] text-ink-muted">
                             Scan with any Vietnamese banking app. QR code expires in 15 minutes.
                         </p>
 
                         {!isOrderTerminalFailure && (
-                            <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-[#e7eeff] px-3 py-1 text-[12px] font-medium text-[#0050cb]">
-                                <span className="h-2 w-2 animate-pulse rounded-full bg-[#0050cb]" />
+                            <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-primary-soft px-3 py-1 text-[12px] font-medium text-primary">
+                                <span className="h-2 w-2 animate-pulse rounded-full bg-primary" />
                                 Waiting for payment confirmation…
                             </div>
                         )}
@@ -306,21 +296,24 @@ function UpgradeProContent({
 
                     {isOrderTerminalFailure ? (
                         <div className="flex flex-col gap-2">
-                            <button
+                            <Button
                                 type="button"
                                 onClick={() => handleCreateOrder(order.plan)}
-                                disabled={isCreating}
-                                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0050cb] px-4 py-3 text-[14px] font-semibold text-white transition-colors hover:bg-[#0042a8] disabled:opacity-60"
+                                loading={isCreating}
+                                size="lg"
+                                className="w-full"
                             >
                                 {isCreating ? "Creating new QR…" : "Generate new VietQR"}
-                            </button>
-                            <button
+                            </Button>
+                            <Button
                                 type="button"
+                                variant="outline"
                                 onClick={handleBackToPlans}
-                                className="w-full rounded-xl border border-[#e2e8f0] bg-white px-4 py-2.5 text-[13px] font-medium text-[#424656] hover:bg-[#f8fafc]"
+                                size="lg"
+                                className="w-full"
                             >
                                 Change plan
-                            </button>
+                            </Button>
                         </div>
                     ) : (
                         <div className="flex flex-col gap-2">
@@ -329,48 +322,45 @@ function UpgradeProContent({
                                     href={order.checkoutUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#0050cb] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#0050cb] transition-colors hover:bg-[#f0f3ff]"
+                                    className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-primary bg-surface px-4 text-[13px] font-semibold text-primary transition-colors duration-150 hover:bg-surface-subtle cursor-pointer"
                                 >
                                     Open PayOS checkout page
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                                        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                                        <polyline points="15 3 21 3 21 9" />
-                                        <line x1="10" y1="14" x2="21" y2="3" />
-                                    </svg>
+                                    <ExternalLink className="h-3.5 w-3.5" strokeWidth={2} />
                                 </a>
                             )}
-                            <button
+                            <Button
                                 type="button"
+                                variant="outline"
                                 onClick={handleBackToPlans}
-                                className="w-full rounded-xl border border-[#e2e8f0] bg-white px-4 py-2.5 text-[13px] font-medium text-[#424656] hover:bg-[#f8fafc]"
+                                size="lg"
+                                className="w-full"
                             >
                                 Back to plans
-                            </button>
+                            </Button>
                         </div>
                     )}
                 </div>
             )}
 
             {step === "success" && (
-                <div className="flex flex-col items-center rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] px-5 py-6 text-center">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#d3e5cf] text-[#2e5c26]">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                            <polyline points="20 6 9 17 4 12" />
-                        </svg>
+                <div className="flex flex-col items-center rounded-xl border border-border bg-canvas/60 px-5 py-6 text-center">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-success-soft text-success">
+                        <Check className="h-6 w-6" strokeWidth={2.25} />
                     </div>
-                    <h3 className="mt-3 text-lg font-bold text-[#0f172a]">
+                    <h3 className="mt-3 text-lg font-bold text-ink">
                         Pro unlocked!
                     </h3>
-                    <p className="mt-1 text-[13px] text-[#424656]">
+                    <p className="mt-1 text-[13px] text-ink-secondary">
                         Your account now has 500 photos/mo, 500 AI questions/mo, and 10 GB storage.
                     </p>
-                    <button
+                    <Button
                         type="button"
                         onClick={onClose}
-                        className="mt-5 w-full rounded-xl bg-[#0050cb] px-4 py-3 text-[14px] font-semibold text-white transition-colors hover:bg-[#0042a8]"
+                        size="lg"
+                        className="mt-5 w-full"
                     >
                         Done
-                    </button>
+                    </Button>
                 </div>
             )}
         </div>

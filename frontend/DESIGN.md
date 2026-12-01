@@ -1,108 +1,72 @@
 ---
 name: Give Me Pic
+aesthetic: Clean Workspace Canvas
 colors:
-  surface: "#f9f9ff"
-  surface-dim: "#cfdaf2"
-  surface-bright: "#f9f9ff"
-  surface-container-lowest: "#ffffff"
-  surface-container-low: "#f0f3ff"
-  surface-container: "#e7eeff"
-  surface-container-high: "#dee8ff"
-  surface-container-highest: "#d8e3fb"
-  on-surface: "#111c2d"
-  on-surface-variant: "#424656"
-  inverse-surface: "#263143"
-  inverse-on-surface: "#ecf1ff"
-  outline: "#727687"
-  outline-variant: "#c2c6d8"
-  surface-tint: "#0054d6"
+  canvas: "#f9f9ff"
+  surface: "#ffffff"
+  surface-subtle: "#f0f3ff"
+  surface-tint: "#e7eeff"
+  surface-hover: "#eef2ff"
+  border: "#e2e8f0"
+  border-strong: "#c2c6d8"
+  ink: "#111c2d"
+  ink-secondary: "#424656"
+  ink-muted: "#727687"
   primary: "#0050cb"
-  on-primary: "#ffffff"
-  primary-container: "#0066ff"
-  on-primary-container: "#f8f7ff"
-  inverse-primary: "#b3c5ff"
-  secondary: "#505f76"
-  on-secondary: "#ffffff"
-  secondary-container: "#d0e1fb"
-  on-secondary-container: "#54647a"
-  tertiary: "#565a5b"
-  on-tertiary: "#ffffff"
-  tertiary-container: "#6f7274"
-  on-tertiary-container: "#f6f8fa"
-  error: "#ba1a1a"
-  on-error: "#ffffff"
-  error-container: "#ffdad6"
-  on-error-container: "#93000a"
-  primary-fixed: "#dae1ff"
-  primary-fixed-dim: "#b3c5ff"
-  on-primary-fixed: "#001849"
-  on-primary-fixed-variant: "#003fa4"
-  secondary-fixed: "#d3e4fe"
-  secondary-fixed-dim: "#b7c8e1"
-  on-secondary-fixed: "#0b1c30"
-  on-secondary-fixed-variant: "#38485d"
-  tertiary-fixed: "#e0e3e5"
-  tertiary-fixed-dim: "#c4c7c9"
-  on-tertiary-fixed: "#191c1e"
-  on-tertiary-fixed-variant: "#444749"
-  background: "#f9f9ff"
-  on-background: "#111c2d"
-  surface-variant: "#d8e3fb"
+  primary-hover: "#0066ff"
+  primary-soft: "#e7eeff"
+  danger: "#ba1a1a"
+  danger-soft: "#ffdad6"
+  danger-ink: "#93000a"
+  success: "#1e6e28"
+  success-soft: "#e8f5e9"
+  warning: "#b45309"
+  warning-soft: "#fffbeb"
 typography:
+  sans: "Plus Jakarta Sans (--font-jakarta)"
+  mono: "JetBrains Mono (--font-jetbrains-mono)"
   display-lg:
-    fontFamily: Inter
+    fontFamily: Plus Jakarta Sans
     fontSize: 48px
     fontWeight: "700"
     lineHeight: 56px
     letterSpacing: -0.02em
   headline-lg:
-    fontFamily: Inter
+    fontFamily: Plus Jakarta Sans
     fontSize: 32px
     fontWeight: "600"
     lineHeight: 40px
     letterSpacing: -0.01em
-  headline-lg-mobile:
-    fontFamily: Inter
-    fontSize: 24px
-    fontWeight: "600"
-    lineHeight: 32px
   headline-md:
-    fontFamily: Inter
+    fontFamily: Plus Jakarta Sans
     fontSize: 24px
     fontWeight: "600"
     lineHeight: 32px
-  body-lg:
-    fontFamily: Inter
-    fontSize: 18px
-    fontWeight: "400"
-    lineHeight: 28px
   body-md:
-    fontFamily: Inter
+    fontFamily: Plus Jakarta Sans
     fontSize: 16px
     fontWeight: "400"
     lineHeight: 24px
   body-sm:
-    fontFamily: Inter
+    fontFamily: Plus Jakarta Sans
     fontSize: 14px
     fontWeight: "400"
     lineHeight: 20px
   label-md:
-    fontFamily: Inter
+    fontFamily: Plus Jakarta Sans
     fontSize: 14px
     fontWeight: "500"
     lineHeight: 16px
-    letterSpacing: 0.02em
   label-sm:
-    fontFamily: Inter
+    fontFamily: Plus Jakarta Sans
     fontSize: 12px
     fontWeight: "600"
     lineHeight: 14px
 rounded:
   sm: 0.25rem
   DEFAULT: 0.5rem
-  md: 0.75rem
-  lg: 1rem
-  xl: 1.5rem
+  lg: 0.75rem
+  xl: 0.75rem
   full: 9999px
 spacing:
   unit: 4px
@@ -118,67 +82,40 @@ spacing:
 
 ## Brand & Style
 
-The design system focuses on a **Corporate / Modern** aesthetic tailored for high-focus academic environments. The brand personality is efficient, intelligent, and supportive, positioning itself as a reliable digital workspace rather than a social or entertainment app.
+The design system follows a **Clean Workspace Canvas** aesthetic tailored for focused academic study. The brand preserves the `#0050cb` primary blue and cool light surface palette while replacing heavy shadows and bulky blocks with crisp `1px` hairline borders, layered flat surfaces, tight radii, and consistent `lucide-react` iconography (`strokeWidth={1.75}`).
 
-The visual direction prioritizes clarity and functional density. It utilizes a refined minimalist approach with a "Workplace" feel—meaning generous white space is balanced by structured information architecture. The emotional goal is to reduce cognitive load for students, making the AI-powered generation process feel instantaneous and professional.
+## Colors & Tokens
 
-## Colors
+All color and font tokens are defined in `frontend/app/globals.css` inside `@theme inline`. Components must reference semantic Tailwind tokens (`bg-canvas`, `bg-surface`, `bg-surface-subtle`, `border-border`, `border-border-strong`, `text-ink`, `text-ink-secondary`, `text-ink-muted`, `bg-primary`, etc.) rather than hardcoded hex values or unrelated `slate-*` classes.
 
-The palette is anchored by **Vibrant Blue (#0066FF)**, used intentionally for primary actions and brand presence. The background layers utilize a mix of pure white for elevated surfaces and **Light Gray (#F8FAFC)** for structural containment and page backgrounds.
-
-Status colors are essential for the AI feedback loop:
-
-- **Processing (Gray):** Used for "generating" states or idle queues.
-- **Success (Green):** Indicates completed AI generation or successful uploads.
-- **Error (Red):** Flags failed prompts or connectivity issues.
-
-Text colors should primarily use the Neutral hex for high legibility, with secondary text pulling from the Slate-based secondary color.
+- **Canvas (`#f9f9ff`)**: Main workspace background (`bg-canvas`).
+- **Surface (`#ffffff`)**: Elevated panels, cards, desktop left sidebar, modals, and chat canvas (`bg-surface`).
+- **Subtle / Tint / Hover (`#f0f3ff` / `#e7eeff` / `#eef2ff`)**: User chat bubbles, active navigation items, progress tracks, and hover states.
+- **Primary (`#0050cb` / `#0066ff`)**: Primary CTAs, active indicators, and focus accents.
+- **Status (`success`, `warning`, `danger`)**: Soft-tinted pills and inline feedback banners.
 
 ## Typography
 
-This design system utilizes **Inter** for its systematic, utilitarian, and highly legible qualities. The scale is built on a tight 4px baseline grid.
+- **Primary Sans**: **Plus Jakarta Sans** (`--font-jakarta` mapped to `--font-sans`) across headings, labels, navigation, and prose.
+- **Monospace**: **JetBrains Mono** (`--font-jetbrains-mono` mapped to `--font-mono`) with `tabular-nums` for usage quotas, `#orderCode`, VND amounts, and timestamps.
+- **Mobile iOS Safeguard**: Inputs, selects, and textareas enforce `16px` font-size below `768px` to prevent Safari auto-zoom.
 
-- **Headlines:** Use semi-bold weights with slight negative letter-spacing to appear more compact and professional.
-- **Body Text:** Standard weight for maximum readability during long study sessions.
-- **Labels:** Use medium weights and slightly increased letter-spacing for UI metadata, tags, and button text.
-- **Mobile Adjustments:** Large headlines scale down significantly on mobile to ensure study prompts remain visible above the fold.
+## Elevation & Hairline Borders
 
-## Layout & Spacing
+Depth is achieved via surface layering (`canvas` vs `surface`) and crisp `1px` hairline borders (`border border-border`, `#e2e8f0`), avoiding heavy ambient or colored drop shadows on cards. Interactive inputs and prominent buttons use `border-border-strong` (`#c2c6d8`) and subtle focus rings (`focus:ring-2 focus:ring-primary/15`).
 
-The layout follows a **Fluid Grid** model with a maximum container width for desktop to maintain readability.
+## Layout & Unified App Shell
 
-- **Desktop (12 columns):** 24px margins, 20px gutters. Content is centered.
-- **Tablet (8 columns):** 24px margins, 16px gutters.
-- **Mobile (4 columns):** 16px margins, 12px gutters.
+- **Desktop (`md:` and up)**: A single collapsible **Left Sidebar** (`248px` expanded / `64px` collapsed, persisted in `localStorage` via `gmp_sidebar_collapsed`). The sidebar houses primary navigation (`Ask AI`, `Subjects`, `Upload`), a middle portal slot (`sidebarSlotEl`) where `ChatPage` embeds its `New chat`, `Search scope`, and `History` without dual-sidebar squeeze, and a bottom footer for the Plan trigger and User Profile menu.
+- **Page Workspaces**:
+  - `Subjects`: `max-w-6xl` container with search toolbar and hairline `Card`s featuring `3px` subject color accents.
+  - `Subject Detail`: `max-w-6xl` header and photo grid showing status badges only on `pending`, `processing`, and `failed` thumbnails.
+  - `Upload` & `Profile`: Balanced 2-column `max-w-5xl` grids (`lg:grid-cols-12`) on desktop.
+- **Mobile (`< md`)**: Slim mobile topbar, full-width scrollable `bg-canvas`, and fixed bottom navigation (`Ask AI`, raised Camera FAB, `Subjects`) with `env(safe-area-inset-bottom)` clearance and `BottomSheet` drawers.
 
-Spacing follows a linear scale based on a 4px unit. Use `md (16px)` for standard component padding and `lg (24px)` for vertical section spacing. AI-generated results should be displayed in a responsive grid that reflows from 3 columns (desktop) to 1 column (mobile).
+## Components (`frontend/components/ui/`)
 
-## Elevation & Depth
-
-Depth is created through a combination of **Tonal Layers** and **Ambient Shadows**.
-
-1.  **Level 0 (Base):** The Light Gray (#F8FAFC) background.
-2.  **Level 1 (Cards/Work Areas):** Pure White (#FFFFFF) surfaces with a 1px border (#E2E8F0) and a very soft, diffused shadow (0px 4px 6px -1px rgba(0, 0, 0, 0.05)).
-3.  **Level 2 (Modals/Popovers):** Pure White with a slightly more pronounced shadow and a subtle backdrop blur on the layer below to maintain focus.
-
-Avoid heavy black shadows; instead, use tinted shadows that pull from the secondary slate color to keep the UI feeling "airy" and clean.
-
-## Shapes
-
-The shape language is consistently **Rounded**, using a 12px (0.75rem) corner radius as the primary standard for cards and major UI containers.
-
-- **Primary Radius:** 12px (0.75rem) for cards, modals, and input areas.
-- **Secondary Radius:** 8px (0.5rem) for buttons and small interactive elements.
-- **Tertiary Radius:** 4px (0.25rem) for tooltips and small tags.
-
-This approach softens the "Corporate" feel of Inter and the blue palette, making the tool feel accessible to students while maintaining professional structure.
-
-## Components
-
-- **Buttons:** Primary buttons use the Vibrant Blue background with White text and 8px roundedness. Secondary buttons should use a "Ghost" style: a 1px border (#E2E8F0) with Blue text.
-- **Input Fields:** Use a 1px border and the 12px radius. On focus, the border transitions to Vibrant Blue with a subtle 2px outer glow.
-- **Cards:** The central component for AI outputs. Must feature the 12px radius, a 1px Slate-200 border, and the soft ambient shadow. Use a 16px internal padding.
-- **Chips/Tags:** Used for "Study Topics" or "Status." These should use a light tint of the status color (e.g., 10% opacity) with high-contrast text.
-- **Lists:** Clean rows separated by 1px horizontal lines (#F1F5F9). Avoid heavy boxing for list items to maintain vertical rhythm.
-- **Checkboxes/Radios:** Use the 4px radius for checkboxes and full circles for radios, both utilizing the Vibrant Blue for the active state.
-- **AI Progress Bar:** A thin, 4px high bar at the top of cards or the page, using a gradient transition from Secondary Gray to Vibrant Blue to indicate generation progress.
+- `Button`: `primary`, `secondary`, `outline`, `ghost`, `danger` variants; `sm`, `md`, `lg` sizes; built-in `loading` spinner (`Loader2`).
+- `Card`: `rounded-xl border border-border bg-surface` with `CardHeader`, `CardTitle`, `CardDescription`, and `CardContent`.
+- `Badge`: Compact status/label pills (`neutral`, `primary`, `pro`, `success`, `warning`, `danger`) with optional indicator dot.
+- `Input`, `Textarea`, `Select`: Shared `inputClassName` using `rounded-lg border border-border-strong bg-canvas/50`.
