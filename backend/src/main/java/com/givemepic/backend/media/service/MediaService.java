@@ -39,9 +39,6 @@ public class MediaService {
     @Value("${app.media.max-file-size-bytes:10485760}")
     private long maxFileSizeBytes;
 
-    @Value("${app.base-url:http://localhost:8080}")
-    private String baseUrl;
-
     /** Returns the backend proxy URL for an image. Accessible from any LAN client via port 8080. */
     private String imageProxyUrl(UUID mediaId) {
         return "/api/media/" + mediaId + "/image";

@@ -5,8 +5,8 @@ services:
         restart: unless-stopped
         environment:
             POSTGRES_DB: givemepic
-            POSTGRES_USER: ${DB_USERNAME:-givemepic}
-            POSTGRES_PASSWORD: ${DB_PASSWORD:-givemepic_dev_password}
+            POSTGRES_USER: ${SPRING_DATASOURCE_USERNAME:-givemepic}
+            POSTGRES_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-givemepic_dev_password}
         ports:
             - "5432:5432"
         volumes:

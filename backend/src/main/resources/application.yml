@@ -2,21 +2,21 @@ server:
   port: 8080
 
 app:
-  # VERCEL_URL is added for when we deploy to Vercel
-  frontend-origin: ${FRONTEND_ORIGIN:http://localhost:3000,http://192.168.1.92:3000}
+  # Supports comma-separated origins (include Vercel URL in production)
+  frontend-origin: ${FRONTEND_ORIGIN:http://localhost:3000}
   cookie-secure: ${COOKIE_SECURE:false}
-  base-url: ${APP_BASE_URL:http://localhost:8080}
   auth:
     google:
       client-id: ${GOOGLE_CLIENT_ID:}
   storage:
-    endpoint: ${MINIO_ENDPOINT:https://viloijycgivaptvvzaly.storage.supabase.co/storage/v1/s3}
-    region: ${MINIO_REGION:ap-northeast-2}
-    public-endpoint: ${MINIO_PUBLIC_ENDPOINT:}
-    access-key: ${MINIO_ROOT_USER:967ce5f4ae05a19589f90f58f6f34d7c}
-    secret-key: ${MINIO_ROOT_PASSWORD:ecbacd096c4c33025246c80fa30441af1fa8e0d59d9c1cc464111f29b0eda1ae}
-    bucket: ${MINIO_BUCKET:givemepic-media}
-    presigned-url-expiry-seconds: ${MINIO_PRESIGNED_URL_EXPIRY_SECONDS:3600}
+    endpoint: ${STORAGE_ENDPOINT:http://localhost:9000}
+    region: ${STORAGE_REGION:us-east-1}
+    public-endpoint: ${STORAGE_PUBLIC_ENDPOINT:}
+    public-avatar-base-url: ${STORAGE_PUBLIC_AVATAR_BASE_URL:}
+    access-key: ${STORAGE_ACCESS_KEY:dev-storage-access-key}
+    secret-key: ${STORAGE_SECRET_KEY:dev-storage-secret-key}
+    bucket: ${STORAGE_BUCKET:givemepic-media}
+    presigned-url-expiry-seconds: ${STORAGE_PRESIGNED_URL_EXPIRY_SECONDS:3600}
   media:
     max-file-size-bytes: ${MEDIA_MAX_FILE_SIZE_BYTES:20971520}
   ocr:
@@ -30,11 +30,12 @@ app:
     model: ${GEMINI_CHAT_MODEL:gemini-3.1-flash-lite}
   payos:
     base-url: ${PAYOS_BASE_URL:https://api-merchant.payos.vn}
-    client-id: ${PAYOS_CLIENT_ID:616b0ba8-32d1-4761-86e1-4bae7043cc03}
-    api-key: ${PAYOS_API_KEY:959af9b8-9fea-4bd1-984a-bd987222f5ed}
-    checksum-key: ${PAYOS_CHECKSUM_KEY:7dd69aa277c153c78b9b2b0bd77a54077be279c8ff9f72ea9a74673bdd059233}
+    client-id: ${PAYOS_CLIENT_ID:}
+    api-key: ${PAYOS_API_KEY:}
+    checksum-key: ${PAYOS_CHECKSUM_KEY:}
     return-url: ${PAYOS_RETURN_URL:http://localhost:3000/dashboard/profile?payment=success}
     cancel-url: ${PAYOS_CANCEL_URL:http://localhost:3000/dashboard/profile?payment=cancelled}
+
 spring:
   servlet:
     multipart:
@@ -47,17 +48,17 @@ spring:
   application:
     name: backend
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://aws-0-ap-northeast-2.pooler.supabase.com:6543/postgres?prepareThreshold=0}
-    username: ${SPRING_DATASOURCE_USERNAME:postgres.viloijycgivaptvvzaly}
-    password: ${SPRING_DATASOURCE_PASSWORD:givemepic2026}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/givemepic}
+    username: ${SPRING_DATASOURCE_USERNAME:givemepic}
+    password: ${SPRING_DATASOURCE_PASSWORD:givemepic_dev_password}
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
       ddl-auto: validate
-    show-sql: true
+    show-sql: ${JPA_SHOW_SQL:false}
     properties:
       hibernate:
-        format_sql: true
+        format_sql: ${JPA_SHOW_SQL:false}
   flyway:
     baseline-on-migrate: true
     baseline-version: 1

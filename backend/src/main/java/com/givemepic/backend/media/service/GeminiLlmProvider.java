@@ -36,7 +36,7 @@ public class GeminiLlmProvider implements LlmProvider {
     public GeminiLlmProvider(
             RestClient.Builder restClientBuilder,
             @Value("${app.chat.gemini-api-key:}") String apiKey,
-            @Value("${app.chat.model:gemini-2.5-flash-lite}") String model) {
+            @Value("${app.chat.model:gemini-3.1-flash-lite}") String model) {
         this(restClientBuilder
                 .baseUrl("https://generativelanguage.googleapis.com/v1beta")
                 .build(), apiKey, model, new ObjectMapper());

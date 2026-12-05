@@ -15,6 +15,7 @@ import com.givemepic.backend.auth.repository.UserRepository;
 import com.givemepic.backend.common.security.JwtService;
 import com.givemepic.backend.media.storage.ObjectStorageService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -42,7 +43,11 @@ public class AuthService {
     private final ObjectStorageService storageService;
     private final GoogleTokenVerifier googleTokenVerifier;
 
-    private static final long REFRESH_TOKEN_EXPIRATION_MS = 604_800_000L; // 7 days
+    @Value("${jwt.refresh-token-expiration-ms:604800000}")
+    private long refreshTokenExpirationMs = 604_800_000L;
+
+    @Value("${app.storage.public-avatar-base-url:}")
+    private String publicAvatarBaseUrl = "";
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
@@ -151,10 +156,9 @@ public class AuthService {
         
         storageService.store(objectKey, file);
 
-        // Supabase Storage public URL structure
-        // Since we are using endpoint: https://viloijycgivaptvvzaly.storage.supabase.co/storage/v1/s3
-        // The public URL is: https://viloijycgivaptvvzaly.supabase.co/storage/v1/object/public/givemepic-media/{objectKey}
-        String publicUrl = "https://viloijycgivaptvvzaly.supabase.co/storage/v1/object/public/givemepic-media/" + objectKey;
+        String publicUrl = (publicAvatarBaseUrl != null && !publicAvatarBaseUrl.isBlank())
+                ? publicAvatarBaseUrl.replaceAll("/+$", "") + "/" + objectKey
+                : storageService.createDownloadUrl(objectKey);
         
         user.setAvatarUrl(publicUrl);
         userRepository.save(user);
@@ -236,7 +240,7 @@ public class AuthService {
         RefreshToken refreshToken = RefreshToken.builder()
                 .userId(user.getId())
                 .tokenHash(hashToken(rawRefreshToken))
-                .expiresAt(Instant.now().plusMillis(REFRESH_TOKEN_EXPIRATION_MS))
+                .expiresAt(Instant.now().plusMillis(refreshTokenExpirationMs))
                 .build();
         refreshTokenRepository.save(refreshToken);
 

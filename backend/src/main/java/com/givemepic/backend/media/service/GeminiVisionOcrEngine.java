@@ -56,7 +56,7 @@ public class GeminiVisionOcrEngine implements OcrEngine {
     public GeminiVisionOcrEngine(
             RestClient.Builder restClientBuilder,
             @Value("${app.embedding.gemini-api-key:}") String apiKey,
-            @Value("${app.ocr.model:gemini-2.5-flash}") String model) {
+            @Value("${app.ocr.model:gemini-3.1-flash-lite}") String model) {
         this(restClientBuilder
                 .baseUrl("https://generativelanguage.googleapis.com/v1beta")
                 .build(), apiKey, model);
