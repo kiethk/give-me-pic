@@ -1,5 +1,6 @@
 package com.givemepic.backend.media.service;
 
+import com.givemepic.backend.common.ai.GeminiClientSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
@@ -11,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
@@ -31,6 +33,32 @@ class GeminiEmbeddingProviderTests {
             .andRespond(withSuccess("{\"embedding\":{\"values\":[" + values + "]}}", APPLICATION_JSON));
 
         GeminiEmbeddingProvider provider = new GeminiEmbeddingProvider(restClient, "test-key", "gemini-embedding-001", 768);
+
+        assertEquals(768, provider.embed("hello").size());
+        server.verify();
+    }
+
+    @Test
+    void embedAttachesProxySecretHeaderWhenUsingProxyBaseUrl() {
+        RestClient.Builder restClientBuilder = RestClient.builder().baseUrl("https://frontend.example.test/ai-proxy/v1beta");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(restClientBuilder).build();
+        RestClient restClient = restClientBuilder.build();
+
+        String values = IntStream.range(0, 768)
+                .mapToObj(index -> "0.2")
+                .collect(Collectors.joining(","));
+
+        server.expect(requestTo("https://frontend.example.test/ai-proxy/v1beta/models/gemini-embedding-001:embedContent?key=proxy-key"))
+                .andExpect(method(POST))
+                .andExpect(header(GeminiClientSupport.PROXY_SECRET_HEADER, "secret-123"))
+                .andExpect(content().json("{\"content\":{\"parts\":[{\"text\":\"hello\"}]},\"outputDimensionality\":768}"))
+                .andRespond(withSuccess("{\"embedding\":{\"values\":[" + values + "]}}", APPLICATION_JSON));
+
+        GeminiEmbeddingProvider provider = new GeminiEmbeddingProvider(
+                new GeminiClientSupport(restClient, "proxy-key", "secret-123"),
+                "proxy-key",
+                "gemini-embedding-001",
+                768);
 
         assertEquals(768, provider.embed("hello").size());
         server.verify();

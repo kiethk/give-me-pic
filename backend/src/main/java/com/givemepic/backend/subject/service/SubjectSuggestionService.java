@@ -1,5 +1,6 @@
 package com.givemepic.backend.subject.service;
 
+import com.givemepic.backend.common.ai.GeminiClientSupport;
 import com.givemepic.backend.subject.dto.SuggestSubjectResponse;
 import com.givemepic.backend.subject.entity.Subject;
 import com.givemepic.backend.subject.repository.SubjectRepository;
@@ -7,7 +8,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
@@ -33,22 +33,20 @@ public class SubjectSuggestionService {
     private static final Pattern IS_NEW_PATTERN = Pattern.compile("\"isNew\"\\s*:\\s*(true|false)", Pattern.CASE_INSENSITIVE);
 
     private final SubjectRepository subjectRepository;
-    private final RestClient restClient;
+    private final GeminiClientSupport clientSupport;
     private final String apiKey;
     private final String model;
 
     @Autowired
     public SubjectSuggestionService(
             SubjectRepository subjectRepository,
-            RestClient.Builder restClientBuilder,
+            GeminiClientSupport clientSupport,
             @Value("${app.embedding.gemini-api-key:}") String apiKey,
             @Value("${app.ocr.model:gemini-3.1-flash-lite}") String model) {
-        this(subjectRepository,
-                restClientBuilder
-                        .baseUrl("https://generativelanguage.googleapis.com/v1beta")
-                        .build(),
-                apiKey,
-                model);
+        this.subjectRepository = subjectRepository;
+        this.clientSupport = clientSupport;
+        this.apiKey = apiKey;
+        this.model = model;
     }
 
     SubjectSuggestionService(
@@ -56,10 +54,7 @@ public class SubjectSuggestionService {
             RestClient restClient,
             String apiKey,
             String model) {
-        this.subjectRepository = subjectRepository;
-        this.restClient = restClient;
-        this.apiKey = apiKey;
-        this.model = model;
+        this(subjectRepository, GeminiClientSupport.forStudio(restClient, apiKey), apiKey, model);
     }
 
     public SuggestSubjectResponse suggestSubject(UUID userId, byte[] rawBytes) {
@@ -69,8 +64,8 @@ public class SubjectSuggestionService {
 
         List<Subject> existingSubjects = subjectRepository.findByUserIdAndArchivedFalseOrderByCreatedAtDesc(userId);
 
-        if (apiKey == null || apiKey.isBlank()) {
-            log.warn("Gemini API key is not configured, skipping subject suggestion");
+        if (!clientSupport.isConfigured(apiKey)) {
+            log.warn("Neither Vertex AI nor Gemini API key is configured, skipping subject suggestion");
             return new SuggestSubjectResponse(null, null, false);
         }
 
@@ -105,41 +100,13 @@ public class SubjectSuggestionService {
                     """.formatted(subjectsJson.toString());
 
             Map<String, Object> imagePart = Map.of(
-                    "inline_data", Map.of(
-                            "mime_type", "image/jpeg",
+                    "inlineData", Map.of(
+                            "mimeType", "image/jpeg",
                             "data", base64Image));
             Map<String, Object> textPart = Map.of("text", prompt);
 
-            Map<String, Object> requestBody = Map.of(
-                    "contents", List.of(
-                            Map.of("parts", List.of(imagePart, textPart))));
-
-            @SuppressWarnings("unchecked")
-            Map<String, Object> response = restClient.post()
-                    .uri(uriBuilder -> uriBuilder
-                            .path("/models/{model}:generateContent")
-                            .queryParam("key", apiKey)
-                            .build(model))
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(requestBody)
-                    .retrieve()
-                    .body(Map.class);
-
-            if (response == null) {
-                return new SuggestSubjectResponse(null, null, false);
-            }
-
-            @SuppressWarnings("unchecked")
-            List<Map<String, Object>> candidates = (List<Map<String, Object>>) response.get("candidates");
-            if (candidates == null || candidates.isEmpty()) {
-                return new SuggestSubjectResponse(null, null, false);
-            }
-
-            @SuppressWarnings("unchecked")
-            Map<String, Object> content = (Map<String, Object>) candidates.get(0).get("content");
-            @SuppressWarnings("unchecked")
-            List<Map<String, Object>> parts = (List<Map<String, Object>>) content.get("parts");
-            String rawText = ((String) parts.get(0).get("text")).trim();
+            Map<String, Object> response = clientSupport.generateContent(model, List.of(imagePart, textPart), apiKey);
+            String rawText = clientSupport.extractFirstCandidateText(response, "Gemini subject suggestion").trim();
 
             return parseGeminiResponse(rawText, existingSubjects);
 

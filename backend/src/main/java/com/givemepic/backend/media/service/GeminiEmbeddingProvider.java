@@ -1,5 +1,6 @@
 package com.givemepic.backend.media.service;
 
+import com.givemepic.backend.common.ai.GeminiClientSupport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,27 +21,25 @@ public class GeminiEmbeddingProvider implements EmbeddingProvider {
     private static final int MAX_RETRIES = 3;
     private static final long BASE_DELAY_MS = 1_000L;
 
-    private final RestClient restClient;
+    private final GeminiClientSupport clientSupport;
     private final String apiKey;
     private final String model;
     private final int outputDimensionality;
 
     @Autowired
     public GeminiEmbeddingProvider(
-            RestClient.Builder restClientBuilder,
+            GeminiClientSupport clientSupport,
             @Value("${app.embedding.gemini-api-key:}") String apiKey,
             @Value("${app.embedding.model:gemini-embedding-001}") String model,
             @Value("${app.embedding.output-dimensionality:768}") int outputDimensionality) {
-        this(restClientBuilder
-                .baseUrl("https://generativelanguage.googleapis.com/v1beta")
-                .build(), apiKey, model, outputDimensionality);
-    }
-
-    GeminiEmbeddingProvider(RestClient restClient, String apiKey, String model, int outputDimensionality) {
-        this.restClient = restClient;
+        this.clientSupport = clientSupport;
         this.apiKey = apiKey;
         this.model = model;
         this.outputDimensionality = outputDimensionality;
+    }
+
+    GeminiEmbeddingProvider(RestClient restClient, String apiKey, String model, int outputDimensionality) {
+        this(GeminiClientSupport.forStudio(restClient, apiKey), apiKey, model, outputDimensionality);
     }
 
     @Override
@@ -51,8 +50,8 @@ public class GeminiEmbeddingProvider implements EmbeddingProvider {
     @Override
     @SuppressWarnings("unchecked")
     public List<Float> embed(String text) {
-        if (apiKey.isBlank()) {
-            throw new IllegalStateException("GEMINI_API_KEY is not configured");
+        if (!clientSupport.isConfigured(apiKey)) {
+            throw new IllegalStateException(clientSupport.missingConfigMessage());
         }
 
         HttpClientErrorException lastException = null;
@@ -65,7 +64,7 @@ public class GeminiEmbeddingProvider implements EmbeddingProvider {
                     throw e;
                 }
                 lastException = e;
-                long delayMs = resolveDelay(e, attempt);
+                long delayMs = clientSupport.resolveRetryDelayMs(e, attempt, BASE_DELAY_MS);
                 log.warn("Gemini embedding 429 (attempt {}/{}), retrying in {}ms", attempt + 1, MAX_RETRIES, delayMs);
                 try {
                     Thread.sleep(delayMs);
@@ -82,12 +81,11 @@ public class GeminiEmbeddingProvider implements EmbeddingProvider {
     // Helpers
     // ---------------------------------------------------------------------------
 
+    @SuppressWarnings("unchecked")
     private List<Float> doEmbed(String text) {
-        Map<String, Object> response = restClient.post()
-                .uri(uriBuilder -> uriBuilder
-                        .path("/models/{model}:embedContent")
-                        .queryParam("key", apiKey)
-                        .build(model))
+        Map<String, Object> response = clientSupport.client().post()
+                .uri(uriBuilder -> clientSupport.buildModelUri(uriBuilder, model, "embedContent", null, apiKey))
+                .headers(clientSupport::applyHeaders)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of(
                         "content", Map.of("parts", List.of(Map.of("text", text))),
@@ -95,30 +93,17 @@ public class GeminiEmbeddingProvider implements EmbeddingProvider {
                 .retrieve()
                 .body(Map.class);
 
+        if (response == null) {
+            throw new IllegalStateException("Embedding provider returned empty response");
+        }
         Map<String, Object> embedding = (Map<String, Object>) response.get("embedding");
-        List<Number> values = (List<Number>) embedding.get("values");
+        if (embedding == null || !(embedding.get("values") instanceof List<?> rawValues)) {
+            throw new IllegalStateException("Gemini embedding missing values: " + response);
+        }
+        List<Number> values = (List<Number>) rawValues;
         if (values.size() != outputDimensionality) {
             throw new IllegalStateException("Invalid embedding dimension: " + values.size());
         }
         return values.stream().map(Number::floatValue).toList();
-    }
-
-    /**
-     * Reads the {@code Retry-After} header from a 429 response if present;
-     * falls back to exponential backoff (1s, 2s, 4s, …) based on attempt index.
-     */
-    private long resolveDelay(HttpClientErrorException e, int attempt) {
-        String retryAfterHeader = e.getResponseHeaders() != null
-                ? e.getResponseHeaders().getFirst("Retry-After")
-                : null;
-        if (retryAfterHeader != null) {
-            try {
-                return Long.parseLong(retryAfterHeader.trim()) * 1_000L;
-            } catch (NumberFormatException ignored) {
-                // Header có nhưng không phải số (e.g. HTTP-date) — dùng fallback
-            }
-        }
-        // Exponential backoff: 1s, 2s, 4s
-        return BASE_DELAY_MS * (1L << attempt);
     }
 }

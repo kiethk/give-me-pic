@@ -1,11 +1,11 @@
 package com.givemepic.backend.media.service;
 
+import com.givemepic.backend.common.ai.GeminiClientSupport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Primary;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
@@ -48,24 +48,22 @@ public class GeminiVisionOcrEngine implements OcrEngine {
             "Do not include any introductory remarks, conversational greetings, or AI commentary; " +
             "return only the extracted text content.";
 
-    private final RestClient restClient;
+    private final GeminiClientSupport clientSupport;
     private final String apiKey;
     private final String model;
 
     @Autowired
     public GeminiVisionOcrEngine(
-            RestClient.Builder restClientBuilder,
+            GeminiClientSupport clientSupport,
             @Value("${app.embedding.gemini-api-key:}") String apiKey,
             @Value("${app.ocr.model:gemini-3.1-flash-lite}") String model) {
-        this(restClientBuilder
-                .baseUrl("https://generativelanguage.googleapis.com/v1beta")
-                .build(), apiKey, model);
+        this.clientSupport = clientSupport;
+        this.apiKey = apiKey;
+        this.model = model;
     }
 
     GeminiVisionOcrEngine(RestClient restClient, String apiKey, String model) {
-        this.restClient = restClient;
-        this.apiKey = apiKey;
-        this.model = model;
+        this(GeminiClientSupport.forStudio(restClient, apiKey), apiKey, model);
     }
 
     @Override
@@ -75,8 +73,8 @@ public class GeminiVisionOcrEngine implements OcrEngine {
 
     @Override
     public String extractText(byte[] content, String contentType, String fileName) {
-        if (apiKey == null || apiKey.isBlank()) {
-            throw new IllegalStateException("GEMINI_API_KEY is not configured for OCR");
+        if (!clientSupport.isConfigured(apiKey)) {
+            throw new IllegalStateException(clientSupport.missingConfigMessage());
         }
 
         byte[] processedImage = preprocessImage(content);
@@ -91,7 +89,7 @@ public class GeminiVisionOcrEngine implements OcrEngine {
                     throw new IllegalStateException("Gemini OCR API error: " + e.getMessage(), e);
                 }
                 lastException = e;
-                long delayMs = resolveDelay(e, attempt);
+                long delayMs = clientSupport.resolveRetryDelayMs(e, attempt, BASE_DELAY_MS);
                 log.warn("Gemini OCR 429 (attempt {}/{}), retrying in {}ms", attempt + 1, MAX_RETRIES, delayMs);
                 try {
                     Thread.sleep(delayMs);
@@ -105,35 +103,15 @@ public class GeminiVisionOcrEngine implements OcrEngine {
                 "Gemini OCR failed with 429 after " + MAX_RETRIES + " retries", lastException);
     }
 
-    @SuppressWarnings("unchecked")
     private String doOcr(String base64Image) {
         Map<String, Object> imagePart = Map.of(
-                "inline_data", Map.of(
-                        "mime_type", "image/jpeg",
+                "inlineData", Map.of(
+                        "mimeType", "image/jpeg",
                         "data", base64Image));
         Map<String, Object> textPart = Map.of("text", OCR_PROMPT);
 
-        Map<String, Object> requestBody = Map.of(
-                "contents", List.of(
-                        Map.of("parts", List.of(imagePart, textPart))));
-
-        Map<String, Object> response = restClient.post()
-                .uri(uriBuilder -> uriBuilder
-                        .path("/models/{model}:generateContent")
-                        .queryParam("key", apiKey)
-                        .build(model))
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(requestBody)
-                .retrieve()
-                .body(Map.class);
-
-        List<Map<String, Object>> candidates = (List<Map<String, Object>>) response.get("candidates");
-        if (candidates == null || candidates.isEmpty()) {
-            throw new IllegalStateException("Gemini OCR returned no candidates: " + response);
-        }
-        Map<String, Object> content = (Map<String, Object>) candidates.get(0).get("content");
-        List<Map<String, Object>> parts = (List<Map<String, Object>>) content.get("parts");
-        return ((String) parts.get(0).get("text")).trim();
+        Map<String, Object> response = clientSupport.generateContent(model, List.of(imagePart, textPart), apiKey);
+        return clientSupport.extractFirstCandidateText(response, "Gemini OCR").trim();
     }
 
     /**
@@ -180,18 +158,5 @@ public class GeminiVisionOcrEngine implements OcrEngine {
             log.warn("Unable to preprocess image, sending original bytes: {}", e.getMessage());
             return rawBytes;
         }
-    }
-
-    private long resolveDelay(HttpClientErrorException e, int attempt) {
-        String retryAfterHeader = e.getResponseHeaders() != null
-                ? e.getResponseHeaders().getFirst("Retry-After")
-                : null;
-        if (retryAfterHeader != null) {
-            try {
-                return Long.parseLong(retryAfterHeader.trim()) * 1_000L;
-            } catch (NumberFormatException ignored) {
-            }
-        }
-        return BASE_DELAY_MS * (1L << attempt);
     }
 }

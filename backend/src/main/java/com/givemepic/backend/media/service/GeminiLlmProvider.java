@@ -3,6 +3,7 @@ package com.givemepic.backend.media.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.givemepic.backend.common.ai.GeminiClientSupport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,27 +28,29 @@ public class GeminiLlmProvider implements LlmProvider {
     private static final int MAX_RETRIES = 3;
     private static final long BASE_DELAY_MS = 1_000L;
 
-    private final RestClient restClient;
+    private final GeminiClientSupport clientSupport;
     private final String apiKey;
     private final String model;
     private final ObjectMapper objectMapper;
 
     @Autowired
     public GeminiLlmProvider(
-            RestClient.Builder restClientBuilder,
+            GeminiClientSupport clientSupport,
             @Value("${app.chat.gemini-api-key:}") String apiKey,
             @Value("${app.chat.model:gemini-3.1-flash-lite}") String model) {
-        this(restClientBuilder
-                .baseUrl("https://generativelanguage.googleapis.com/v1beta")
-                .build(), apiKey, model, new ObjectMapper());
+        this(clientSupport, apiKey, model, new ObjectMapper());
     }
 
     GeminiLlmProvider(RestClient restClient, String apiKey, String model) {
-        this(restClient, apiKey, model, new ObjectMapper());
+        this(GeminiClientSupport.forStudio(restClient, apiKey), apiKey, model, new ObjectMapper());
     }
 
     GeminiLlmProvider(RestClient restClient, String apiKey, String model, ObjectMapper objectMapper) {
-        this.restClient = restClient;
+        this(GeminiClientSupport.forStudio(restClient, apiKey), apiKey, model, objectMapper);
+    }
+
+    GeminiLlmProvider(GeminiClientSupport clientSupport, String apiKey, String model, ObjectMapper objectMapper) {
+        this.clientSupport = clientSupport;
         this.apiKey = apiKey;
         this.model = model;
         this.objectMapper = objectMapper != null ? objectMapper : new ObjectMapper();
@@ -59,10 +62,9 @@ public class GeminiLlmProvider implements LlmProvider {
     }
 
     @Override
-    @SuppressWarnings("unchecked")
     public String generateAnswer(String prompt) {
-        if (apiKey.isBlank()) {
-            throw new IllegalStateException("GEMINI_API_KEY is not configured");
+        if (!clientSupport.isConfigured(apiKey)) {
+            throw new IllegalStateException(clientSupport.missingConfigMessage());
         }
 
         HttpClientErrorException lastException = null;
@@ -75,7 +77,7 @@ public class GeminiLlmProvider implements LlmProvider {
                     throw e;
                 }
                 lastException = e;
-                long delayMs = resolveDelay(e, attempt);
+                long delayMs = clientSupport.resolveRetryDelayMs(e, attempt, BASE_DELAY_MS);
                 log.warn("Gemini chat HTTP {} (attempt {}/{}), retrying in {}ms", status, attempt + 1, MAX_RETRIES, delayMs);
                 try {
                     Thread.sleep(delayMs);
@@ -90,23 +92,20 @@ public class GeminiLlmProvider implements LlmProvider {
 
     @Override
     public void streamAnswer(String prompt, Consumer<String> onChunk, Runnable onComplete, Consumer<Throwable> onError) {
-        if (apiKey.isBlank()) {
-            onError.accept(new IllegalStateException("GEMINI_API_KEY is not configured"));
+        if (!clientSupport.isConfigured(apiKey)) {
+            onError.accept(new IllegalStateException(clientSupport.missingConfigMessage()));
             return;
         }
 
         HttpClientErrorException lastException = null;
         for (int attempt = 0; attempt < MAX_RETRIES; attempt++) {
             try {
-                restClient.post()
-                        .uri(uriBuilder -> uriBuilder
-                                .path("/models/{model}:streamGenerateContent")
-                                .queryParam("alt", "sse")
-                                .queryParam("key", apiKey)
-                                .build(model))
+                clientSupport.client().post()
+                        .uri(uriBuilder -> clientSupport.buildModelUri(
+                                uriBuilder, model, "streamGenerateContent", Map.of("alt", "sse"), apiKey))
+                        .headers(clientSupport::applyHeaders)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .body(Map.of(
-                                "contents", List.of(Map.of("parts", List.of(Map.of("text", prompt))))))
+                        .body(clientSupport.buildGenerateRequest(List.of(Map.of("text", prompt))))
                         .exchange((request, response) -> {
                             if (response.getStatusCode().isError()) {
                                 throw new HttpClientErrorException(response.getStatusCode(), response.getStatusText());
@@ -136,7 +135,7 @@ public class GeminiLlmProvider implements LlmProvider {
                     return;
                 }
                 lastException = e;
-                long delayMs = resolveDelay(e, attempt);
+                long delayMs = clientSupport.resolveRetryDelayMs(e, attempt, BASE_DELAY_MS);
                 log.warn("Gemini stream HTTP {} (attempt {}/{}), retrying in {}ms...", status, attempt + 1, MAX_RETRIES, delayMs);
                 try {
                     Thread.sleep(delayMs);
@@ -175,36 +174,7 @@ public class GeminiLlmProvider implements LlmProvider {
     }
 
     private String doGenerate(String prompt) {
-        Map<String, Object> response = restClient.post()
-                .uri(uriBuilder -> uriBuilder
-                        .path("/models/{model}:generateContent")
-                        .queryParam("key", apiKey)
-                        .build(model))
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of(
-                        "contents", List.of(Map.of("parts", List.of(Map.of("text", prompt))))))
-                .retrieve()
-                .body(Map.class);
-
-        List<Map<String, Object>> candidates = (List<Map<String, Object>>) response.get("candidates");
-        if (candidates == null || candidates.isEmpty()) {
-            throw new IllegalStateException("Gemini returned no candidates: " + response);
-        }
-        Map<String, Object> content = (Map<String, Object>) candidates.get(0).get("content");
-        List<Map<String, Object>> parts = (List<Map<String, Object>>) content.get("parts");
-        return (String) parts.get(0).get("text");
-    }
-
-    private long resolveDelay(HttpClientErrorException e, int attempt) {
-        String retryAfterHeader = e.getResponseHeaders() != null
-                ? e.getResponseHeaders().getFirst("Retry-After")
-                : null;
-        if (retryAfterHeader != null) {
-            try {
-                return Long.parseLong(retryAfterHeader.trim()) * 1_000L;
-            } catch (NumberFormatException ignored) {
-            }
-        }
-        return BASE_DELAY_MS * (1L << attempt);
+        Map<String, Object> response = clientSupport.generateContent(model, List.of(Map.of("text", prompt)), apiKey);
+        return clientSupport.extractFirstCandidateText(response, "Gemini");
     }
 }
