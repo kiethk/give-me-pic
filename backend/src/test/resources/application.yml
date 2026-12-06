@@ -1,0 +1,70 @@
+server:
+  port: 8080
+
+app:
+  frontend-origin: http://localhost:3000
+  cookie-secure: false
+  auth:
+    google:
+      client-id: ""
+  storage:
+    endpoint: http://localhost:9000
+    region: us-east-1
+    public-endpoint: ""
+    public-avatar-base-url: ""
+    access-key: dev-storage-access-key
+    secret-key: dev-storage-secret-key
+    bucket: givemepic-media
+    presigned-url-expiry-seconds: 3600
+  media:
+    max-file-size-bytes: 20971520
+  ai:
+    gemini-api-key: ${GEMINI_API_KEY:}
+    gemini-base-url: https://generativelanguage.googleapis.com/v1beta
+    gemini-proxy-secret: ""
+  ocr:
+    model: gemini-3.1-flash-lite
+  embedding:
+    gemini-api-key: ${GEMINI_API_KEY:}
+    model: gemini-embedding-001
+    output-dimensionality: 768
+  chat:
+    gemini-api-key: ${GEMINI_API_KEY:}
+    model: gemini-3.1-flash-lite
+  payos:
+    base-url: https://api-merchant.payos.vn
+    client-id: ""
+    api-key: ""
+    checksum-key: ""
+    return-url: http://localhost:3000/dashboard/profile?payment=success
+    cancel-url: http://localhost:3000/dashboard/profile?payment=cancelled
+
+spring:
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 25MB
+  profiles:
+    active: dev
+  application:
+    name: backend
+  datasource:
+    url: jdbc:postgresql://localhost:5432/givemepic
+    username: givemepic
+    password: givemepic_dev_password
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+  flyway:
+    baseline-on-migrate: true
+    baseline-version: 1
+
+jwt:
+  secret: local-development-secret-change-before-production-1234567890
+  access-token-expiration-ms: 900000
+  refresh-token-expiration-ms: 604800000

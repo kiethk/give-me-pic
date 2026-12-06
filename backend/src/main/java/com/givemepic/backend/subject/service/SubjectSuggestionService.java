@@ -65,7 +65,7 @@ public class SubjectSuggestionService {
         List<Subject> existingSubjects = subjectRepository.findByUserIdAndArchivedFalseOrderByCreatedAtDesc(userId);
 
         if (!clientSupport.isConfigured(apiKey)) {
-            log.warn("Neither Vertex AI nor Gemini API key is configured, skipping subject suggestion");
+            log.warn("Gemini API key is not configured, skipping subject suggestion");
             return new SuggestSubjectResponse(null, null, false);
         }
 
