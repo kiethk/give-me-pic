@@ -17,9 +17,35 @@ jobs:
 
     steps:
       - name: Trigger Render deploy hook
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
         run: |
-          curl -sSf -X POST "${{ secrets.RENDER_DEPLOY_HOOK_URL }}" | \
-            python3 -c "import sys,json; d=json.load(sys.stdin); print('Triggered deploy:', d.get('id','ok'))"
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "RENDER_DEPLOY_HOOK_URL secret is not configured" >&2
+            exit 1
+          fi
+          RESPONSE=$(curl -sS -w "\n%{http_code}" -X POST "$RENDER_DEPLOY_HOOK_URL")
+          HTTP_CODE=$(printf '%s\n' "$RESPONSE" | tail -n 1)
+          BODY=$(printf '%s\n' "$RESPONSE" | sed '$d')
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+            echo "Render deploy hook failed with HTTP $HTTP_CODE: $BODY" >&2
+            exit 1
+          fi
+          BODY="$BODY" HTTP_CODE="$HTTP_CODE" python3 - <<'PY'
+          import json, os
+
+          raw = os.environ.get("BODY", "").strip()
+          code = os.environ.get("HTTP_CODE", "")
+          if not raw:
+              print(f"Render deploy accepted (HTTP {code}; deploy already running or queued)")
+          else:
+              try:
+                  data = json.loads(raw)
+                  deploy_id = (data.get("deploy") or {}).get("id") or data.get("id") or "ok"
+                  print(f"Triggered Render deploy (HTTP {code}): {deploy_id}")
+              except ValueError:
+                  print(f"Triggered Render deploy (HTTP {code}): {raw}")
+          PY
 
   # ─── Frontend → Vercel ──────────────────────────────────────────────────────
   deploy-frontend:

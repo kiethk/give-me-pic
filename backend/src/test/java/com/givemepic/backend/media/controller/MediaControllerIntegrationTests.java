@@ -3,6 +3,7 @@ package com.givemepic.backend.media.controller;
 import com.givemepic.backend.billing.service.BillingPlan;
 import com.givemepic.backend.media.storage.ObjectStorageService;
 import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -21,6 +22,8 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -42,6 +45,14 @@ class MediaControllerIntegrationTests {
 
     @MockitoSpyBean
     private ObjectStorageService objectStorageService;
+
+    @BeforeEach
+    void stubObjectStorage() {
+        doNothing().when(objectStorageService).store(any(), any());
+        doNothing().when(objectStorageService).delete(any());
+        doReturn("https://storage.example.test/download").when(objectStorageService).createDownloadUrl(any());
+        doReturn("https://storage.example.test/upload").when(objectStorageService).createPresignedPutUrl(any(), any());
+    }
 
     @Test
     void mediaRequireAuthentication() throws Exception {
