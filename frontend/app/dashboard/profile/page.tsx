@@ -2,12 +2,13 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, Check, Loader2, Sparkles, Upload } from "lucide-react";
+import { AlertCircle, Check, KeyRound, Loader2, Sparkles, Upload } from "lucide-react";
 import {
     BillingSummary,
     getBillingOrderStatus,
     getBillingSummary,
     getProfile,
+    updatePassword,
     updateProfile,
     uploadAvatar,
     UserProfile,
@@ -72,6 +73,13 @@ export default function ProfilePage() {
     const [error, setError] = useState("");
     const [successMsg, setSuccessMsg] = useState("");
     const [paymentNotice, setPaymentNotice] = useState("");
+
+    const [currentPassword, setCurrentPassword] = useState("");
+    const [newPassword, setNewPassword] = useState("");
+    const [confirmPassword, setConfirmPassword] = useState("");
+    const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
+    const [passwordError, setPasswordError] = useState("");
+    const [passwordSuccess, setPasswordSuccess] = useState("");
 
     useEffect(() => {
         getProfile()
@@ -221,6 +229,51 @@ export default function ProfilePage() {
             setError(err instanceof Error ? err.message : "An error occurred while saving.");
         } finally {
             setIsSaving(false);
+        }
+    }
+
+    async function handlePasswordSubmit(e: React.FormEvent) {
+        e.preventDefault();
+        if (!profile) return;
+
+        setPasswordError("");
+        setPasswordSuccess("");
+
+        if (profile.hasPassword && !currentPassword) {
+            setPasswordError("Please enter your current password.");
+            return;
+        }
+        if (newPassword.length < 8) {
+            setPasswordError("Password must be at least 8 characters.");
+            return;
+        }
+        if (newPassword !== confirmPassword) {
+            setPasswordError("Passwords do not match.");
+            return;
+        }
+
+        setIsUpdatingPassword(true);
+        try {
+            const updated = await updatePassword({
+                currentPassword: profile.hasPassword ? currentPassword : undefined,
+                newPassword,
+            });
+            const wasSet = !profile.hasPassword;
+            setProfile(updated);
+            setCurrentPassword("");
+            setNewPassword("");
+            setConfirmPassword("");
+            setPasswordSuccess(
+                wasSet
+                    ? "Password set! You can now sign in with email and password."
+                    : "Password updated. Other sessions have been signed out."
+            );
+        } catch (err) {
+            setPasswordError(
+                err instanceof Error ? err.message : "Could not update password."
+            );
+        } finally {
+            setIsUpdatingPassword(false);
         }
     }
 
@@ -407,8 +460,8 @@ export default function ProfilePage() {
                     </Card>
                 </form>
 
-                {/* Right Column: Billing & Usage */}
-                <div className="lg:col-span-7">
+                {/* Right Column: Billing & Usage + Password */}
+                <div className="lg:col-span-7 space-y-6">
                     <Card className="p-5 md:p-6 space-y-5">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                             <div>
@@ -516,6 +569,108 @@ export default function ProfilePage() {
                                 <div className="h-4 w-full rounded bg-surface-subtle" />
                             </div>
                         )}
+                    </Card>
+
+                    <Card className="p-5 md:p-6">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                                <div className="flex items-center gap-2">
+                                    <KeyRound className="h-4 w-4 text-primary" strokeWidth={1.75} />
+                                    <h2 className="text-[15px] font-semibold text-ink">
+                                        {profile.hasPassword ? "Change Password" : "Set Password"}
+                                    </h2>
+                                    {!profile.hasPassword && (
+                                        <Badge variant="primary">Google Sign-In</Badge>
+                                    )}
+                                </div>
+                                <p className="mt-1 text-[13px] text-ink-muted">
+                                    {profile.hasPassword
+                                        ? "Update your password. Other signed-in devices will be logged out."
+                                        : "Add a password so you can also sign in with your email and password."}
+                                </p>
+                            </div>
+                        </div>
+
+                        {passwordError && (
+                            <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-xs text-danger-ink">
+                                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" strokeWidth={1.75} />
+                                <span>{passwordError}</span>
+                            </div>
+                        )}
+                        {passwordSuccess && (
+                            <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-success/25 bg-success-soft px-3.5 py-2.5 text-xs text-success">
+                                <Check className="h-4 w-4 shrink-0" strokeWidth={2} />
+                                <span>{passwordSuccess}</span>
+                            </div>
+                        )}
+
+                        <form onSubmit={handlePasswordSubmit} className="mt-4 space-y-3.5">
+                            {profile.hasPassword && (
+                                <div>
+                                    <label className="block text-sm font-medium text-ink-secondary">
+                                        Current Password
+                                    </label>
+                                    <Input
+                                        type="password"
+                                        required
+                                        value={currentPassword}
+                                        onChange={(e) => setCurrentPassword(e.target.value)}
+                                        className="mt-1.5"
+                                        placeholder="Enter current password"
+                                        autoComplete="current-password"
+                                    />
+                                </div>
+                            )}
+
+                            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                                <div>
+                                    <label className="block text-sm font-medium text-ink-secondary">
+                                        New Password
+                                    </label>
+                                    <Input
+                                        type="password"
+                                        required
+                                        minLength={8}
+                                        value={newPassword}
+                                        onChange={(e) => setNewPassword(e.target.value)}
+                                        className="mt-1.5"
+                                        placeholder="At least 8 characters"
+                                        autoComplete="new-password"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-ink-secondary">
+                                        Confirm Password
+                                    </label>
+                                    <Input
+                                        type="password"
+                                        required
+                                        minLength={8}
+                                        value={confirmPassword}
+                                        onChange={(e) => setConfirmPassword(e.target.value)}
+                                        className="mt-1.5"
+                                        placeholder="Re-enter new password"
+                                        autoComplete="new-password"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="pt-1">
+                                <Button
+                                    type="submit"
+                                    variant="primary"
+                                    size="md"
+                                    loading={isUpdatingPassword}
+                                    disabled={isUpdatingPassword || !newPassword || !confirmPassword}
+                                >
+                                    {isUpdatingPassword
+                                        ? "Saving…"
+                                        : profile.hasPassword
+                                        ? "Change password"
+                                        : "Set password"}
+                                </Button>
+                            </div>
+                        </form>
                     </Card>
                 </div>
             </div>

@@ -7,6 +7,7 @@ public record UserProfileResponse(
         String email,
         String displayName,
         String avatarUrl,
-        String subscriptionTier
+        String subscriptionTier,
+        boolean hasPassword
 ) {
 }

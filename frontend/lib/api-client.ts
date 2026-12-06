@@ -22,6 +22,7 @@ export interface UserProfile {
     displayName: string;
     avatarUrl?: string;
     subscriptionTier: string;
+    hasPassword: boolean;
 };
 
 export type BillingPlanCode = "pro_monthly" | "pro_yearly";
@@ -317,6 +318,27 @@ export async function getProfile() {
 export async function updateProfile(payload: { displayName: string; avatarUrl?: string }) {
     return request<UserProfile>("/api/auth/me", {
         method: "PATCH",
+        body: payload,
+    });
+}
+
+export async function updatePassword(payload: { currentPassword?: string; newPassword: string }) {
+    return request<UserProfile>("/api/auth/password", {
+        method: "POST",
+        body: payload,
+    });
+}
+
+export async function requestPasswordReset(email: string) {
+    return request<{ message: string }>("/api/auth/forgot-password", {
+        method: "POST",
+        body: { email },
+    });
+}
+
+export async function resetPassword(payload: { token: string; newPassword: string }) {
+    return request<{ message: string }>("/api/auth/reset-password", {
+        method: "POST",
         body: payload,
     });
 }

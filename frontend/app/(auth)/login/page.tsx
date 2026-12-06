@@ -76,9 +76,16 @@ export default function LoginPage() {
             <label className="block text-xs font-medium text-ink-secondary">
               Password
             </label>
-            <a href="#" className="text-xs font-medium text-primary hover:underline">
+            <Link
+              href={
+                email.trim()
+                  ? `/forgot-password?email=${encodeURIComponent(email.trim())}`
+                  : "/forgot-password"
+              }
+              className="text-xs font-medium text-primary hover:underline"
+            >
               Forgot?
-            </a>
+            </Link>
           </div>
           <div className="relative mt-1 flex items-center">
             <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-ink-muted">

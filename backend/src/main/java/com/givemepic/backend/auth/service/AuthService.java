@@ -1,17 +1,23 @@
 package com.givemepic.backend.auth.service;
 
 import com.givemepic.backend.auth.dto.AuthResponse;
+import com.givemepic.backend.auth.dto.ForgotPasswordRequest;
 import com.givemepic.backend.auth.dto.GoogleAuthRequest;
 import com.givemepic.backend.auth.dto.GoogleTokenPayload;
 import com.givemepic.backend.auth.dto.LoginRequest;
 import com.givemepic.backend.auth.dto.RegisterRequest;
+import com.givemepic.backend.auth.dto.ResetPasswordRequest;
+import com.givemepic.backend.auth.dto.SetPasswordRequest;
 import com.givemepic.backend.auth.dto.UpdateProfileRequest;
 import com.givemepic.backend.auth.dto.UserProfileResponse;
 import com.givemepic.backend.auth.dto.UserQuotaSnapshot;
+import com.givemepic.backend.auth.entity.PasswordResetToken;
 import com.givemepic.backend.auth.entity.RefreshToken;
 import com.givemepic.backend.auth.entity.User;
+import com.givemepic.backend.auth.repository.PasswordResetTokenRepository;
 import com.givemepic.backend.auth.repository.RefreshTokenRepository;
 import com.givemepic.backend.auth.repository.UserRepository;
+import com.givemepic.backend.common.mail.EmailService;
 import com.givemepic.backend.common.security.JwtService;
 import com.givemepic.backend.media.storage.ObjectStorageService;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +26,8 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
@@ -28,6 +36,7 @@ import org.springframework.http.HttpStatus;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.UUID;
@@ -36,12 +45,18 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class AuthService {
 
+    private static final long PASSWORD_RESET_TTL_SECONDS = 15 * 60L;
+    private static final long PASSWORD_RESET_COOLDOWN_SECONDS = 60L;
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
     private final UserRepository userRepository;
     private final RefreshTokenRepository refreshTokenRepository;
+    private final PasswordResetTokenRepository passwordResetTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final ObjectStorageService storageService;
     private final GoogleTokenVerifier googleTokenVerifier;
+    private final EmailService emailService;
 
     @Value("${jwt.refresh-token-expiration-ms:604800000}")
     private long refreshTokenExpirationMs = 604_800_000L;
@@ -51,27 +66,41 @@ public class AuthService {
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
-        if (userRepository.existsByEmail(request.email())) {
+        String normalizedEmail = request.email().trim().toLowerCase();
+        userRepository.findByEmailIgnoreCase(normalizedEmail).ifPresent(existingUser -> {
+            if (existingUser.getPasswordHash() == null || existingUser.getPasswordHash().isBlank()) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "This email is registered with Google. Please sign in with Google."
+                );
+            }
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Email is already in use");
-        }
+        });
 
         User user = User.builder()
-                .email(request.email())
+                .email(normalizedEmail)
                 .passwordHash(passwordEncoder.encode(request.password()))
                 .displayName(request.displayName())
                 .build();
 
         userRepository.save(user);
+        runAfterCommit(() -> emailService.sendWelcomeEmail(user.getEmail(), user.getDisplayName()));
 
         return buildAuthResponse(user);
     }
 
     @Transactional
     public AuthResponse login(LoginRequest request) {
-        User user = userRepository.findByEmail(request.email())
+        User user = userRepository.findByEmailIgnoreCase(request.email().trim())
                 .orElseThrow(() -> new BadCredentialsException("Invalid email or password"));
 
-        if (user.getPasswordHash() == null || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        if (user.getPasswordHash() == null || user.getPasswordHash().isBlank()) {
+            throw new BadCredentialsException(
+                    "This account uses Google Sign-In. Please continue with Google, or set a password in Profile after signing in."
+            );
+        }
+
+        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             throw new BadCredentialsException("Invalid email or password");
         }
 
@@ -120,10 +149,63 @@ public class AuthService {
                     .providerId(sub)
                     .passwordHash(null)
                     .build();
-            return userRepository.save(newUser);
+            User saved = userRepository.save(newUser);
+            runAfterCommit(() -> emailService.sendWelcomeEmail(saved.getEmail(), saved.getDisplayName()));
+            return saved;
         });
 
         return buildAuthResponse(user);
+    }
+
+    @Transactional
+    public void requestPasswordReset(ForgotPasswordRequest request) {
+        String normalizedEmail = request.email().trim().toLowerCase();
+        userRepository.findByEmailIgnoreCase(normalizedEmail).ifPresent(user -> {
+            Instant now = Instant.now();
+            if (passwordResetTokenRepository.existsByUserIdAndCreatedAtAfter(
+                    user.getId(), now.minusSeconds(PASSWORD_RESET_COOLDOWN_SECONDS))) {
+                return;
+            }
+
+            passwordResetTokenRepository.invalidateAllActiveByUserId(user.getId(), now);
+
+            String rawToken = generateSecureToken();
+            PasswordResetToken resetToken = PasswordResetToken.builder()
+                    .userId(user.getId())
+                    .tokenHash(hashToken(rawToken))
+                    .expiresAt(now.plusSeconds(PASSWORD_RESET_TTL_SECONDS))
+                    .build();
+            passwordResetTokenRepository.save(resetToken);
+
+            runAfterCommit(() -> emailService.sendPasswordResetEmail(
+                    user.getEmail(), user.getDisplayName(), rawToken));
+        });
+    }
+
+    @Transactional
+    public void resetPassword(ResetPasswordRequest request) {
+        String tokenHash = hashToken(request.token().trim());
+        PasswordResetToken resetToken = passwordResetTokenRepository.findByTokenHash(tokenHash)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "Reset link is invalid or has expired"));
+
+        Instant now = Instant.now();
+        if (resetToken.getUsedAt() != null || resetToken.getExpiresAt().isBefore(now)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Reset link is invalid or has expired");
+        }
+
+        User user = userRepository.findById(resetToken.getUserId())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "Reset link is invalid or has expired"));
+
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        userRepository.save(user);
+
+        resetToken.setUsedAt(now);
+        passwordResetTokenRepository.save(resetToken);
+
+        refreshTokenRepository.revokeAllActiveByUserId(user.getId());
     }
 
     @Transactional(readOnly = true)
@@ -131,7 +213,7 @@ public class AuthService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
 
-        return new UserProfileResponse(user.getId(), user.getEmail(), user.getDisplayName(), user.getAvatarUrl(), user.getSubscriptionTier());
+        return toProfileResponse(user);
     }
 
     @Transactional
@@ -143,7 +225,40 @@ public class AuthService {
         user.setAvatarUrl(request.avatarUrl());
         userRepository.save(user);
 
-        return new UserProfileResponse(user.getId(), user.getEmail(), user.getDisplayName(), user.getAvatarUrl(), user.getSubscriptionTier());
+        return toProfileResponse(user);
+    }
+
+    @Transactional
+    public PasswordUpdateResult setOrChangePassword(UUID userId, SetPasswordRequest request) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+
+        boolean alreadyHasPassword = user.getPasswordHash() != null && !user.getPasswordHash().isBlank();
+        if (alreadyHasPassword) {
+            if (!StringUtils.hasText(request.currentPassword())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Current password is required");
+            }
+            if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Current password is incorrect");
+            }
+            if (passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "New password must be different from current password");
+            }
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        userRepository.save(user);
+
+        AuthResponse rotatedAuth = null;
+        if (alreadyHasPassword) {
+            refreshTokenRepository.revokeAllActiveByUserId(userId);
+            rotatedAuth = buildAuthResponse(user);
+        }
+
+        return new PasswordUpdateResult(toProfileResponse(user), rotatedAuth);
+    }
+
+    public record PasswordUpdateResult(UserProfileResponse profile, AuthResponse rotatedAuth) {
     }
 
     @Transactional
@@ -163,7 +278,19 @@ public class AuthService {
         user.setAvatarUrl(publicUrl);
         userRepository.save(user);
 
-        return new UserProfileResponse(user.getId(), user.getEmail(), user.getDisplayName(), user.getAvatarUrl(), user.getSubscriptionTier());
+        return toProfileResponse(user);
+    }
+
+    private UserProfileResponse toProfileResponse(User user) {
+        boolean hasPassword = user.getPasswordHash() != null && !user.getPasswordHash().isBlank();
+        return new UserProfileResponse(
+                user.getId(),
+                user.getEmail(),
+                user.getDisplayName(),
+                user.getAvatarUrl(),
+                user.getSubscriptionTier(),
+                hasPassword
+        );
     }
 
     /**
@@ -251,6 +378,25 @@ public class AuthService {
                 user.getEmail(),
                 user.getDisplayName()
         );
+    }
+
+    private String generateSecureToken() {
+        byte[] bytes = new byte[32];
+        SECURE_RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private void runAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
+        }
     }
 
     private String hashToken(String rawToken) {

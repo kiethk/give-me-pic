@@ -1,15 +1,21 @@
 package com.givemepic.backend.auth.service;
 
 import com.givemepic.backend.auth.dto.AuthResponse;
+import com.givemepic.backend.auth.dto.ForgotPasswordRequest;
 import com.givemepic.backend.auth.dto.GoogleAuthRequest;
 import com.givemepic.backend.auth.dto.GoogleTokenPayload;
 import com.givemepic.backend.auth.dto.LoginRequest;
 import com.givemepic.backend.auth.dto.RegisterRequest;
+import com.givemepic.backend.auth.dto.ResetPasswordRequest;
+import com.givemepic.backend.auth.dto.SetPasswordRequest;
 import com.givemepic.backend.auth.dto.UserProfileResponse;
+import com.givemepic.backend.auth.entity.PasswordResetToken;
 import com.givemepic.backend.auth.entity.RefreshToken;
 import com.givemepic.backend.auth.entity.User;
+import com.givemepic.backend.auth.repository.PasswordResetTokenRepository;
 import com.givemepic.backend.auth.repository.RefreshTokenRepository;
 import com.givemepic.backend.auth.repository.UserRepository;
+import com.givemepic.backend.common.mail.EmailService;
 import com.givemepic.backend.common.security.JwtService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +29,7 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -41,6 +48,9 @@ class AuthServiceTests {
     private RefreshTokenRepository refreshTokenRepository;
 
     @Mock
+    private PasswordResetTokenRepository passwordResetTokenRepository;
+
+    @Mock
     private PasswordEncoder passwordEncoder;
 
     @Mock
@@ -48,6 +58,9 @@ class AuthServiceTests {
 
     @Mock
     private GoogleTokenVerifier googleTokenVerifier;
+
+    @Mock
+    private EmailService emailService;
 
     @InjectMocks
     private AuthService authService;
@@ -69,10 +82,10 @@ class AuthServiceTests {
     void register_Success() {
         // Arrange
         RegisterRequest request = new RegisterRequest("test@example.com", "password", "Test User");
-        when(userRepository.existsByEmail("test@example.com")).thenReturn(false);
+        when(userRepository.findByEmailIgnoreCase("test@example.com")).thenReturn(Optional.empty());
         when(passwordEncoder.encode("password")).thenReturn("hashed-password");
         
-        // Cần stub save user để có id nạp vào token
+        // Stub save user to assign id for token generation
         doAnswer(invocation -> {
             User u = invocation.getArgument(0);
             u.setId(userId);
@@ -92,13 +105,14 @@ class AuthServiceTests {
 
         verify(userRepository).save(any(User.class));
         verify(refreshTokenRepository).save(any(RefreshToken.class));
+        verify(emailService).sendWelcomeEmail("test@example.com", "Test User");
     }
 
     @Test
     void register_ThrowsException_WhenEmailExists() {
         // Arrange
         RegisterRequest request = new RegisterRequest("test@example.com", "password", "Test User");
-        when(userRepository.existsByEmail("test@example.com")).thenReturn(true);
+        when(userRepository.findByEmailIgnoreCase("test@example.com")).thenReturn(Optional.of(testUser));
 
         // Act & Assert
         assertThatThrownBy(() -> authService.register(request))
@@ -109,10 +123,30 @@ class AuthServiceTests {
     }
 
     @Test
+    void register_ThrowsGoogleHint_WhenEmailBelongsToGoogleOnlyUser() {
+        User googleOnlyUser = User.builder()
+                .id(userId)
+                .email("google@example.com")
+                .displayName("Google User")
+                .passwordHash(null)
+                .provider("google")
+                .providerId("sub-1")
+                .build();
+        RegisterRequest request = new RegisterRequest("GOOGLE@example.com", "password123", "Google User");
+        when(userRepository.findByEmailIgnoreCase("google@example.com")).thenReturn(Optional.of(googleOnlyUser));
+
+        assertThatThrownBy(() -> authService.register(request))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("This email is registered with Google. Please sign in with Google.");
+
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
     void login_Success() {
         // Arrange
         LoginRequest request = new LoginRequest("test@example.com", "password");
-        when(userRepository.findByEmail("test@example.com")).thenReturn(Optional.of(testUser));
+        when(userRepository.findByEmailIgnoreCase("test@example.com")).thenReturn(Optional.of(testUser));
         when(passwordEncoder.matches("password", "hashed-password")).thenReturn(true);
         when(jwtService.generateAccessToken(userId, "test@example.com")).thenReturn("mock-access-token");
 
@@ -136,7 +170,7 @@ class AuthServiceTests {
     void login_ThrowsException_WhenUserNotFound() {
         // Arrange
         LoginRequest request = new LoginRequest("test@example.com", "password");
-        when(userRepository.findByEmail("test@example.com")).thenReturn(Optional.empty());
+        when(userRepository.findByEmailIgnoreCase("test@example.com")).thenReturn(Optional.empty());
 
         // Act & Assert
         assertThatThrownBy(() -> authService.login(request))
@@ -148,7 +182,7 @@ class AuthServiceTests {
     void login_ThrowsException_WhenPasswordWrong() {
         // Arrange
         LoginRequest request = new LoginRequest("test@example.com", "wrong-password");
-        when(userRepository.findByEmail("test@example.com")).thenReturn(Optional.of(testUser));
+        when(userRepository.findByEmailIgnoreCase("test@example.com")).thenReturn(Optional.of(testUser));
         when(passwordEncoder.matches("wrong-password", "hashed-password")).thenReturn(false);
 
         // Act & Assert
@@ -169,6 +203,7 @@ class AuthServiceTests {
         assertThat(response).isNotNull();
         assertThat(response.email()).isEqualTo("test@example.com");
         assertThat(response.displayName()).isEqualTo("Test User");
+        assertThat(response.hasPassword()).isTrue();
     }
 
     @Test
@@ -222,6 +257,7 @@ class AuthServiceTests {
         assertThat(savedUser.getProviderId()).isEqualTo("google-sub-123");
         assertThat(savedUser.getPasswordHash()).isNull();
         assertThat(savedUser.getAvatarUrl()).isEqualTo("https://avatar.url/pic.jpg");
+        verify(emailService).sendWelcomeEmail("googleuser@example.com", "Google User");
     }
 
     @Test
@@ -306,10 +342,11 @@ class AuthServiceTests {
         assertThat(savedUser.getProviderId()).isEqualTo("google-sub-456");
         assertThat(savedUser.getAvatarUrl()).isEqualTo("https://new-avatar.url/pic.jpg");
         assertThat(savedUser.getPasswordHash()).isEqualTo("local-hash"); // Preserved
+        verify(emailService, never()).sendWelcomeEmail(any(), any());
     }
 
     @Test
-    void login_ThrowsException_WhenPasswordHashIsNull() {
+    void login_ThrowsGoogleHint_WhenPasswordHashIsNull() {
         // Arrange: User signed up via Google with null passwordHash
         User googleOnlyUser = User.builder()
                 .id(userId)
@@ -319,13 +356,145 @@ class AuthServiceTests {
                 .provider("google")
                 .providerId("sub-123")
                 .build();
-        when(userRepository.findByEmail("google-only@example.com")).thenReturn(Optional.of(googleOnlyUser));
+        when(userRepository.findByEmailIgnoreCase("google-only@example.com")).thenReturn(Optional.of(googleOnlyUser));
 
         LoginRequest request = new LoginRequest("google-only@example.com", "any-password");
 
         // Act & Assert
         assertThatThrownBy(() -> authService.login(request))
                 .isInstanceOf(BadCredentialsException.class)
-                .hasMessage("Invalid email or password");
+                .hasMessageContaining("This account uses Google Sign-In");
+    }
+
+    @Test
+    void setOrChangePassword_SetsPasswordForGoogleOnlyUserWithoutRevokingTokens() {
+        User googleOnlyUser = User.builder()
+                .id(userId)
+                .email("google-only@example.com")
+                .displayName("Google User")
+                .passwordHash(null)
+                .provider("google")
+                .providerId("sub-123")
+                .build();
+        when(userRepository.findById(userId)).thenReturn(Optional.of(googleOnlyUser));
+        when(passwordEncoder.encode("newpassword123")).thenReturn("encoded-new-pass");
+
+        AuthService.PasswordUpdateResult result = authService.setOrChangePassword(
+                userId, new SetPasswordRequest(null, "newpassword123"));
+
+        assertThat(googleOnlyUser.getPasswordHash()).isEqualTo("encoded-new-pass");
+        assertThat(result.profile().hasPassword()).isTrue();
+        assertThat(result.rotatedAuth()).isNull();
+        verify(refreshTokenRepository, never()).revokeAllActiveByUserId(any());
+        verify(userRepository).save(googleOnlyUser);
+    }
+
+    @Test
+    void setOrChangePassword_ChangesPasswordAndRotatesSessionWhenAlreadyHasPassword() {
+        when(userRepository.findById(userId)).thenReturn(Optional.of(testUser));
+        when(passwordEncoder.matches("oldpassword", "hashed-password")).thenReturn(true);
+        when(passwordEncoder.matches("newpassword123", "hashed-password")).thenReturn(false);
+        when(passwordEncoder.encode("newpassword123")).thenReturn("encoded-new-pass");
+        when(jwtService.generateAccessToken(userId, "test@example.com")).thenReturn("rotated-access-token");
+
+        AuthService.PasswordUpdateResult result = authService.setOrChangePassword(
+                userId, new SetPasswordRequest("oldpassword", "newpassword123"));
+
+        assertThat(testUser.getPasswordHash()).isEqualTo("encoded-new-pass");
+        assertThat(result.profile().hasPassword()).isTrue();
+        assertThat(result.rotatedAuth()).isNotNull();
+        assertThat(result.rotatedAuth().accessToken()).isEqualTo("rotated-access-token");
+        verify(refreshTokenRepository).revokeAllActiveByUserId(userId);
+        verify(refreshTokenRepository).save(any(RefreshToken.class));
+    }
+
+    @Test
+    void setOrChangePassword_ThrowsBadRequestWhenCurrentPasswordIncorrect() {
+        when(userRepository.findById(userId)).thenReturn(Optional.of(testUser));
+        when(passwordEncoder.matches("wrong-current", "hashed-password")).thenReturn(false);
+
+        assertThatThrownBy(() -> authService.setOrChangePassword(
+                userId, new SetPasswordRequest("wrong-current", "newpassword123")))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Current password is incorrect");
+
+        verify(userRepository, never()).save(any());
+        verify(refreshTokenRepository, never()).revokeAllActiveByUserId(any());
+    }
+
+    @Test
+    void requestPasswordReset_CreatesHashedTokenAndSendsEmail() {
+        when(userRepository.findByEmailIgnoreCase("test@example.com")).thenReturn(Optional.of(testUser));
+        when(passwordResetTokenRepository.existsByUserIdAndCreatedAtAfter(eq(userId), any(Instant.class)))
+                .thenReturn(false);
+
+        authService.requestPasswordReset(new ForgotPasswordRequest("TEST@example.com"));
+
+        verify(passwordResetTokenRepository).invalidateAllActiveByUserId(eq(userId), any(Instant.class));
+        verify(passwordResetTokenRepository).save(any(PasswordResetToken.class));
+        verify(emailService).sendPasswordResetEmail(eq("test@example.com"), eq("Test User"), anyString());
+    }
+
+    @Test
+    void requestPasswordReset_RespectsCooldownWindow() {
+        when(userRepository.findByEmailIgnoreCase("test@example.com")).thenReturn(Optional.of(testUser));
+        when(passwordResetTokenRepository.existsByUserIdAndCreatedAtAfter(eq(userId), any(Instant.class)))
+                .thenReturn(true);
+
+        authService.requestPasswordReset(new ForgotPasswordRequest("test@example.com"));
+
+        verify(passwordResetTokenRepository, never()).save(any());
+        verify(emailService, never()).sendPasswordResetEmail(any(), any(), any());
+    }
+
+    @Test
+    void requestPasswordReset_SilentlyIgnoresUnknownEmail() {
+        when(userRepository.findByEmailIgnoreCase("nobody@example.com")).thenReturn(Optional.empty());
+
+        authService.requestPasswordReset(new ForgotPasswordRequest("nobody@example.com"));
+
+        verify(passwordResetTokenRepository, never()).save(any());
+        verify(emailService, never()).sendPasswordResetEmail(any(), any(), any());
+    }
+
+    @Test
+    void resetPassword_UpdatesPasswordMarksTokenUsedAndRevokesRefreshTokens() {
+        PasswordResetToken token = PasswordResetToken.builder()
+                .id(UUID.randomUUID())
+                .userId(userId)
+                .tokenHash("hashed-token")
+                .expiresAt(Instant.now().plusSeconds(600))
+                .usedAt(null)
+                .build();
+        when(passwordResetTokenRepository.findByTokenHash(anyString())).thenReturn(Optional.of(token));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(testUser));
+        when(passwordEncoder.encode("brandNewPass123")).thenReturn("encoded-brand-new");
+
+        authService.resetPassword(new ResetPasswordRequest("raw-token-value", "brandNewPass123"));
+
+        assertThat(testUser.getPasswordHash()).isEqualTo("encoded-brand-new");
+        assertThat(token.getUsedAt()).isNotNull();
+        verify(userRepository).save(testUser);
+        verify(passwordResetTokenRepository).save(token);
+        verify(refreshTokenRepository).revokeAllActiveByUserId(userId);
+    }
+
+    @Test
+    void resetPassword_RejectsExpiredOrUsedToken() {
+        PasswordResetToken expiredToken = PasswordResetToken.builder()
+                .id(UUID.randomUUID())
+                .userId(userId)
+                .tokenHash("hashed-token")
+                .expiresAt(Instant.now().minusSeconds(10))
+                .usedAt(null)
+                .build();
+        when(passwordResetTokenRepository.findByTokenHash(anyString())).thenReturn(Optional.of(expiredToken));
+
+        assertThatThrownBy(() -> authService.resetPassword(new ResetPasswordRequest("raw-token", "newPassword123")))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Reset link is invalid or has expired");
+
+        verify(userRepository, never()).save(any());
+        verify(refreshTokenRepository, never()).revokeAllActiveByUserId(any());
     }
 }
