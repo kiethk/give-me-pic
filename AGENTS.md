@@ -49,3 +49,15 @@ After completing a unit of work, propose an update to the `## Completed` /
 `## In Progress` sections of `docs/plan.md` as part of the same confirmation
 step used for commits — don't let the plan silently fall out of sync with
 what the code actually does.
+
+## Dev server reminders in Next action
+
+Whenever a completed change affects runtime behavior, config, migrations, or
+`.env` and requires starting or restarting a local server to test, explicitly
+include the exact start/restart reminder in the final **Next action**:
+
+- **Backend changed (`.java`, `application.yml`, `pom.xml`, Flyway, `.env`):**
+  remind to start/restart backend (`cd backend; .\mvnw.cmd spring-boot:run`).
+- **Frontend changed (`frontend/`):** remind to start/restart frontend
+  (`cd frontend; npm run dev`).
+- **Both changed:** remind to start/restart both backend and frontend.
