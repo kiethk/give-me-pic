@@ -149,27 +149,36 @@ export default function GoogleSignInButton({
         />
       )}
 
-      {/* ── Native Mobile App Style Button with Invisible Google Click Target ── */}
-      <div className="relative flex h-10 w-full items-center justify-center overflow-hidden rounded-lg border border-border-strong bg-surface px-4 shadow-sm transition hover:bg-surface-hover active:scale-[0.99] cursor-pointer">
+      {/* ── Outline Button with Invisible Google Click Target ── */}
+      <div className="group relative h-10 w-full">
         {isLoading ? (
-          <span className="flex items-center gap-2 text-sm font-medium text-ink">
-            <Loader2 className="h-4 w-4 animate-spin text-primary" strokeWidth={2} />
+          <button
+            type="button"
+            disabled
+            className="flex h-full w-full items-center justify-center gap-2 rounded-lg border border-border-strong bg-surface px-4 text-sm font-medium text-ink opacity-70"
+          >
+            <Loader2 className="h-4 w-4 animate-spin text-primary" strokeWidth={1.75} aria-hidden="true" />
             Connecting...
-          </span>
+          </button>
         ) : (
           <>
-            {/* Native visible UI: clean Google logo + clean text */}
-            <div className="pointer-events-none flex items-center justify-center gap-2.5 text-sm font-medium text-ink">
+            {/* Visible Outline Button matching DESIGN.md */}
+            <button
+              type="button"
+              tabIndex={clientId ? -1 : 0}
+              aria-hidden={clientId ? true : undefined}
+              className="pointer-events-none flex h-full w-full items-center justify-center gap-2.5 rounded-lg border border-border-strong bg-surface px-4 text-sm font-medium text-ink transition-colors duration-150 group-hover:bg-surface-hover group-focus-within:ring-2 group-focus-within:ring-primary/30"
+            >
               <GoogleIcon className="h-5 w-5 shrink-0" />
               <span>Continue with Google</span>
-            </div>
+            </button>
 
             {/* Invisible Google GIS Click Target on top */}
             {clientId && (
               <div
                 ref={googleBtnContainerRef}
                 data-testid="google-signin-btn"
-                className="absolute inset-0 z-10 flex h-full w-full items-center justify-center opacity-[0.001] cursor-pointer overflow-hidden [&_iframe]:!h-full [&_iframe]:!w-full [&_iframe]:!cursor-pointer [&>div]:!h-full [&>div]:!w-full"
+                className="absolute inset-0 z-10 flex h-full w-full items-center justify-center overflow-hidden rounded-lg opacity-[0.001] cursor-pointer [&_iframe]:!h-full [&_iframe]:!w-full [&_iframe]:!cursor-pointer [&>div]:!h-full [&>div]:!w-full"
               />
             )}
           </>

@@ -1,0 +1,345 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-09T09:30:00Z",
+  "title": "Design System: Give Me Pic",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Cobalt Ink",
+        "canonical": "#0050cb",
+        "tonalRamp": ["#00153a", "#002668", "#003999", "#0050cb", "#1f6dff", "#669cff", "#b3ceff", "#e7eeff"]
+      },
+      "primary-hover": {
+        "role": "primary",
+        "displayName": "Bright Cobalt",
+        "canonical": "#0066ff",
+        "tonalRamp": ["#001944", "#002e7a", "#0047b3", "#0066ff", "#3385ff", "#75adff", "#b8d5ff", "#ebf3ff"]
+      },
+      "primary-soft": {
+        "role": "primary",
+        "displayName": "Cobalt Wash",
+        "canonical": "#e7eeff",
+        "tonalRamp": ["#0c1a38", "#1c3263", "#325194", "#5476bf", "#829fde", "#b3c7f2", "#d4e1ff", "#e7eeff"]
+      },
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Daylight Paper",
+        "canonical": "#f9f9ff",
+        "tonalRamp": ["#161722", "#2b2d3d", "#484b61", "#6c708a", "#9599b3", "#c2c6db", "#e5e7f5", "#f9f9ff"]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Pure Sheet",
+        "canonical": "#ffffff",
+        "tonalRamp": ["#1a1b20", "#33353d", "#525560", "#767a87", "#9da1ad", "#c5c8d1", "#e6e8ed", "#ffffff"]
+      },
+      "surface-subtle": {
+        "role": "neutral",
+        "displayName": "Mist Tint",
+        "canonical": "#f0f3ff",
+        "tonalRamp": ["#12182b", "#242e4d", "#3d4c75", "#5f709e", "#8a99c2", "#b8c3e0", "#dce2f5", "#f0f3ff"]
+      },
+      "surface-tint": {
+        "role": "neutral",
+        "displayName": "Soft Wash",
+        "canonical": "#e7eeff",
+        "tonalRamp": ["#0f1933", "#20325e", "#364f8a", "#5672b5", "#839cd4", "#b3c4eb", "#d4e0fa", "#e7eeff"]
+      },
+      "surface-hover": {
+        "role": "neutral",
+        "displayName": "Hover Wash",
+        "canonical": "#eef2ff",
+        "tonalRamp": ["#13182e", "#262f54", "#404d7d", "#6373a8", "#8e9cc9", "#bbc4e3", "#dde3f7", "#eef2ff"]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Hairline Rule",
+        "canonical": "#e2e8f0",
+        "tonalRamp": ["#141b24", "#283442", "#425366", "#64768a", "#8d9fb2", "#b9c6d4", "#d6dfe8", "#e2e8f0"]
+      },
+      "border-strong": {
+        "role": "neutral",
+        "displayName": "Defined Stroke",
+        "canonical": "#c2c6d8",
+        "tonalRamp": ["#191c29", "#30354a", "#4e546e", "#707794", "#969cb8", "#c2c6d8", "#dfe2ed", "#f2f3f8"]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Deep Slate Ink",
+        "canonical": "#111c2d",
+        "tonalRamp": ["#09101c", "#111c2d", "#22334d", "#3b506e", "#5e7494", "#8a9eb8", "#bcc8d9", "#e6ecf2"]
+      },
+      "ink-secondary": {
+        "role": "neutral",
+        "displayName": "Graphite Ink",
+        "canonical": "#424656",
+        "tonalRamp": ["#171921", "#2b2e3a", "#424656", "#61667a", "#858a9e", "#adb1c2", "#d4d6e0", "#eff0f5"]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Muted Slate",
+        "canonical": "#727687",
+        "tonalRamp": ["#1c1e24", "#343742", "#515563", "#727687", "#9498a8", "#b9bcc9", "#dcdee6", "#f2f3f7"]
+      },
+      "success": {
+        "role": "semantic",
+        "displayName": "Forest Ink",
+        "canonical": "#1e6e28",
+        "tonalRamp": ["#09240c", "#124218", "#1e6e28", "#2d913a", "#52b35e", "#87cf90", "#bce6c1", "#e8f5e9"]
+      },
+      "success-soft": {
+        "role": "semantic",
+        "displayName": "Mint Wash",
+        "canonical": "#e8f5e9",
+        "tonalRamp": ["#0c240f", "#19451e", "#2b6b32", "#47914f", "#73b57a", "#a6d4ab", "#cfe8d2", "#e8f5e9"]
+      },
+      "warning": {
+        "role": "semantic",
+        "displayName": "Amber Ink",
+        "canonical": "#b45309",
+        "tonalRamp": ["#331502", "#612a04", "#8c3f07", "#b45309", "#d97706", "#f59e0b", "#fcd34d", "#fffbeb"]
+      },
+      "warning-soft": {
+        "role": "semantic",
+        "displayName": "Warm Cream",
+        "canonical": "#fffbeb",
+        "tonalRamp": ["#332404", "#5c4209", "#876314", "#b58928", "#d9b04e", "#f0d386", "#fae9b8", "#fffbeb"]
+      },
+      "danger": {
+        "role": "semantic",
+        "displayName": "Crimson Ink",
+        "canonical": "#ba1a1a",
+        "tonalRamp": ["#3d0404", "#6b0a0a", "#93000a", "#ba1a1a", "#de3730", "#f26b63", "#faa59f", "#ffdad6"]
+      },
+      "danger-soft": {
+        "role": "semantic",
+        "displayName": "Rose Wash",
+        "canonical": "#ffdad6",
+        "tonalRamp": ["#3b0c0a", "#661b17", "#94302b", "#bf524b", "#de7e78", "#f0a9a4", "#fad2ce", "#ffdad6"]
+      },
+      "danger-ink": {
+        "role": "semantic",
+        "displayName": "Deep Crimson",
+        "canonical": "#93000a",
+        "tonalRamp": ["#330003", "#5e0006", "#93000a", "#ba1a1a", "#d9433d", "#ed7a74", "#f7b2ae", "#ffdad6"]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Primary desktop workspace page headings (Subjects, Upload, Profile)."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Mobile page headings and major section headers."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Card headings, modal/sheet titles, and empty-state prompts."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Primary UI copy, chat answers, form controls, and standard button labels."
+      },
+      "body-sm": {
+        "displayName": "Body Small",
+        "purpose": "Sidebar navigation links, dense inline notices, and helper metadata."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Status badges, citation toggles, form captions, and dropdown actions."
+      },
+      "mono": {
+        "displayName": "Mono Tabular",
+        "purpose": "Relative timestamps, usage quotas, PayOS order codes, and VND pricing."
+      }
+    },
+    "shadows": [
+      {
+        "name": "floating-control",
+        "value": "0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1)",
+        "purpose": "Raised mobile Camera FAB and inline card option popovers."
+      },
+      {
+        "name": "overlay-menu",
+        "value": "0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1)",
+        "purpose": "Upward desktop sidebar user profile menu."
+      },
+      {
+        "name": "modal-sheet",
+        "value": "0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1)",
+        "purpose": "Desktop centered dialogs and mobile BottomSheet drawers."
+      },
+      {
+        "name": "focus-ring-input",
+        "value": "0 0 0 2px rgba(0, 80, 203, 0.15)",
+        "purpose": "Subtle Cobalt Ink focus ring on text inputs, textareas, and selects."
+      },
+      {
+        "name": "focus-ring-button",
+        "value": "0 0 0 2px rgba(0, 80, 203, 0.3)",
+        "purpose": "Keyboard focus-visible outline halo on interactive buttons."
+      }
+    ],
+    "motion": [
+      {
+        "name": "color-shift",
+        "value": "150ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Default hover, active, and focus color transitions across buttons, inputs, and nav rows."
+      },
+      {
+        "name": "panel-ease",
+        "value": "200ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Desktop sidebar width toggle and desktop modal scale-in (0.96 to 1)."
+      },
+      {
+        "name": "sheet-slide",
+        "value": "350ms cubic-bezier(0.32, 0.72, 0, 1)",
+        "purpose": "Mobile BottomSheet slide-up and swipe-dismiss spring-like deceleration."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary Cobalt Ink call-to-action for submitting forms, creating subjects, or upgrading.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg><span>New subject</span></button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px; border: none; border-radius: 8px; background: var(--color-primary, #0050cb); color: var(--color-surface, #ffffff); font-family: var(--font-sans, 'Plus Jakarta Sans', sans-serif); font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-primary:hover { background: var(--color-primary-hover, #0066ff); } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(0, 80, 203, 0.3); } .ds-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Low-emphasis Mist Tint button with hairline border for supporting actions.",
+      "html": "<button type=\"button\" class=\"ds-btn-secondary\">Upload photos</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px; border: 1px solid var(--color-border, #e2e8f0); border-radius: 8px; background: var(--color-surface-subtle, #f0f3ff); color: var(--color-ink, #111c2d); font-family: var(--font-sans, 'Plus Jakarta Sans', sans-serif); font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-secondary:hover { background: var(--color-surface-hover, #eef2ff); } .ds-btn-secondary:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(0, 80, 203, 0.3); }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Pure Sheet button framed by Defined Stroke for clear filters, cancel, or secondary toolbar actions.",
+      "html": "<button type=\"button\" class=\"ds-btn-outline\">Clear search</button>",
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px; border: 1px solid var(--color-border-strong, #c2c6d8); border-radius: 8px; background: var(--color-surface, #ffffff); color: var(--color-ink, #111c2d); font-family: var(--font-sans, 'Plus Jakarta Sans', sans-serif); font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-outline:hover { background: var(--color-surface-hover, #eef2ff); } .ds-btn-outline:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(0, 80, 203, 0.3); }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "High-contrast Crimson Ink button reserved for irreversible destructive actions.",
+      "html": "<button type=\"button\" class=\"ds-btn-danger\">Delete subject</button>",
+      "css": ".ds-btn-danger { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px; border: none; border-radius: 8px; background: var(--color-danger, #ba1a1a); color: var(--color-surface, #ffffff); font-family: var(--font-sans, 'Plus Jakarta Sans', sans-serif); font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-danger:hover { background: var(--color-danger-ink, #93000a); } .ds-btn-danger:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(186, 26, 26, 0.3); }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Bordered study form field that transitions from recessed Daylight Paper to Pure Sheet on focus.",
+      "html": "<div class=\"ds-field\"><label class=\"ds-field-label\" for=\"ds-subject-name\">Subject name *</label><input id=\"ds-subject-name\" class=\"ds-input\" type=\"text\" placeholder=\"e.g. Calculus 1\" /></div>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 6px; width: 280px; font-family: var(--font-sans, 'Plus Jakarta Sans', sans-serif); } .ds-field-label { font-size: 14px; font-weight: 500; color: var(--color-ink-secondary, #424656); } .ds-input { width: 100%; border: 1px solid var(--color-border-strong, #c2c6d8); border-radius: 8px; background: rgba(249, 249, 255, 0.5); padding: 8px 12px; font-family: inherit; font-size: 14px; color: var(--color-ink, #111c2d); transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease; } .ds-input::placeholder { color: var(--color-ink-muted, #727687); } .ds-input:focus { outline: none; border-color: var(--color-primary, #0050cb); background: var(--color-surface, #ffffff); box-shadow: 0 0 0 2px rgba(0, 80, 203, 0.15); }"
+    },
+    {
+      "name": "Status & Pro Badges",
+      "kind": "chip",
+      "refersTo": "badge-pro",
+      "description": "Pill-shaped status and plan indicators with optional leading dot for async OCR and billing states.",
+      "html": "<div class=\"ds-badge-row\"><span class=\"ds-badge ds-badge-neutral\">2026-1</span><span class=\"ds-badge ds-badge-pro\">PRO</span><span class=\"ds-badge ds-badge-success\"><span class=\"ds-dot ds-dot-success\"></span>Indexed</span><span class=\"ds-badge ds-badge-warning\"><span class=\"ds-dot ds-dot-warning\"></span>Processing</span><span class=\"ds-badge ds-badge-danger\"><span class=\"ds-dot ds-dot-danger\"></span>OCR failed</span></div>",
+      "css": ".ds-badge-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-family: var(--font-sans, 'Plus Jakarta Sans', sans-serif); } .ds-badge { display: inline-flex; align-items: center; gap: 6px; border-radius: 9999px; padding: 2px 10px; font-size: 12px; font-weight: 500; letter-spacing: 0.02em; line-height: 16px; } .ds-badge-neutral { background: var(--color-surface-subtle, #f0f3ff); color: var(--color-ink-secondary, #424656); border: 1px solid var(--color-border, #e2e8f0); } .ds-badge-pro { background: var(--color-primary, #0050cb); color: var(--color-surface, #ffffff); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; } .ds-badge-success { background: var(--color-success-soft, #e8f5e9); color: var(--color-success, #1e6e28); } .ds-badge-warning { background: var(--color-warning-soft, #fffbeb); color: var(--color-warning, #b45309); } .ds-badge-danger { background: var(--color-danger-soft, #ffdad6); color: var(--color-danger-ink, #93000a); } .ds-dot { width: 6px; height: 6px; border-radius: 9999px; flex-shrink: 0; } .ds-dot-success { background: var(--color-success, #1e6e28); } .ds-dot-warning { background: var(--color-warning, #b45309); } .ds-dot-danger { background: var(--color-danger, #ba1a1a); }"
+    },
+    {
+      "name": "Subject Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Flat hairline subject card with signature 3px top accent bar, semester badge, and tabular monospace timestamp.",
+      "html": "<article class=\"ds-subject-card\"><div class=\"ds-subject-bar\"></div><div class=\"ds-subject-head\"><span class=\"ds-subject-dot\"></span><h3 class=\"ds-subject-title\">Linear Algebra</h3></div><p class=\"ds-subject-desc\">Eigenvalues, orthogonality, and lecture whiteboard proofs from weeks 1–8.</p><div class=\"ds-subject-footer\"><span class=\"ds-subject-pill\">2026-1</span><span class=\"ds-subject-time\">12m ago</span></div></article>",
+      "css": ".ds-subject-card { position: relative; width: 300px; display: flex; flex-direction: column; border: 1px solid var(--color-border, #e2e8f0); border-radius: 12px; background: var(--color-surface, #ffffff); padding: 24px 20px 20px; font-family: var(--font-sans, 'Plus Jakarta Sans', sans-serif); transition: border-color 150ms ease; cursor: pointer; } .ds-subject-card:hover { border-color: var(--color-border-strong, #c2c6d8); } .ds-subject-bar { position: absolute; left: 0; right: 0; top: 0; height: 3px; border-radius: 12px 12px 0 0; background: var(--color-primary, #0050cb); } .ds-subject-head { display: flex; align-items: center; gap: 10px; } .ds-subject-dot { width: 10px; height: 10px; border-radius: 9999px; background: var(--color-primary, #0050cb); flex-shrink: 0; } .ds-subject-title { margin: 0; font-size: 15px; font-weight: 600; color: var(--color-ink, #111c2d); } .ds-subject-desc { margin: 8px 0 0; font-size: 12px; line-height: 1.6; color: var(--color-ink-muted, #727687); } .ds-subject-footer { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--color-border, #e2e8f0); display: flex; align-items: center; justify-content: space-between; } .ds-subject-pill { border: 1px solid var(--color-border, #e2e8f0); border-radius: 9999px; background: var(--color-surface-subtle, #f0f3ff); color: var(--color-ink-secondary, #424656); padding: 2px 10px; font-size: 11px; font-weight: 500; } .ds-subject-time { font-family: var(--font-mono, 'JetBrains Mono', monospace); font-variant-numeric: tabular-nums; font-size: 12px; color: var(--color-ink-muted, #727687); }"
+    },
+    {
+      "name": "Sidebar Navigation",
+      "kind": "nav",
+      "refersTo": "nav-item-active",
+      "description": "Unified desktop left-rail primary navigation with Cobalt Wash active indicator.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Main navigation\"><a href=\"#\" class=\"ds-nav-item ds-nav-active\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z\"/></svg><span>Ask AI</span></a><a href=\"#\" class=\"ds-nav-item\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"7\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"14\" y=\"14\" rx=\"1\"/><rect width=\"7\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\"/></svg><span>Subjects</span></a><a href=\"#\" class=\"ds-nav-item\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><polyline points=\"17 8 12 3 7 8\"/><line x1=\"12\" x2=\"12\" y1=\"3\" y2=\"15\"/></svg><span>Upload</span></a></nav>",
+      "css": ".ds-nav { width: 224px; display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid var(--color-border, #e2e8f0); border-radius: 12px; background: var(--color-surface, #ffffff); font-family: var(--font-sans, 'Plus Jakarta Sans', sans-serif); } .ds-nav-item { display: flex; align-items: center; gap: 10px; border-radius: 8px; padding: 8px 12px; font-size: 13px; font-weight: 500; color: var(--color-ink-secondary, #424656); text-decoration: none; transition: background-color 150ms ease, color 150ms ease; } .ds-nav-item:hover { background: var(--color-surface-hover, #eef2ff); color: var(--color-ink, #111c2d); } .ds-nav-active, .ds-nav-active:hover { background: var(--color-primary-soft, #e7eeff); color: var(--color-primary, #0050cb); font-weight: 600; }"
+    },
+    {
+      "name": "Source Citation Chip",
+      "kind": "custom",
+      "refersTo": "citation-chip",
+      "description": "Signature Ask AI evidence toggle that reveals clickable lecture photo thumbnails backing an answer.",
+      "html": "<button type=\"button\" class=\"ds-citation-chip\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" ry=\"2\"/><circle cx=\"9\" cy=\"9\" r=\"2\"/><path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\"/></svg><span>Sources (3)</span><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m6 9 6 6 6-6\"/></svg></button>",
+      "css": ".ds-citation-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--color-border, #e2e8f0); border-radius: 8px; background: var(--color-canvas, #f9f9ff); padding: 4px 10px; font-family: var(--font-sans, 'Plus Jakarta Sans', sans-serif); font-size: 12px; font-weight: 500; color: var(--color-ink-secondary, #424656); cursor: pointer; transition: background-color 150ms ease, color 150ms ease; } .ds-citation-chip:hover { background: var(--color-surface-hover, #eef2ff); color: var(--color-ink, #111c2d); } .ds-citation-chip:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(0, 80, 203, 0.25); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Study Desk",
+    "overview": "Give Me Pic is designed like a clear, well-lit study desk: crisp white sheets resting on a cool daylight surface, structured by fine hairline rules and punctuated only where action or evidence demands attention. Students arrive mid-lecture or deep in exam revision, so the interface stays calm, legible, and fast to scan—letting captured whiteboard photos, mathematical equations, and cited study answers hold the visual center.\n\nThe system is built for crisp, focused academic utility rather than display ornament. Depth comes from clean tonal separation between cool background canvas and pure white work surfaces, reinforced by 1px hairline borders and restrained 8–12px corners. Cobalt Ink carries primary actions, active navigation states, and focus cues with high contrast and strict discipline.\n\nConfirmed visual anti-references are explicit: the system rejects heavy ambient drop shadows on stationary cards, neon or gaming-style gradients, and decorative clutter that competes with lecture material.",
+    "keyCharacteristics": [
+      "Cool daylight canvas paired with crisp white sheets and 1px hairline structure",
+      "Single high-conviction Cobalt Ink accent reserved for primary actions, active nav, and focus states",
+      "Vietnamese-ready geometric sans paired with tabular monospace for quotas, timestamps, and VND billing",
+      "Flat-by-default stationary surfaces; drop shadows reserved strictly for floating overlays",
+      "Consistent 1.75px-stroke iconography and instant 150ms color feedback without bouncy gimmicks"
+    ],
+    "rules": [
+      {
+        "name": "The Cobalt Discipline Rule",
+        "body": "Cobalt Ink (#0050cb) is reserved for primary actions, active route markers, focus indicators, and Pro status—never for large decorative backgrounds or competing secondary buttons.",
+        "section": "colors"
+      },
+      {
+        "name": "The Semantic Token Rule",
+        "body": "Every component consumes semantic CSS custom properties from frontend/app/globals.css rather than raw hex literals or unmapped gray scales, except for user-chosen subject accent swatches.",
+        "section": "colors"
+      },
+      {
+        "name": "The Subject Swatch Boundary Rule",
+        "body": "User-selected subject colors (#0050cb, #0891b2, #059669, #7c3aed, #db2777, #ea580c, #ca8a04, #374151) appear only as tight identifiers—a 3px card top bar or 10px circular dot—never as full card backgrounds.",
+        "section": "colors"
+      },
+      {
+        "name": "The 16px Mobile Input Rule",
+        "body": "Below 768px, all <input>, <select>, and <textarea> elements enforce 16px font size to prevent iOS Safari auto-zoom disruption during classroom capture.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Numerics Rule",
+        "body": "Every dynamic number that updates or aligns vertically—storage bytes, question quotas, timestamps, and VND amounts—uses JetBrains Mono with tabular-nums.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-By-Default Rule",
+        "body": "Stationary cards, panels, and chat messages carry zero drop shadow; elevation shadows appear strictly on floating overlays (FAB, popovers, and modal/bottom sheets).",
+        "section": "elevation"
+      },
+      {
+        "name": "The Hairline Before Shadow Rule",
+        "body": "When two adjacent regions need separation, reach for tonal contrast (#f9f9ff vs #ffffff) and a 1px Hairline Rule (#e2e8f0) before introducing elevation.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do build every new screen from semantic tokens (--color-canvas, --color-surface, --color-border, --color-ink, --color-primary) so Daylight Paper and Pure Sheet layering stays consistent.",
+      "Do pair 1px hairline borders (#e2e8f0 / #c2c6d8) with subtle surface contrast instead of card drop shadows.",
+      "Do use JetBrains Mono with tabular-nums for quotas, timestamps, order codes, and VND pricing.",
+      "Do keep lucide-react icons at 1.75px stroke width and controls at 8px radius inside 12px-radius cards.",
+      "Do surface asynchronous study states (pending, processing, failed, offline queue, quota notices) with soft semantic pills or banners—and hide status clutter once OCR completes.",
+      "Do preserve 16px minimum input text below 768px and env(safe-area-inset-bottom) clearance on mobile navigation and sheets."
+    ],
+    "donts": [
+      "Don't add ambient or colored drop shadows to stationary cards, panels, or chat bubbles—reserve shadows strictly for floating overlays (Camera FAB, popovers, and modal/bottom sheets).",
+      "Don't introduce neon gradients, decorative glassmorphism, or bouncy spring animations that distract from lecture photos and study answers.",
+      "Don't flood screens with Cobalt Ink (#0050cb) backgrounds or fill whole cards with user-selected subject colors; keep subject colors confined to 3px accent strips and 10px dots.",
+      "Don't hardcode raw Tailwind grays (slate-*, gray-*) or arbitrary hex values where semantic tokens already exist.",
+      "Don't spawn a second desktop sidebar on sub-views—mount contextual tools (like chat history and subject scope) into the unified sidebar slot."
+    ]
+  }
+}
