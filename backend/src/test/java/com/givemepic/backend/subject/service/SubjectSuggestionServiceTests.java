@@ -15,9 +15,11 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
@@ -124,5 +126,53 @@ class SubjectSuggestionServiceTests {
         assertThat(res.matchedSubjectId()).isNull();
         assertThat(res.suggestedName()).isEqualTo("Linear Algebra");
         assertThat(res.isNew()).isTrue();
+    }
+
+    @Test
+    void classifyFromOcrText_createsNewSubjectAndDeduplicatesCaseInsensitively() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://frontend.example.test/ai-proxy/v1beta");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        RestClient restClient = builder.build();
+
+        UUID userId = UUID.randomUUID();
+        UUID createdId = UUID.randomUUID();
+        Mockito.when(subjectRepository.findByUserIdAndArchivedFalseOrderByCreatedAtDesc(userId)).thenReturn(List.of());
+        Mockito.when(subjectRepository.save(any(Subject.class))).thenAnswer(inv -> {
+            Subject s = inv.getArgument(0);
+            s.setId(createdId);
+            return s;
+        });
+
+        server.expect(requestTo("https://frontend.example.test/ai-proxy/v1beta/models/gemini-3.1-flash-lite:generateContent?key=proxy-key"))
+                .andExpect(method(POST))
+                .andExpect(header(GeminiClientSupport.PROXY_SECRET_HEADER, "secret-123"))
+                .andRespond(withSuccess(
+                        "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"{\\\"matchedSubjectId\\\":null,\\\"suggestedName\\\":\\\"Operating Systems\\\",\\\"isNew\\\":true}\"}]}}]}",
+                        MediaType.APPLICATION_JSON));
+
+        SubjectSuggestionService classifier = new SubjectSuggestionService(
+                subjectRepository,
+                new GeminiClientSupport(restClient, "proxy-key", "secret-123"),
+                "proxy-key",
+                "gemini-3.1-flash-lite");
+
+        Optional<UUID> resolved = classifier.classifyAndResolveSubjectFromOcrText(
+                userId, "Chapter 4: Process Scheduling, Deadlocks and Semaphores", null);
+
+        server.verify();
+        assertThat(resolved).contains(createdId);
+    }
+
+    @Test
+    void classifyFromOcrText_fallsBackToRecentSubjectWhenTextTooShort() {
+        UUID userId = UUID.randomUUID();
+        UUID recentSubjectId = UUID.randomUUID();
+        Subject recent = Subject.builder().id(recentSubjectId).name("Operating Systems").build();
+        Mockito.when(subjectRepository.findByUserIdAndArchivedFalseOrderByCreatedAtDesc(userId))
+                .thenReturn(List.of(recent));
+
+        Optional<UUID> resolved = service.classifyAndResolveSubjectFromOcrText(userId, "x = 1", recentSubjectId);
+
+        assertThat(resolved).contains(recentSubjectId);
     }
 }

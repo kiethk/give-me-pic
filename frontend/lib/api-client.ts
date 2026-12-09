@@ -80,7 +80,7 @@ export type CreateSubjectInput = {
 
 export type MediaItem = {
     id: string;
-    subjectId: string;
+    subjectId: string | null;
     fileName: string;
     contentType: string | null;
     sizeBytes: number;
@@ -90,6 +90,7 @@ export type MediaItem = {
     ocrError: string | null;
     embeddingStatus: string;
     embeddingError: string | null;
+    classificationStatus?: string;
     createdAt: string;
 };
 
@@ -445,6 +446,27 @@ export async function getMedia(subjectId?: string) {
         ...m,
         url: ensureAbsoluteUrl(m.url)
     }));
+}
+
+export async function getUnassignedMedia() {
+    const response = await request<MediaItem[]>("/api/media?unassigned=true", {
+        method: "GET",
+    });
+    return response.map(m => ({
+        ...m,
+        url: ensureAbsoluteUrl(m.url)
+    }));
+}
+
+export async function updateMediaSubject(mediaId: string, subjectId: string | null) {
+    const response = await request<MediaItem>(`/api/media/${mediaId}/subject`, {
+        method: "PATCH",
+        body: { subjectId },
+    });
+    return {
+        ...response,
+        url: ensureAbsoluteUrl(response.url),
+    };
 }
 
 export async function uploadMedia(

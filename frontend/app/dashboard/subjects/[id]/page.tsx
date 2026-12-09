@@ -7,6 +7,7 @@ import {
     ChevronLeft,
     Download,
     Eye,
+    FolderInput,
     ImageIcon,
     MoreVertical,
     Plus,
@@ -23,6 +24,7 @@ import {
     MediaItem,
     retryProcessing,
     Subject,
+    updateMediaSubject,
 } from "@/lib/api-client";
 
 type StatusFilter = "all" | "pending" | "processing" | "failed";
@@ -44,13 +46,16 @@ export default function SubjectDetailPage() {
     const { id } = useParams<{ id: string }>();
     const router = useRouter();
     const [subject, setSubject] = useState<Subject | null>(null);
+    const [allSubjects, setAllSubjects] = useState<Subject[]>([]);
     const [media, setMedia] = useState<MediaItem[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [filter, setFilter] = useState<StatusFilter>("all");
     const [isRetrying, setIsRetrying] = useState<Record<string, boolean>>({});
     const [isDeleting, setIsDeleting] = useState<Record<string, boolean>>({});
+    const [isMoving, setIsMoving] = useState(false);
     const [previewMedia, setPreviewMedia] = useState<MediaItem | null>(null);
     const [actionMedia, setActionMedia] = useState<MediaItem | null>(null);
+    const [moveMedia, setMoveMedia] = useState<MediaItem | null>(null);
     const [menuMediaId, setMenuMediaId] = useState<string | null>(null);
 
     useEffect(() => {
@@ -66,7 +71,9 @@ export default function SubjectDetailPage() {
     const load = useCallback(async () => {
         try {
             const [subjects, items] = await Promise.all([getSubjects(), getMedia(id)]);
-            setSubject(subjects.find((s) => s.id === id) ?? null);
+            const active = subjects.filter((s) => !s.archived);
+            setAllSubjects(active);
+            setSubject(active.find((s) => s.id === id) ?? null);
             setMedia(items);
         } finally {
             setIsLoading(false);
@@ -85,6 +92,19 @@ export default function SubjectDetailPage() {
         const t = setInterval(() => getMedia(id).then(setMedia).catch(() => undefined), 4000);
         return () => clearInterval(t);
     }, [media, id]);
+
+    async function handleMoveToSubject(mediaId: string, targetSubjectId: string | null) {
+        setIsMoving(true);
+        try {
+            await updateMediaSubject(mediaId, targetSubjectId);
+            setMedia((prev) => prev.filter((m) => m.id !== mediaId));
+            setMoveMedia(null);
+        } catch (err) {
+            alert(err instanceof Error ? err.message : "Could not move photo.");
+        } finally {
+            setIsMoving(false);
+        }
+    }
 
     async function handleRetry(mediaId: string) {
         setIsRetrying((p) => ({ ...p, [mediaId]: true }));
@@ -323,6 +343,17 @@ export default function SubjectDetailPage() {
                                                     <button
                                                         type="button"
                                                         onClick={() => {
+                                                            setMoveMedia(item);
+                                                            setMenuMediaId(null);
+                                                        }}
+                                                        className="flex w-full items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-hover cursor-pointer"
+                                                    >
+                                                        <FolderInput className="h-3.5 w-3.5 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                                                        Move to subject
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
                                                             window.open(item.url, "_blank");
                                                             setMenuMediaId(null);
                                                         }}
@@ -470,6 +501,18 @@ export default function SubjectDetailPage() {
                         <button
                             type="button"
                             onClick={() => {
+                                setMoveMedia(actionMedia);
+                                setActionMedia(null);
+                            }}
+                            className="flex w-full items-center gap-3 rounded-xl px-4 py-3.5 text-[15px] font-medium text-ink transition-colors hover:bg-surface-hover cursor-pointer"
+                        >
+                            <FolderInput className="h-5 w-5 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                            Move to subject
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => {
                                 window.open(actionMedia.url, "_blank");
                                 setActionMedia(null);
                             }}
@@ -490,6 +533,44 @@ export default function SubjectDetailPage() {
                         >
                             <Trash2 className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
                             Delete photo
+                        </button>
+                    </div>
+                )}
+            </BottomSheet>
+
+            {/* Move to Subject Sheet */}
+            <BottomSheet
+                open={!!moveMedia}
+                onClose={() => !isMoving && setMoveMedia(null)}
+                title="Move photo to subject"
+            >
+                {moveMedia && (
+                    <div className="space-y-1.5 px-4 py-2">
+                        {allSubjects
+                            .filter((s) => s.id !== id)
+                            .map((target) => (
+                                <button
+                                    key={target.id}
+                                    type="button"
+                                    disabled={isMoving}
+                                    onClick={() => void handleMoveToSubject(moveMedia.id, target.id)}
+                                    className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-4 py-2.5 text-left text-sm font-medium text-ink transition-colors hover:bg-surface-hover disabled:opacity-50 cursor-pointer"
+                                >
+                                    <span
+                                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                        style={{ backgroundColor: target.colorHex || "#0050cb" }}
+                                    />
+                                    <span className="min-w-0 flex-1 truncate">{target.name}</span>
+                                </button>
+                            ))}
+                        <button
+                            type="button"
+                            disabled={isMoving}
+                            onClick={() => void handleMoveToSubject(moveMedia.id, null)}
+                            className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-4 py-2.5 text-left text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-hover disabled:opacity-50 cursor-pointer"
+                        >
+                            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-border-strong" />
+                            <span className="min-w-0 flex-1 truncate">Move to Unsorted</span>
                         </button>
                     </div>
                 )}

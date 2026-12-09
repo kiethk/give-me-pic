@@ -1,28 +1,43 @@
 "use client";
 
-import { ChangeEvent, DragEvent, useCallback, useEffect, useRef, useState } from "react";
+import { ChangeEvent, DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import {
     AlertCircle,
+    ArrowRight,
     Camera,
     Check,
     ChevronDown,
     Clock,
+    FolderOpen,
     ImagePlus,
+    Inbox,
     Loader2,
     Sparkles,
     Upload,
     UploadCloud,
     WifiOff,
     X,
+    Zap,
 } from "lucide-react";
-import { createSubject, getSubjects, suggestSubject, Subject } from "@/lib/api-client";
+import {
+    createSubject,
+    getMedia,
+    getSubjects,
+    MediaItem,
+    Subject,
+    updateMediaSubject,
+} from "@/lib/api-client";
 import { useUploadQueue } from "@/lib/use-upload-queue";
 import { consumePendingUploadFiles, subscribePendingUploadFiles } from "@/lib/pending-upload-store";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input, Select } from "@/components/ui/Input";
+
+const AUTO_SORT_VALUE = "__auto__";
+const NEW_SUBJECT_VALUE = "__new__";
 
 function Thumbnail({ buffer, type, alt }: { buffer: ArrayBuffer; type: string; alt: string }) {
     const [url, setUrl] = useState("");
@@ -68,17 +83,43 @@ interface StagedFile {
 
 export default function UploadPage() {
     const [subjects, setSubjects] = useState<Subject[]>([]);
-    const [selectedSubjectId, setSelectedSubjectId] = useState("");
+    const [selectedSubjectId, setSelectedSubjectId] = useState<string>(AUTO_SORT_VALUE);
     const [newSubjectName, setNewSubjectName] = useState("");
+    const [instantUpload, setInstantUpload] = useState(true);
     const [caption, setCaption] = useState("");
     const [isDragging, setIsDragging] = useState(false);
     const [stagedFiles, setStagedFiles] = useState<StagedFile[]>([]);
-    const [isAnalyzing, setIsAnalyzing] = useState(false);
-    const [aiStatusMessage, setAiStatusMessage] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [captureFeedback, setCaptureFeedback] = useState("");
+    const [recentUploads, setRecentUploads] = useState<MediaItem[]>([]);
+    const [movingMediaId, setMovingMediaId] = useState<string | null>(null);
 
     const fileInputRef = useRef<HTMLInputElement>(null);
     const cameraInputRef = useRef<HTMLInputElement>(null);
+    const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const refreshSubjectsAndRecent = useCallback(async () => {
+        try {
+            const [subjectList, mediaList] = await Promise.all([getSubjects(), getMedia()]);
+            setSubjects(subjectList.filter((s) => !s.archived));
+            setRecentUploads(mediaList.slice(0, 8));
+        } catch {
+            // Ignore transient refresh errors
+        }
+    }, []);
+
+    const handleUploadSuccess = useCallback(
+        (uploaded?: MediaItem) => {
+            if (uploaded) {
+                setRecentUploads((prev) => {
+                    const filtered = prev.filter((m) => m.id !== uploaded.id);
+                    return [uploaded, ...filtered].slice(0, 8);
+                });
+            }
+            void refreshSubjectsAndRecent();
+        },
+        [refreshSubjectsAndRecent]
+    );
 
     const {
         queue,
@@ -90,19 +131,78 @@ export default function UploadPage() {
         retryFailed,
         removeItem,
         clearFailed,
-    } = useUploadQueue();
+    } = useUploadQueue(handleUploadSuccess);
 
     useEffect(() => {
-        getSubjects()
-            .then((data) => {
-                const active = data.filter((s) => !s.archived);
-                setSubjects(active);
-                if (active.length > 0) {
-                    setSelectedSubjectId(active[0].id);
-                }
+        let active = true;
+        Promise.all([getSubjects(), getMedia()])
+            .then(([subjectList, mediaList]) => {
+                if (!active) return;
+                setSubjects(subjectList.filter((s) => !s.archived));
+                setRecentUploads(mediaList.slice(0, 8));
             })
             .catch(() => {});
+        return () => {
+            active = false;
+        };
     }, []);
+
+    // Auto-poll while any recent upload is still being classified or OCR'd in background
+    const hasPendingBackgroundWork = useMemo(
+        () =>
+            recentUploads.some(
+                (item) =>
+                    item.classificationStatus === "pending" ||
+                    item.ocrStatus === "pending" ||
+                    item.ocrStatus === "processing"
+            ),
+        [recentUploads]
+    );
+
+    useEffect(() => {
+        if (!hasPendingBackgroundWork) return;
+        const timer = setInterval(() => {
+            void refreshSubjectsAndRecent();
+        }, 3500);
+        return () => clearInterval(timer);
+    }, [hasPendingBackgroundWork, refreshSubjectsAndRecent]);
+
+    useEffect(() => {
+        return () => {
+            if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+        };
+    }, []);
+
+    const showCaptureFeedback = useCallback((message: string) => {
+        setCaptureFeedback(message);
+        if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+        feedbackTimerRef.current = setTimeout(() => setCaptureFeedback(""), 3200);
+    }, []);
+
+    const subjectNameMap = useMemo(() => {
+        const map = new Map<string, Subject>();
+        subjects.forEach((s) => map.set(s.id, s));
+        return map;
+    }, [subjects]);
+
+    const resolveTargetSubjectId = useCallback(async (): Promise<string | null | "invalid"> => {
+        if (selectedSubjectId === AUTO_SORT_VALUE) {
+            return null;
+        }
+        if (selectedSubjectId === NEW_SUBJECT_VALUE) {
+            const nameToCreate = newSubjectName.trim();
+            if (!nameToCreate) {
+                alert("Please enter a subject name first, or switch to Auto-sort by AI.");
+                return "invalid";
+            }
+            const created = await createSubject({ name: nameToCreate });
+            setSubjects((prev) => [created, ...prev]);
+            setSelectedSubjectId(created.id);
+            setNewSubjectName("");
+            return created.id;
+        }
+        return selectedSubjectId || null;
+    }, [newSubjectName, selectedSubjectId]);
 
     const handleIncomingFiles = useCallback(
         async (files: FileList | File[]) => {
@@ -146,6 +246,43 @@ export default function UploadPage() {
                     return;
                 }
 
+                // 1-tap Instant Upload mode: enqueue directly with zero AI wait
+                if (instantUpload) {
+                    const targetSubjectId = await resolveTargetSubjectId();
+                    if (targetSubjectId === "invalid") return;
+
+                    const buffers = await Promise.all(validFiles.map((f) => f.arrayBuffer()));
+                    for (let i = 0; i < validFiles.length; i++) {
+                        const file = validFiles[i];
+                        if (file.size > 20 * 1024 * 1024) {
+                            alert("Warning: An image is larger than 20MB. Upload might fail.");
+                        }
+                        await addToQueue(
+                            targetSubjectId,
+                            file,
+                            buffers[i],
+                            caption.trim() || undefined
+                        );
+                    }
+
+                    if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+                        try {
+                            navigator.vibrate(10);
+                        } catch {
+                            // Ignore browsers that restrict vibrate
+                        }
+                    }
+
+                    const destinationLabel = targetSubjectId
+                        ? subjectNameMap.get(targetSubjectId)?.name || "selected subject"
+                        : "AI auto-sort";
+                    showCaptureFeedback(
+                        `Queued ${validFiles.length} photo${validFiles.length > 1 ? "s" : ""} → ${destinationLabel}`
+                    );
+                    return;
+                }
+
+                // Review mode: stage locally so user can inspect or add a caption first
                 const staged: StagedFile[] = await Promise.all(
                     validFiles.map(async (file) => {
                         const buffer = await file.arrayBuffer();
@@ -155,38 +292,6 @@ export default function UploadPage() {
                 );
 
                 setStagedFiles((prev) => [...prev, ...staged]);
-
-                // Run AI suggestion using the first file
-                const firstFile = staged[0].file;
-                setIsAnalyzing(true);
-                setAiStatusMessage("");
-
-                try {
-                    const suggestion = await suggestSubject(firstFile);
-                    if (suggestion.matchedSubjectId) {
-                        setSelectedSubjectId(suggestion.matchedSubjectId);
-                        const matched = subjects.find(
-                            (s) => s.id === suggestion.matchedSubjectId
-                        );
-                        setAiStatusMessage(
-                            `Matched existing subject: ${
-                                matched ? matched.name : suggestion.suggestedName || "Existing Subject"
-                            }`
-                        );
-                    } else if (suggestion.isNew && suggestion.suggestedName) {
-                        setSelectedSubjectId("__new__");
-                        setNewSubjectName(suggestion.suggestedName);
-                        setAiStatusMessage(`Suggested new subject: ${suggestion.suggestedName}`);
-                    } else if (subjects.length === 0) {
-                        setSelectedSubjectId("__new__");
-                    }
-                } catch {
-                    if (subjects.length === 0) {
-                        setSelectedSubjectId("__new__");
-                    }
-                } finally {
-                    setIsAnalyzing(false);
-                }
             } catch (error) {
                 alert(
                     `Error reading files: ${
@@ -195,11 +300,11 @@ export default function UploadPage() {
                 );
             }
         },
-        [subjects]
+        [addToQueue, caption, instantUpload, resolveTargetSubjectId, showCaptureFeedback, subjectNameMap]
     );
 
     function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
-        if (e.target.files) handleIncomingFiles(e.target.files);
+        if (e.target.files) void handleIncomingFiles(e.target.files);
         if (fileInputRef.current) fileInputRef.current.value = "";
         if (cameraInputRef.current) cameraInputRef.current.value = "";
     }
@@ -207,7 +312,7 @@ export default function UploadPage() {
     function handleDrop(e: DragEvent) {
         e.preventDefault();
         setIsDragging(false);
-        if (e.dataTransfer.files) handleIncomingFiles(e.dataTransfer.files);
+        if (e.dataTransfer.files) void handleIncomingFiles(e.dataTransfer.files);
     }
 
     function removeStagedFile(index: number) {
@@ -223,7 +328,7 @@ export default function UploadPage() {
         const pending = consumePendingUploadFiles();
         if (pending.length > 0) {
             const timer = setTimeout(() => {
-                handleIncomingFiles(pending);
+                void handleIncomingFiles(pending);
             }, 0);
             return () => clearTimeout(timer);
         }
@@ -232,7 +337,7 @@ export default function UploadPage() {
             if (files.length > 0) {
                 const consumed = consumePendingUploadFiles();
                 if (consumed.length > 0) {
-                    handleIncomingFiles(consumed);
+                    void handleIncomingFiles(consumed);
                 }
             }
         });
@@ -243,51 +348,27 @@ export default function UploadPage() {
     async function handleStartUpload() {
         if (stagedFiles.length === 0) return;
 
-        let targetSubjectId = selectedSubjectId;
-
-        if (targetSubjectId === "__new__" || (!targetSubjectId && subjects.length === 0)) {
-            const nameToCreate = newSubjectName.trim();
-            if (!nameToCreate) {
-                alert("Please enter a subject name.");
-                return;
-            }
-
-            setIsSubmitting(true);
-            try {
-                const created = await createSubject({ name: nameToCreate });
-                targetSubjectId = created.id;
-                setSubjects((prev) => [created, ...prev]);
-                setSelectedSubjectId(created.id);
-            } catch (err) {
-                alert(
-                    `Could not create subject: ${
-                        err instanceof Error ? err.message : String(err)
-                    }`
-                );
+        setIsSubmitting(true);
+        try {
+            const targetSubjectId = await resolveTargetSubjectId();
+            if (targetSubjectId === "invalid") {
                 setIsSubmitting(false);
                 return;
             }
-        }
 
-        if (!targetSubjectId) {
-            alert("Please select or create a subject first.");
-            return;
-        }
-
-        setIsSubmitting(true);
-        try {
             for (const item of stagedFiles) {
                 if (item.file.size > 20 * 1024 * 1024) {
                     alert("Warning: An image is larger than 20MB. Upload might fail.");
                 }
-                await addToQueue(targetSubjectId, item.file, item.buffer, caption || undefined);
+                await addToQueue(targetSubjectId, item.file, item.buffer, caption.trim() || undefined);
             }
 
-            // Cleanup previews
             stagedFiles.forEach((f) => URL.revokeObjectURL(f.previewUrl));
             setStagedFiles([]);
             setCaption("");
-            setAiStatusMessage("");
+            showCaptureFeedback(
+                `Queued ${stagedFiles.length} photo${stagedFiles.length > 1 ? "s" : ""} for upload`
+            );
         } catch (error) {
             alert(`Upload failed: ${error instanceof Error ? error.message : String(error)}`);
         } finally {
@@ -295,38 +376,82 @@ export default function UploadPage() {
         }
     }
 
+    async function handleMoveRecentPhoto(mediaId: string, nextSubjectId: string) {
+        setMovingMediaId(mediaId);
+        try {
+            const updated = await updateMediaSubject(
+                mediaId,
+                nextSubjectId === AUTO_SORT_VALUE ? null : nextSubjectId
+            );
+            setRecentUploads((prev) => prev.map((m) => (m.id === mediaId ? updated : m)));
+        } catch (err) {
+            alert(err instanceof Error ? err.message : "Could not move photo.");
+        } finally {
+            setMovingMediaId(null);
+        }
+    }
+
     const uploading = queue.filter((u) => u.status === "uploading" || u.status === "pending");
     const failed = queue.filter((u) => u.status === "failed");
+    const unassignedCount = recentUploads.filter((m) => !m.subjectId).length;
+
+    const activeDestinationLabel =
+        selectedSubjectId === AUTO_SORT_VALUE
+            ? "Auto-sort by AI"
+            : selectedSubjectId === NEW_SUBJECT_VALUE
+            ? newSubjectName.trim() || "New subject"
+            : subjectNameMap.get(selectedSubjectId)?.name || "Selected subject";
 
     return (
         <div className="mx-auto max-w-5xl px-4 py-6 md:px-8 md:py-8">
             {/* Header */}
-            <div>
-                <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-ink">
-                    Upload photos
-                </h1>
-                <p className="hidden md:block mt-1 text-sm text-ink-secondary">
-                    Drag and drop lecture images, notes, or study documents — the system will
-                    process them automatically.
-                </p>
-                <p className="md:hidden mt-1 text-[13px] text-ink-secondary">
-                    Take photos or select images from your gallery.
-                </p>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-ink">
+                        Quick Capture
+                    </h1>
+                    <p className="mt-1 text-sm text-ink-secondary">
+                        Shoot slides nonstop — photos upload immediately and AI sorts them into subjects in the background.
+                    </p>
+                </div>
+                {unassignedCount > 0 && (
+                    <Link
+                        href="/dashboard/unsorted"
+                        className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-border-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:bg-surface-hover"
+                    >
+                        <Inbox className="h-4 w-4 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />
+                        <span>Unsorted</span>
+                        <Badge variant="primary" className="font-mono tabular-nums">
+                            {unassignedCount}
+                        </Badge>
+                    </Link>
+                )}
             </div>
 
             {/* Alert banners */}
             {!isOnline && (
                 <div className="mt-5 flex items-center gap-2.5 rounded-xl border border-warning/30 bg-warning-soft px-4 py-3 text-sm text-warning">
-                    <WifiOff className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                    <WifiOff className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                     <span>
-                        No connection — files will be queued and sent when you&apos;re back online.
+                        Offline mode — photos are safely queued on your device and will upload automatically when back online.
                     </span>
+                </div>
+            )}
+
+            {captureFeedback && (
+                <div
+                    role="status"
+                    aria-live="polite"
+                    className="mt-4 flex items-center gap-2.5 rounded-xl border border-success/25 bg-success-soft px-4 py-2.5 text-sm font-medium text-success"
+                >
+                    <Check className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate">{captureFeedback}</span>
                 </div>
             )}
 
             {rateLimitMessage && (
                 <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-warning/30 bg-warning-soft px-4 py-3 text-sm text-warning">
-                    <Clock className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                    <Clock className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                     <span>{rateLimitMessage}</span>
                 </div>
             )}
@@ -337,6 +462,7 @@ export default function UploadPage() {
                         <AlertCircle
                             className="mt-0.5 h-4 w-4 shrink-0 text-warning"
                             strokeWidth={1.75}
+                            aria-hidden="true"
                         />
                         <div>
                             <p className="font-semibold text-ink">Quota limit reached</p>
@@ -374,9 +500,51 @@ export default function UploadPage() {
 
             {/* 2-Column Workspace */}
             <div className="mt-6 grid items-start gap-6 lg:grid-cols-12">
-                {/* Left Column: Dropzone / Mobile Actions, Staged Strip, Active & Failed Queues */}
+                {/* Left Column: Capture Controls, Active Queue, Live Sorted Feed */}
                 <div className="space-y-5 lg:col-span-7">
-                    {/* Drop zone (Desktop) */}
+                    {/* Mobile Quick-Capture Hero (48-56px touch targets, >= 12px spacing) */}
+                    <Card className="p-4 space-y-3 md:hidden">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                                Destination
+                            </span>
+                            <div className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-primary-soft px-2.5 py-1 text-xs font-semibold text-primary">
+                                {selectedSubjectId === AUTO_SORT_VALUE ? (
+                                    <Sparkles className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                ) : (
+                                    <FolderOpen className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                )}
+                                <span className="min-w-0 truncate whitespace-nowrap">
+                                    {activeDestinationLabel}
+                                </span>
+                            </div>
+                        </div>
+
+                        <div className="flex flex-col gap-3">
+                            <Button
+                                type="button"
+                                variant="primary"
+                                size="lg"
+                                onClick={() => cameraInputRef.current?.click()}
+                                className="h-14 w-full text-base font-semibold"
+                            >
+                                <Camera className="h-5 w-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                {instantUpload ? "Take Photo (Instant Upload)" : "Take Photo"}
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="lg"
+                                onClick={() => fileInputRef.current?.click()}
+                                className="h-12 w-full bg-primary-soft text-primary border-transparent text-[15px]"
+                            >
+                                <ImagePlus className="h-5 w-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                Choose from Gallery
+                            </Button>
+                        </div>
+                    </Card>
+
+                    {/* Desktop Drop zone */}
                     <div
                         onDragOver={(e) => {
                             e.preventDefault();
@@ -397,47 +565,29 @@ export default function UploadPage() {
                                     : "bg-primary-soft text-primary"
                             }`}
                         >
-                            <UploadCloud className="h-6 w-6" strokeWidth={1.75} />
+                            <UploadCloud className="h-6 w-6" strokeWidth={1.75} aria-hidden="true" />
                         </div>
                         <div>
-                            <p className="text-base font-semibold text-ink">Drop images here</p>
-                            <p className="mt-0.5 text-xs text-ink-muted">
-                                Supports JPG, PNG, WEBP (max 20 MB/file)
+                            <p className="text-base font-semibold text-ink">
+                                {instantUpload
+                                    ? "Drop slides here — uploads instantly"
+                                    : "Drop slides here to review before upload"}
+                            </p>
+                            <p className="mt-1 text-xs text-ink-muted">
+                                Supports JPG, PNG, WEBP, HEIC (max 20 MB/file) · Multiple subjects in one batch supported
                             </p>
                         </div>
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            size="md"
-                            onClick={() => fileInputRef.current?.click()}
-                            className="bg-primary-soft text-primary border-transparent hover:bg-surface-hover"
-                        >
-                            Choose from Gallery
-                        </Button>
-                    </div>
-
-                    {/* Mobile Actions (Take Photo + Choose from Gallery) */}
-                    <div className="flex flex-col gap-3 md:hidden">
-                        <Button
-                            type="button"
-                            variant="primary"
-                            size="lg"
-                            onClick={() => cameraInputRef.current?.click()}
-                            className="h-12 w-full text-[15px]"
-                        >
-                            <Camera className="h-5 w-5" strokeWidth={1.75} />
-                            Take Photo
-                        </Button>
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            size="lg"
-                            onClick={() => fileInputRef.current?.click()}
-                            className="h-12 w-full bg-primary-soft text-primary border-transparent text-[15px]"
-                        >
-                            <ImagePlus className="h-5 w-5" strokeWidth={1.75} />
-                            Choose from Gallery
-                        </Button>
+                        <div className="flex flex-wrap items-center justify-center gap-2">
+                            <Button
+                                type="button"
+                                variant="primary"
+                                size="md"
+                                onClick={() => fileInputRef.current?.click()}
+                            >
+                                <ImagePlus className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                Choose Photos
+                            </Button>
+                        </div>
                     </div>
 
                     <input
@@ -457,12 +607,12 @@ export default function UploadPage() {
                         onChange={handleFileChange}
                     />
 
-                    {/* Staged files preview strip */}
+                    {/* Staged files preview strip (Review mode only) */}
                     {stagedFiles.length > 0 && (
                         <Card className="p-4">
                             <div className="flex items-center justify-between pb-3">
                                 <span className="text-sm font-semibold text-ink">
-                                    Selected photos ({stagedFiles.length})
+                                    Ready to upload ({stagedFiles.length})
                                 </span>
                                 <button
                                     type="button"
@@ -492,9 +642,9 @@ export default function UploadPage() {
                                             type="button"
                                             onClick={() => removeStagedFile(idx)}
                                             aria-label="Remove image"
-                                            className="absolute top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black cursor-pointer"
+                                            className="absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/65 text-white hover:bg-black cursor-pointer"
                                         >
-                                            <X className="h-3 w-3" strokeWidth={2} />
+                                            <X className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
                                         </button>
                                     </div>
                                 ))}
@@ -502,190 +652,281 @@ export default function UploadPage() {
                         </Card>
                     )}
 
-                    {/* Upload progress list */}
+                    {/* Active Upload Queue */}
                     {uploading.length > 0 && (
-                        <div>
-                            <div className="flex items-center gap-2">
-                                <p className="text-sm font-semibold text-ink">Uploading</p>
+                        <Card className="p-4 space-y-3">
+                            <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                    <Loader2 className="h-4 w-4 animate-spin text-primary" strokeWidth={2} aria-hidden="true" />
+                                    <p className="text-sm font-semibold text-ink">Uploading in background</p>
+                                </div>
                                 <Badge variant="primary" className="font-mono tabular-nums">
                                     {uploading.length}
                                 </Badge>
                             </div>
-                            <div className="mt-3 space-y-2.5">
-                                {uploading.map((item, idx) => {
-                                    const displayName =
-                                        item.caption?.trim() ||
-                                        (uploading.length > 1 ? `Photo ${idx + 1}` : "Photo");
-                                    return (
-                                        <div
-                                            key={item.clientUploadId}
-                                            className="flex items-center gap-3 rounded-xl border border-border bg-surface p-3"
-                                        >
-                                            <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-primary-soft">
-                                                <Thumbnail
-                                                    buffer={item.fileBuffer}
-                                                    type={item.fileType}
-                                                    alt={displayName}
-                                                />
-                                            </div>
-                                            <div className="min-w-0 flex-1">
-                                                <p className="truncate text-sm font-medium text-ink">
-                                                    {displayName}
-                                                </p>
-                                                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-primary-soft">
-                                                    <div
-                                                        className={`h-full rounded-full bg-primary transition-all ${
-                                                            item.status === "uploading"
-                                                                ? "w-3/4"
-                                                                : "w-0"
-                                                        }`}
-                                                    />
-                                                </div>
-                                                <p className="mt-1 text-[11px] text-ink-muted">
-                                                    {item.status === "uploading"
-                                                        ? "Uploading…"
-                                                        : "Waiting for connection"}
-                                                </p>
-                                            </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => removeItem(item.clientUploadId)}
-                                                title="Cancel upload"
-                                                aria-label="Cancel upload"
-                                                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-hover hover:text-danger transition-colors cursor-pointer"
-                                            >
-                                                <X className="h-3.5 w-3.5" strokeWidth={2} />
-                                            </button>
+                            <div className="space-y-2">
+                                {uploading.map((item) => (
+                                    <div
+                                        key={item.clientUploadId}
+                                        className="flex items-center gap-3 rounded-lg border border-border bg-surface-subtle/60 px-3 py-2"
+                                    >
+                                        <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-border bg-canvas">
+                                            <Thumbnail
+                                                buffer={item.fileBuffer}
+                                                type={item.fileType}
+                                                alt={item.fileName}
+                                            />
                                         </div>
-                                    );
-                                })}
+                                        <div className="min-w-0 flex-1">
+                                            <p className="truncate text-sm font-medium text-ink">
+                                                {item.caption?.trim() || item.fileName}
+                                            </p>
+                                            <p className="text-xs text-ink-muted">
+                                                {item.status === "uploading" ? "Uploading…" : "Queued"} ·{" "}
+                                                {item.subjectId
+                                                    ? subjectNameMap.get(item.subjectId)?.name || "Pinned subject"
+                                                    : "AI Auto-sort"}
+                                            </p>
+                                        </div>
+                                    </div>
+                                ))}
                             </div>
-                        </div>
+                        </Card>
                     )}
 
-                    {/* Failed items */}
+                    {/* Failed Uploads */}
                     {failed.length > 0 && (
-                        <div>
-                            <div className="flex items-center justify-between">
+                        <Card className="p-4 space-y-3 border-danger/30">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div className="flex items-center gap-2">
-                                    <p className="text-sm font-semibold text-danger">Failed</p>
+                                    <p className="text-sm font-semibold text-danger-ink">Failed uploads</p>
                                     <Badge variant="danger" className="font-mono tabular-nums">
                                         {failed.length}
                                     </Badge>
                                 </div>
-                                <div className="flex items-center gap-3">
-                                    <button
-                                        type="button"
-                                        onClick={clearFailed}
-                                        className="text-xs font-medium text-ink-muted hover:text-danger transition-colors cursor-pointer"
-                                    >
-                                        Clear all
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={retryFailed}
-                                        className="text-xs font-medium text-primary underline underline-offset-2 hover:text-primary-hover cursor-pointer"
-                                    >
+                                <div className="flex items-center gap-2">
+                                    <Button type="button" size="sm" variant="outline" onClick={retryFailed}>
                                         Retry all
-                                    </button>
+                                    </Button>
+                                    <Button type="button" size="sm" variant="ghost" onClick={clearFailed}>
+                                        Clear
+                                    </Button>
                                 </div>
                             </div>
-                            <div className="mt-3 space-y-2">
-                                {failed.map((item, idx) => {
-                                    const displayName =
-                                        item.caption?.trim() ||
-                                        (failed.length > 1 ? `Photo ${idx + 1}` : "Photo");
-                                    return (
-                                        <div
-                                            key={item.clientUploadId}
-                                            className="flex items-center gap-3 rounded-xl border border-danger/30 bg-danger-soft/40 px-3 py-2.5"
-                                        >
-                                            <AlertCircle
-                                                className="h-4 w-4 shrink-0 text-danger"
-                                                strokeWidth={1.75}
-                                            />
-                                            <p className="min-w-0 flex-1 truncate text-sm text-danger-ink">
-                                                {displayName}
+                            <div className="space-y-2">
+                                {failed.map((item) => (
+                                    <div
+                                        key={item.clientUploadId}
+                                        className="flex items-center gap-3 rounded-lg border border-danger/30 bg-danger-soft/40 px-3 py-2"
+                                    >
+                                        <AlertCircle
+                                            className="h-4 w-4 shrink-0 text-danger"
+                                            strokeWidth={1.75}
+                                            aria-hidden="true"
+                                        />
+                                        <div className="min-w-0 flex-1">
+                                            <p className="truncate text-sm font-medium text-danger-ink">
+                                                {item.caption?.trim() || item.fileName}
                                             </p>
                                             {item.errorMessage && (
-                                                <span
-                                                    className="max-w-[150px] shrink-0 truncate text-xs text-ink-muted"
-                                                    title={item.errorMessage}
-                                                >
+                                                <p className="truncate text-xs text-ink-muted">
                                                     {item.errorMessage}
-                                                </span>
+                                                </p>
                                             )}
-                                            <button
-                                                type="button"
-                                                onClick={() => removeItem(item.clientUploadId)}
-                                                title="Dismiss"
-                                                aria-label="Dismiss failed upload"
-                                                className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-danger-ink hover:bg-danger-soft transition-colors cursor-pointer"
-                                            >
-                                                <X className="h-3.5 w-3.5" strokeWidth={2} />
-                                            </button>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => removeItem(item.clientUploadId)}
+                                            aria-label="Dismiss failed upload"
+                                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-danger-ink hover:bg-danger-soft cursor-pointer"
+                                        >
+                                            <X className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        </Card>
+                    )}
+
+                    {/* Recent Uploads & Live AI Auto-Sort Feed */}
+                    {recentUploads.length > 0 && (
+                        <Card className="p-4 space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <h2 className="text-sm font-semibold text-ink">
+                                        Recent uploads
+                                    </h2>
+                                    <p className="text-xs text-ink-muted">
+                                        AI classifies new slides automatically — you can reassign any photo anytime.
+                                    </p>
+                                </div>
+                                {hasPendingBackgroundWork && (
+                                    <Badge variant="primary" dot className="whitespace-nowrap">
+                                        Sorting in background…
+                                    </Badge>
+                                )}
+                            </div>
+
+                            <div className="divide-y divide-border">
+                                {recentUploads.map((item) => {
+                                    const assignedSubject = item.subjectId
+                                        ? subjectNameMap.get(item.subjectId)
+                                        : undefined;
+                                    const isSorting =
+                                        !item.subjectId && item.classificationStatus === "pending";
+                                    const isUnassigned =
+                                        !item.subjectId && item.classificationStatus !== "pending";
+
+                                    return (
+                                        <div
+                                            key={item.id}
+                                            className="flex flex-col gap-2.5 py-3 first:pt-1 last:pb-1 sm:flex-row sm:items-center"
+                                        >
+                                            <div className="flex min-w-0 flex-1 items-center gap-3">
+                                                <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-border bg-surface-subtle">
+                                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                    <img
+                                                        src={item.url}
+                                                        alt={item.caption || item.fileName}
+                                                        className="h-full w-full object-cover"
+                                                    />
+                                                </div>
+                                                <div className="min-w-0 flex-1 space-y-1">
+                                                    <p className="truncate text-sm font-medium text-ink">
+                                                        {item.caption?.trim() || item.fileName}
+                                                    </p>
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                        {isSorting && (
+                                                            <Badge variant="warning" dot className="whitespace-nowrap">
+                                                                AI sorting…
+                                                            </Badge>
+                                                        )}
+                                                        {isUnassigned && (
+                                                            <Badge variant="neutral" className="whitespace-nowrap">
+                                                                Unsorted
+                                                            </Badge>
+                                                        )}
+                                                        {assignedSubject && (
+                                                            <Link
+                                                                href={`/dashboard/subjects/${assignedSubject.id}`}
+                                                                className="inline-flex min-w-0 max-w-[200px] items-center gap-1.5 rounded-full bg-primary-soft px-2.5 py-0.5 text-[11px] font-semibold text-primary hover:bg-surface-hover"
+                                                            >
+                                                                <span
+                                                                    className="h-2 w-2 shrink-0 rounded-full"
+                                                                    style={{
+                                                                        backgroundColor:
+                                                                            assignedSubject.colorHex || "#0050cb",
+                                                                    }}
+                                                                />
+                                                                <span className="min-w-0 truncate whitespace-nowrap">
+                                                                    {assignedSubject.name}
+                                                                </span>
+                                                            </Link>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {/* Quick subject override */}
+                                            <div className="flex shrink-0 items-center gap-2 sm:w-44">
+                                                <div className="relative w-full">
+                                                    <Select
+                                                        aria-label={`Assign subject for ${item.fileName}`}
+                                                        disabled={movingMediaId === item.id}
+                                                        value={item.subjectId ?? AUTO_SORT_VALUE}
+                                                        onChange={(e) =>
+                                                            void handleMoveRecentPhoto(item.id, e.target.value)
+                                                        }
+                                                        className="h-10 appearance-none bg-surface pr-8 text-xs"
+                                                    >
+                                                        <option value={AUTO_SORT_VALUE}>Unsorted</option>
+                                                        {subjects.map((s) => (
+                                                            <option key={s.id} value={s.id}>
+                                                                {s.name}
+                                                            </option>
+                                                        ))}
+                                                    </Select>
+                                                    <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-ink-muted">
+                                                        <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                                    </div>
+                                                </div>
+                                            </div>
                                         </div>
                                     );
                                 })}
                             </div>
-                        </div>
+                        </Card>
                     )}
                 </div>
 
-                {/* Right Column: Sticky Metadata & Upload CTA */}
+                {/* Right Column: Capture Settings (Sticky) */}
                 <div className="lg:col-span-5">
-                    <Card className="p-5 space-y-4 lg:sticky lg:top-6">
-                        {/* AI Status Indicator */}
-                        {isAnalyzing && (
-                            <div className="flex items-center gap-2 rounded-lg border border-primary/20 bg-primary-soft px-3 py-2.5 text-xs font-medium text-primary">
-                                <Loader2
-                                    className="h-4 w-4 shrink-0 animate-spin"
-                                    strokeWidth={1.75}
+                    <Card className="p-5 space-y-5 lg:sticky lg:top-6">
+                        {/* Instant Upload Mode Toggle */}
+                        <div className="flex items-start justify-between gap-3 rounded-xl border border-border bg-surface-subtle/60 p-3.5">
+                            <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                    <Zap className="h-4 w-4 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />
+                                    <span className="text-sm font-semibold text-ink">
+                                        1-tap instant upload
+                                    </span>
+                                </div>
+                                <p className="mt-1 text-xs text-ink-muted leading-relaxed">
+                                    Upload immediately right after taking or choosing a photo. Turn off if you want to preview or add a caption first.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                role="switch"
+                                aria-checked={instantUpload}
+                                aria-label="Toggle 1-tap instant upload"
+                                onClick={() => setInstantUpload((prev) => !prev)}
+                                className={`relative mt-0.5 inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                                    instantUpload ? "bg-primary" : "bg-border-strong"
+                                }`}
+                            >
+                                <span
+                                    className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${
+                                        instantUpload ? "translate-x-6" : "translate-x-1"
+                                    }`}
                                 />
-                                <span>Analyzing image to suggest subject...</span>
-                            </div>
-                        )}
+                            </button>
+                        </div>
 
-                        {aiStatusMessage && !isAnalyzing && (
-                            <div className="flex items-center gap-2 rounded-lg border border-success/25 bg-success-soft px-3 py-2.5 text-xs font-medium text-success">
-                                <Sparkles className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-                                <span className="flex-1">{aiStatusMessage}</span>
-                                <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-                            </div>
-                        )}
-
-                        {/* Subject selector */}
+                        {/* Subject Mode Selector */}
                         <div>
                             <label className="block text-sm font-medium text-ink-secondary">
-                                Upload to subject
+                                Destination subject
                             </label>
                             <div className="relative mt-1.5">
                                 <Select
                                     value={selectedSubjectId}
                                     onChange={(e) => setSelectedSubjectId(e.target.value)}
-                                    className="appearance-none pr-9 bg-surface"
+                                    className="h-11 appearance-none pr-9 bg-surface"
                                 >
-                                    {subjects.length === 0 ? (
-                                        <option value="__new__">+ Create new subject</option>
-                                    ) : (
-                                        <>
-                                            {subjects.map((s) => (
-                                                <option key={s.id} value={s.id}>
-                                                    {s.name}
-                                                </option>
-                                            ))}
-                                            <option value="__new__">+ Create new subject</option>
-                                        </>
-                                    )}
+                                    <option value={AUTO_SORT_VALUE}>
+                                        Auto-sort by AI (recommended in class)
+                                    </option>
+                                    {subjects.map((s) => (
+                                        <option key={s.id} value={s.id}>
+                                            Pin to: {s.name}
+                                        </option>
+                                    ))}
+                                    <option value={NEW_SUBJECT_VALUE}>+ Create new subject</option>
                                 </Select>
                                 <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-ink-muted">
-                                    <ChevronDown className="h-4 w-4" strokeWidth={1.75} />
+                                    <ChevronDown className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                                 </div>
                             </div>
+                            <p className="mt-1.5 text-xs text-ink-muted">
+                                {selectedSubjectId === AUTO_SORT_VALUE
+                                    ? "Each photo is sorted independently after OCR — great when snapping slides across different courses."
+                                    : "All photos you capture will go straight to this subject without AI sorting."}
+                            </p>
                         </div>
 
-                        {/* New Subject Name input (when creating new subject) */}
-                        {(selectedSubjectId === "__new__" || subjects.length === 0) && (
+                        {/* Inline New Subject input */}
+                        {selectedSubjectId === NEW_SUBJECT_VALUE && (
                             <div className="rounded-xl border border-primary/25 bg-primary-soft/40 p-3.5">
                                 <label className="block text-xs font-semibold uppercase tracking-wider text-primary">
                                     New subject name
@@ -693,44 +934,69 @@ export default function UploadPage() {
                                 <Input
                                     value={newSubjectName}
                                     onChange={(e) => setNewSubjectName(e.target.value)}
-                                    placeholder="e.g. International Economics"
+                                    placeholder="e.g. Operating Systems"
                                     className="mt-1.5 bg-surface"
                                 />
                             </div>
                         )}
 
-                        {/* Caption */}
-                        <div>
-                            <label className="block text-sm font-medium text-ink-secondary">
-                                Caption (optional)
-                            </label>
-                            <Input
-                                value={caption}
-                                onChange={(e) => setCaption(e.target.value)}
-                                placeholder="e.g. Chapter 3 — Integration"
-                                className="mt-1.5 bg-surface"
-                            />
-                        </div>
+                        {/* Caption input (shown when Review mode is active, or optional batch caption) */}
+                        {!instantUpload && (
+                            <>
+                                <div>
+                                    <label className="block text-sm font-medium text-ink-secondary">
+                                        Caption (optional)
+                                    </label>
+                                    <Input
+                                        value={caption}
+                                        onChange={(e) => setCaption(e.target.value)}
+                                        placeholder="e.g. Chapter 3 — Deadlocks"
+                                        className="mt-1.5 bg-surface"
+                                    />
+                                </div>
 
-                        {/* Submit Upload CTA */}
-                        <Button
-                            type="button"
-                            variant="primary"
-                            size="lg"
-                            loading={isSubmitting}
-                            disabled={stagedFiles.length === 0 || isSubmitting}
-                            onClick={handleStartUpload}
-                            className="w-full"
-                        >
-                            {!isSubmitting && <Upload className="h-4 w-4" strokeWidth={1.75} />}
-                            {stagedFiles.length === 0
-                                ? "Select photos to upload"
-                                : isSubmitting
-                                ? "Uploading…"
-                                : `Upload ${stagedFiles.length} photo${
-                                      stagedFiles.length > 1 ? "s" : ""
-                                  }`}
-                        </Button>
+                                <Button
+                                    type="button"
+                                    variant="primary"
+                                    size="lg"
+                                    loading={isSubmitting}
+                                    disabled={stagedFiles.length === 0 || isSubmitting}
+                                    onClick={handleStartUpload}
+                                    className="h-12 w-full"
+                                >
+                                    {!isSubmitting && (
+                                        <Upload className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                    )}
+                                    {stagedFiles.length === 0
+                                        ? "Select photos to upload"
+                                        : isSubmitting
+                                        ? "Queueing…"
+                                        : `Upload ${stagedFiles.length} photo${
+                                              stagedFiles.length > 1 ? "s" : ""
+                                          }`}
+                                </Button>
+                            </>
+                        )}
+
+                        {/* Helpful classroom workflow hint */}
+                        <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
+                            <div className="flex items-center gap-2 text-xs font-semibold text-ink">
+                                <Sparkles className="h-3.5 w-3.5 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />
+                                <span>How background sorting works</span>
+                            </div>
+                            <ul className="space-y-1 text-xs text-ink-secondary leading-relaxed">
+                                <li>• Photos upload in the background — no waiting between shots.</li>
+                                <li>• AI reads slide text once (OCR) and assigns or creates the matching subject.</li>
+                                <li>• Low-text charts within 15 minutes follow your active class; unreadable shots land in Unsorted.</li>
+                            </ul>
+                            <Link
+                                href="/dashboard/unsorted"
+                                className="inline-flex items-center gap-1 pt-1 text-xs font-semibold text-primary hover:underline"
+                            >
+                                <span>Open Unsorted inbox</span>
+                                <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                            </Link>
+                        </div>
                     </Card>
                 </div>
             </div>

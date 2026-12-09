@@ -17,6 +17,7 @@ public record MediaResponse(
         String ocrError,
         String embeddingStatus,
         String embeddingError,
+        String classificationStatus,
         Instant createdAt
 ) {
     public static MediaResponse from(Media media) {
@@ -36,6 +37,7 @@ public record MediaResponse(
                 media.getOcrError(),
                 media.getEmbeddingStatus(),
                 media.getEmbeddingError(),
+                media.getClassificationStatus(),
                 media.getCreatedAt()
         );
     }

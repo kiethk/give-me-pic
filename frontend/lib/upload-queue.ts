@@ -16,7 +16,7 @@ export type UploadStatus = "pending" | "uploading" | "done" | "failed";
 
 export interface QueuedUpload {
     clientUploadId: string; // UUID generated at enqueue time — used for idempotency
-    subjectId: string;
+    subjectId: string | null;
     caption: string | null;
     fileName: string;
     fileBuffer: ArrayBuffer; // Store raw bytes to prevent iOS deleting temp camera files

@@ -9,6 +9,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClient;
 
 import javax.imageio.ImageIO;
@@ -19,6 +22,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.*;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -27,6 +32,12 @@ public class SubjectSuggestionService {
 
     private static final Logger log = LoggerFactory.getLogger(SubjectSuggestionService.class);
     private static final int MAX_DIMENSION_PX = 1200;
+    private static final int MAX_OCR_TEXT_CHARS = 2500;
+    private static final int MIN_OCR_TEXT_CHARS = 8;
+    private static final String[] SUBJECT_PALETTE = {
+            "#0050cb", "#0891b2", "#059669", "#7c3aed",
+            "#db2777", "#ea580c", "#ca8a04", "#374151"
+    };
 
     private static final Pattern ID_PATTERN = Pattern.compile("\"matchedSubjectId\"\\s*:\\s*(?:\"([^\"]+)\"|null)", Pattern.CASE_INSENSITIVE);
     private static final Pattern NAME_PATTERN = Pattern.compile("\"suggestedName\"\\s*:\\s*(?:\"([^\"]+)\"|null)", Pattern.CASE_INSENSITIVE);
@@ -36,17 +47,35 @@ public class SubjectSuggestionService {
     private final GeminiClientSupport clientSupport;
     private final String apiKey;
     private final String model;
+    private final TransactionTemplate requiresNewTx;
+    private final ConcurrentHashMap<UUID, ReentrantLock> userLocks = new ConcurrentHashMap<>();
 
     @Autowired
     public SubjectSuggestionService(
             SubjectRepository subjectRepository,
             GeminiClientSupport clientSupport,
+            PlatformTransactionManager transactionManager,
             @Value("${app.embedding.gemini-api-key:}") String apiKey,
             @Value("${app.ocr.model:gemini-3.1-flash-lite}") String model) {
         this.subjectRepository = subjectRepository;
         this.clientSupport = clientSupport;
         this.apiKey = apiKey;
         this.model = model;
+        if (transactionManager != null) {
+            TransactionTemplate template = new TransactionTemplate(transactionManager);
+            template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            this.requiresNewTx = template;
+        } else {
+            this.requiresNewTx = null;
+        }
+    }
+
+    SubjectSuggestionService(
+            SubjectRepository subjectRepository,
+            GeminiClientSupport clientSupport,
+            String apiKey,
+            String model) {
+        this(subjectRepository, clientSupport, null, apiKey, model);
     }
 
     SubjectSuggestionService(
@@ -54,7 +83,7 @@ public class SubjectSuggestionService {
             RestClient restClient,
             String apiKey,
             String model) {
-        this(subjectRepository, GeminiClientSupport.forStudio(restClient, apiKey), apiKey, model);
+        this(subjectRepository, GeminiClientSupport.forStudio(restClient, apiKey), null, apiKey, model);
     }
 
     public SuggestSubjectResponse suggestSubject(UUID userId, byte[] rawBytes) {
@@ -114,6 +143,125 @@ public class SubjectSuggestionService {
             log.error("Failed to suggest subject via Gemini: {}", e.getMessage(), e);
             return new SuggestSubjectResponse(null, null, false);
         }
+    }
+
+    /**
+     * Classifies an uploaded slide into an existing or newly created subject using
+     * its extracted OCR text (avoiding a second Vision API call).
+     * Serializes per user so concurrent uploads never race to create duplicate subjects,
+     * and optionally uses a recent subject (within 15 minutes) as a tie-breaker for
+     * low-text slides (e.g. charts or equations).
+     */
+    public Optional<UUID> classifyAndResolveSubjectFromOcrText(UUID userId, String ocrText, UUID recentSubjectId) {
+        ReentrantLock lock = userLocks.computeIfAbsent(userId, ignored -> new ReentrantLock());
+        lock.lock();
+        try {
+            if (requiresNewTx != null) {
+                return requiresNewTx.execute(status -> doClassifyAndResolve(userId, ocrText, recentSubjectId));
+            }
+            return doClassifyAndResolve(userId, ocrText, recentSubjectId);
+        } catch (Exception ex) {
+            log.error("Failed to auto-classify subject from OCR text for user {}: {}", userId, ex.getMessage(), ex);
+            return Optional.empty();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private Optional<UUID> doClassifyAndResolve(UUID userId, String ocrText, UUID recentSubjectId) {
+        List<Subject> existingSubjects = subjectRepository.findByUserIdAndArchivedFalseOrderByCreatedAtDesc(userId);
+        Subject recentSubject = recentSubjectId == null ? null : existingSubjects.stream()
+                .filter(s -> s.getId().equals(recentSubjectId))
+                .findFirst()
+                .orElse(null);
+
+        String normalizedText = ocrText != null ? ocrText.trim() : "";
+        if (normalizedText.length() < MIN_OCR_TEXT_CHARS) {
+            return recentSubject != null ? Optional.of(recentSubject.getId()) : Optional.empty();
+        }
+
+        if (!clientSupport.isConfigured(apiKey)) {
+            log.warn("Gemini client is not configured, skipping background subject classification");
+            return recentSubject != null ? Optional.of(recentSubject.getId()) : Optional.empty();
+        }
+
+        String truncatedText = normalizedText.length() > MAX_OCR_TEXT_CHARS
+                ? normalizedText.substring(0, MAX_OCR_TEXT_CHARS)
+                : normalizedText;
+
+        String subjectsJson = buildSubjectsJson(existingSubjects);
+        String recentContextLine = recentSubject != null
+                ? String.format(
+                        "Recent classroom context: The user uploaded a slide to \"%s\" (id: \"%s\") within the last 15 minutes. Prefer this subject ONLY if the text below is short/ambiguous (such as a chart, formula, or code snippet) or clearly continues the same course. If the text clearly belongs to a different course, choose that other course or suggest a new subject name instead.",
+                        escapeJson(recentSubject.getName()), recentSubject.getId())
+                : "Recent classroom context: none.";
+
+        String prompt = """
+                You are an academic organizer classifying a lecture slide or study note from its OCR text.
+                Existing user subjects (JSON):
+                %s
+
+                %s
+
+                Extracted OCR text:
+                \"\"\"
+                %s
+                \"\"\"
+
+                Rules:
+                1. If the text semantically belongs to one of the existing subjects (consider synonyms, course codes, Vietnamese/English equivalents, or subtopics), return that subject's exact id in "matchedSubjectId", its name in "suggestedName", and "isNew": false.
+                2. If it clearly belongs to a NEW course/subject not covered by any existing subject, suggest a concise standard course title (Vietnamese if the text is Vietnamese, otherwise English, max 50 chars), set "matchedSubjectId": null, "suggestedName": "<Course Title>", and "isNew": true.
+                3. If the text is unreadable/not study-related and cannot be classified, return "matchedSubjectId": null, "suggestedName": null, "isNew": false.
+
+                Return ONLY a single valid JSON object without markdown or explanation:
+                {"matchedSubjectId": "uuid or null", "suggestedName": "string or null", "isNew": true/false}
+                """.formatted(subjectsJson, recentContextLine, truncatedText);
+
+        Map<String, Object> response = clientSupport.generateContent(model, List.of(Map.of("text", prompt)), apiKey);
+        String rawText = clientSupport.extractFirstCandidateText(response, "Gemini subject classifier").trim();
+        SuggestSubjectResponse suggestion = parseGeminiResponse(rawText, existingSubjects);
+
+        if (suggestion.matchedSubjectId() != null) {
+            return Optional.of(suggestion.matchedSubjectId());
+        }
+
+        if (suggestion.isNew() && suggestion.suggestedName() != null && !suggestion.suggestedName().isBlank()) {
+            String candidateName = suggestion.suggestedName().trim();
+            if (candidateName.length() > 100) {
+                candidateName = candidateName.substring(0, 100);
+            }
+            final String normalizedCandidate = candidateName;
+            Optional<Subject> duplicate = existingSubjects.stream()
+                    .filter(s -> s.getName() != null && s.getName().trim().equalsIgnoreCase(normalizedCandidate))
+                    .findFirst();
+            if (duplicate.isPresent()) {
+                return Optional.of(duplicate.get().getId());
+            }
+
+            String colorHex = SUBJECT_PALETTE[existingSubjects.size() % SUBJECT_PALETTE.length];
+            Subject created = subjectRepository.save(Subject.builder()
+                    .userId(userId)
+                    .name(normalizedCandidate)
+                    .colorHex(colorHex)
+                    .build());
+            return Optional.of(created.getId());
+        }
+
+        return recentSubject != null ? Optional.of(recentSubject.getId()) : Optional.empty();
+    }
+
+    private String buildSubjectsJson(List<Subject> existingSubjects) {
+        StringBuilder subjectsJson = new StringBuilder("[");
+        for (int i = 0; i < existingSubjects.size(); i++) {
+            Subject s = existingSubjects.get(i);
+            subjectsJson.append(String.format("{\"id\":\"%s\",\"name\":\"%s\"}",
+                    s.getId(), escapeJson(s.getName())));
+            if (i < existingSubjects.size() - 1) {
+                subjectsJson.append(",");
+            }
+        }
+        subjectsJson.append("]");
+        return subjectsJson.toString();
     }
 
     SuggestSubjectResponse parseGeminiResponse(String rawText, List<Subject> existingSubjects) {

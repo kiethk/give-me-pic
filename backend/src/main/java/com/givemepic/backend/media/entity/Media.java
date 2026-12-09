@@ -31,8 +31,12 @@ public class Media {
     @Column(name = "user_id", nullable = false)
     private UUID userId;
 
-    @Column(name = "subject_id", nullable = false)
+    @Column(name = "subject_id")
     private UUID subjectId;
+
+    @Column(name = "classification_status", nullable = false, length = 20)
+    @Builder.Default
+    private String classificationStatus = "manual";
 
     @Column(name = "file_name", nullable = false, length = 255)
     private String fileName;

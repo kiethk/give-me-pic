@@ -1,9 +1,12 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+    ArrowRight,
     FolderOpen,
+    Inbox,
     MoreHorizontal,
     Pencil,
     Plus,
@@ -20,6 +23,8 @@ import {
     CreateSubjectInput,
     deleteSubject,
     getSubjects,
+    getUnassignedMedia,
+    MediaItem,
     Subject,
     updateSubject,
 } from "@/lib/api-client";
@@ -178,6 +183,7 @@ export default function SubjectsPage() {
     const router = useRouter();
     const [subjects, setSubjects] = useState<Subject[]>([]);
     const [searchQuery, setSearchQuery] = useState("");
+    const [unassignedMedia, setUnassignedMedia] = useState<MediaItem[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [showSubjectModal, setShowSubjectModal] = useState(false);
     const [editingSubject, setEditingSubject] = useState<Subject | null>(null);
@@ -187,7 +193,10 @@ export default function SubjectsPage() {
         let active = true;
         async function load() {
             try {
-                const data = await getSubjects();
+                const [data, unassigned] = await Promise.all([
+                    getSubjects(),
+                    getUnassignedMedia().catch(() => [] as MediaItem[]),
+                ]);
                 if (active) {
                     setSubjects((prev) => {
                         const fetched = data.filter((s) => !s.archived);
@@ -195,6 +204,7 @@ export default function SubjectsPage() {
                         const newlyCreated = prev.filter((p) => !fetchedIds.has(p.id));
                         return [...newlyCreated, ...fetched];
                     });
+                    setUnassignedMedia(unassigned);
                 }
             } catch {
                 // redirect if unauthenticated
@@ -260,6 +270,37 @@ export default function SubjectsPage() {
                     <span className="hidden md:inline">New subject</span>
                 </Button>
             </div>
+
+            {/* Unsorted photos banner */}
+            {!isLoading && unassignedMedia.length > 0 && (
+                <Link
+                    href="/dashboard/unsorted"
+                    className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary-soft/60 px-4 py-3.5 transition-colors hover:bg-primary-soft"
+                >
+                    <div className="flex min-w-0 items-center gap-3">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-surface text-primary border border-primary/20">
+                            <Inbox className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                        </div>
+                        <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-sm font-semibold text-ink">Unsorted photos</span>
+                                <Badge variant="primary" className="font-mono tabular-nums">
+                                    {unassignedMedia.length}
+                                </Badge>
+                            </div>
+                            <p className="mt-0.5 text-xs text-ink-secondary">
+                                {unassignedMedia.some((m) => m.classificationStatus === "pending")
+                                    ? "AI is sorting some slides in the background — or assign them manually anytime."
+                                    : "Photos that need a subject assigned."}
+                            </p>
+                        </div>
+                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-primary">
+                        <span>Review</span>
+                        <ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                    </span>
+                </Link>
+            )}
 
             {/* Search toolbar */}
             {!isLoading && subjects.length > 0 && (

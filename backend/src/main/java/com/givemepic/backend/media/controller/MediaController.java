@@ -1,6 +1,7 @@
 package com.givemepic.backend.media.controller;
 
 import com.givemepic.backend.media.dto.MediaResponse;
+import com.givemepic.backend.media.dto.UpdateMediaSubjectRequest;
 import com.givemepic.backend.media.service.MediaService;
 import com.givemepic.backend.media.storage.ObjectStorageService;
 import lombok.RequiredArgsConstructor;
@@ -11,8 +12,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -35,7 +38,11 @@ public class MediaController {
     @GetMapping
     public ResponseEntity<List<MediaResponse>> list(
             @AuthenticationPrincipal UUID userId,
-            @RequestParam(required = false) UUID subjectId) {
+            @RequestParam(required = false) UUID subjectId,
+            @RequestParam(required = false, defaultValue = "false") boolean unassigned) {
+        if (unassigned) {
+            return ResponseEntity.ok(mediaService.listUnassigned(userId));
+        }
         if (subjectId != null) {
             return ResponseEntity.ok(mediaService.listBySubject(userId, subjectId));
         }
@@ -45,7 +52,7 @@ public class MediaController {
     @PostMapping("/upload")
     public ResponseEntity<MediaResponse> upload(
             @AuthenticationPrincipal UUID userId,
-            @RequestParam UUID subjectId,
+            @RequestParam(required = false) UUID subjectId,
             @RequestParam(required = false) String caption,
             @RequestParam(required = false) UUID clientUploadId,
             @RequestParam("file") MultipartFile file) {
@@ -56,7 +63,7 @@ public class MediaController {
     @GetMapping("/presigned-url")
     public ResponseEntity<Map<String, String>> getPresignedUrl(
             @AuthenticationPrincipal UUID userId,
-            @RequestParam UUID subjectId,
+            @RequestParam(required = false) UUID subjectId,
             @RequestParam String fileName,
             @RequestParam String contentType,
             @RequestParam(required = false) Long sizeBytes) {
@@ -77,7 +84,7 @@ public class MediaController {
     @PostMapping("/confirm-upload")
     public ResponseEntity<MediaResponse> confirmUpload(
             @AuthenticationPrincipal UUID userId,
-            @RequestParam UUID subjectId,
+            @RequestParam(required = false) UUID subjectId,
             @RequestParam(required = false) String caption,
             @RequestParam(required = false) UUID clientUploadId,
             @RequestParam String objectKey,
@@ -87,6 +94,14 @@ public class MediaController {
         
         MediaResponse response = mediaService.confirmUpload(userId, subjectId, caption, clientUploadId, objectKey, fileName, contentType, sizeBytes);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PatchMapping("/{id}/subject")
+    public ResponseEntity<MediaResponse> updateSubject(
+            @AuthenticationPrincipal UUID userId,
+            @PathVariable UUID id,
+            @RequestBody UpdateMediaSubjectRequest request) {
+        return ResponseEntity.ok(mediaService.updateSubject(userId, id, request != null ? request.subjectId() : null));
     }
 
     /**

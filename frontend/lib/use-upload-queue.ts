@@ -12,6 +12,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { MediaItem } from "@/lib/api-client";
 
 function generateId() {
     if (typeof crypto !== "undefined" && crypto.randomUUID) {
@@ -64,7 +65,7 @@ interface UseUploadQueue {
      * Enqueue a file for upload. If online, starts uploading immediately.
      * If offline, stores in IndexedDB and uploads when the connection returns.
      */
-    addToQueue(subjectId: string, file: File, buffer: ArrayBuffer, caption?: string): Promise<void>;
+    addToQueue(subjectId: string | null, file: File, buffer: ArrayBuffer, caption?: string): Promise<void>;
     /** Manual trigger — useful for a "Retry failed" button. */
     retryFailed(): void;
     /** Remove an individual item from the queue (dismiss/cancel). */
@@ -73,7 +74,7 @@ interface UseUploadQueue {
     clearFailed(): Promise<void>;
 }
 
-export function useUploadQueue(onUploadSuccess?: () => void): UseUploadQueue {
+export function useUploadQueue(onUploadSuccess?: (uploaded?: MediaItem) => void): UseUploadQueue {
     const [queue, setQueue] = useState<QueuedUpload[]>([]);
     const [isOnline, setIsOnline] = useState<boolean>(true);
     const [isProcessing, setIsProcessing] = useState(false);
@@ -128,7 +129,7 @@ export function useUploadQueue(onUploadSuccess?: () => void): UseUploadQueue {
                     const fileType = inferMimeType(item.fileName, item.fileType) || item.fileType || "image/jpeg";
                     const file = new File([item.fileBuffer], item.fileName, { type: fileType });
                     const params = new URLSearchParams();
-                    params.append("subjectId", item.subjectId);
+                    if (item.subjectId) params.append("subjectId", item.subjectId);
                     if (item.caption) params.append("caption", item.caption);
                     params.append("clientUploadId", item.clientUploadId);
 
@@ -178,9 +179,10 @@ export function useUploadQueue(onUploadSuccess?: () => void): UseUploadQueue {
                         throw new Error(errorMessage);
                     }
 
+                    const uploaded = (await response.json().catch(() => undefined)) as MediaItem | undefined;
                     await removeFromQueue(item.clientUploadId);
                     setQuotaExceededMessage(null);
-                    onUploadSuccess?.();
+                    onUploadSuccess?.(uploaded);
                 } catch (err) {
                     const msg = err instanceof Error ? err.message : "Upload failed.";
                     await updateStatus(item.clientUploadId, "failed", msg);
@@ -259,7 +261,7 @@ export function useUploadQueue(onUploadSuccess?: () => void): UseUploadQueue {
     // -----------------------------------------------------------------------
 
     const addToQueue = useCallback(
-        async (subjectId: string, file: File, buffer: ArrayBuffer, caption?: string) => {
+        async (subjectId: string | null, file: File, buffer: ArrayBuffer, caption?: string) => {
             const clientUploadId = generateId();
             const fileType = inferMimeType(file.name, file.type) || file.type || "image/jpeg";
 

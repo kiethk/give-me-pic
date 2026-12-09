@@ -67,6 +67,14 @@ public class MediaService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<MediaResponse> listUnassigned(UUID userId) {
+        return mediaRepository.findByUserIdAndSubjectIdIsNullOrderByCreatedAtDesc(userId)
+                .stream()
+                .map(media -> MediaResponse.from(media, imageProxyUrl(media.getId())))
+                .toList();
+    }
+
     @Transactional
     public MediaResponse upload(UUID userId, UUID subjectId, String caption, UUID clientUploadId, MultipartFile file) {
         if (clientUploadId != null) {
@@ -77,7 +85,9 @@ public class MediaService {
             }
         }
 
-        validateSubjectOwnership(userId, subjectId);
+        if (subjectId != null) {
+            validateSubjectOwnership(userId, subjectId);
+        }
         if (file == null || file.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "File must not be empty");
         }
@@ -97,6 +107,7 @@ public class MediaService {
             Media media = Media.builder()
                     .userId(userId)
                     .subjectId(subjectId)
+                    .classificationStatus(subjectId != null ? "manual" : "pending")
                     .fileName(originalName)
                     .storedName(storedName)
                     .contentType(resolvedContentType)
@@ -128,7 +139,9 @@ public class MediaService {
     }
 
     public String generateObjectKey(UUID userId, UUID subjectId, String originalName, long sizeBytes) {
-        validateSubjectOwnership(userId, subjectId);
+        if (subjectId != null) {
+            validateSubjectOwnership(userId, subjectId);
+        }
         quotaService.assertUploadAllowed(userId, sizeBytes);
         return buildObjectKey(userId, subjectId, originalName);
     }
@@ -136,7 +149,8 @@ public class MediaService {
     private String buildObjectKey(UUID userId, UUID subjectId, String originalName) {
         String sanitizedName = originalName.replace("\\", "/");
         String storedName = UUID.randomUUID() + "_" + sanitizedName.substring(sanitizedName.lastIndexOf('/') + 1);
-        return userId + "/" + subjectId + "/" + storedName;
+        String folder = subjectId != null ? subjectId.toString() : "unsorted";
+        return userId + "/" + folder + "/" + storedName;
     }
 
     @Transactional
@@ -150,7 +164,9 @@ public class MediaService {
             }
         }
 
-        validateSubjectOwnership(userId, subjectId);
+        if (subjectId != null) {
+            validateSubjectOwnership(userId, subjectId);
+        }
         if (sizeBytes < 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "File size must not be negative");
         }
@@ -166,6 +182,7 @@ public class MediaService {
             Media media = Media.builder()
                     .userId(userId)
                     .subjectId(subjectId)
+                    .classificationStatus(subjectId != null ? "manual" : "pending")
                     .fileName(fileName)
                     .storedName(objectKey.substring(objectKey.lastIndexOf('/') + 1))
                     .contentType(resolvedContentType)
@@ -207,6 +224,27 @@ public class MediaService {
     }
 
     @Transactional
+    public MediaResponse updateSubject(UUID userId, UUID mediaId, UUID subjectId) {
+        Media media = mediaRepository.findById(mediaId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "File not found"));
+        if (!media.getUserId().equals(userId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You do not have permission to update this file");
+        }
+
+        if (subjectId != null) {
+            validateSubjectOwnership(userId, subjectId);
+            media.setSubjectId(subjectId);
+            media.setClassificationStatus("manual");
+        } else {
+            media.setSubjectId(null);
+            media.setClassificationStatus("unassigned");
+        }
+
+        Media saved = mediaRepository.save(media);
+        return MediaResponse.from(saved, imageProxyUrl(saved.getId()));
+    }
+
+    @Transactional
     public void retryProcessing(UUID userId, UUID mediaId) {
         Media media = mediaRepository.findById(mediaId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "File not found"));
@@ -218,6 +256,9 @@ public class MediaService {
         media.setOcrError(null);
         media.setEmbeddingStatus("pending");
         media.setEmbeddingError(null);
+        if (media.getSubjectId() == null) {
+            media.setClassificationStatus("pending");
+        }
         mediaRepository.save(media);
         eventPublisher.publishEvent(new MediaUploadedEvent(media.getId()));
     }
