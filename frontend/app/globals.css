@@ -1,4 +1,8 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
 @plugin "@tailwindcss/typography";
 
 @theme inline {
@@ -33,8 +37,73 @@
   --color-warning-soft:   #fffbeb;
 
   /* Typography */
-  --font-sans: var(--font-jakarta), sans-serif;
-  --font-mono: var(--font-jetbrains-mono), monospace;
+  --font-sans:    var(--font-jakarta), sans-serif;
+  --font-heading: var(--font-jakarta), sans-serif;
+  --font-mono:    var(--font-jetbrains-mono), monospace;
+
+  /* shadcn semantic aliases mapped to DESIGN.md */
+  --color-background:                 var(--background);
+  --color-foreground:                 var(--foreground);
+  --color-card:                       var(--card);
+  --color-card-foreground:            var(--card-foreground);
+  --color-popover:                    var(--popover);
+  --color-popover-foreground:         var(--popover-foreground);
+  --color-primary-foreground:         var(--primary-foreground);
+  --color-secondary:                  var(--secondary);
+  --color-secondary-foreground:       var(--secondary-foreground);
+  --color-muted:                      var(--muted);
+  --color-muted-foreground:           var(--muted-foreground);
+  --color-accent:                     var(--accent);
+  --color-accent-foreground:          var(--accent-foreground);
+  --color-destructive:                var(--destructive);
+  --color-input:                      var(--input);
+  --color-ring:                       var(--ring);
+  --color-sidebar:                    var(--sidebar);
+  --color-sidebar-foreground:         var(--sidebar-foreground);
+  --color-sidebar-primary:            var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent:             var(--sidebar-accent);
+  --color-sidebar-accent-foreground:  var(--sidebar-accent-foreground);
+  --color-sidebar-border:             var(--sidebar-border);
+  --color-sidebar-ring:               var(--sidebar-ring);
+
+  /* Radii aligned with DESIGN.md */
+  --radius-sm:  0.25rem;
+  --radius-md:  0.375rem;
+  --radius-lg:  0.5rem;
+  --radius-xl:  0.75rem;
+  --radius-2xl: 1rem;
+  --radius-3xl: 1.5rem;
+}
+
+:root {
+  --background:                 #f9f9ff;
+  --foreground:                 #111c2d;
+  --card:                       #ffffff;
+  --card-foreground:            #111c2d;
+  --popover:                    #ffffff;
+  --popover-foreground:         #111c2d;
+  --primary:                    #0050cb;
+  --primary-foreground:         #ffffff;
+  --secondary:                  #f0f3ff;
+  --secondary-foreground:       #111c2d;
+  --muted:                      #f0f3ff;
+  --muted-foreground:           #424656;
+  --accent:                     #eef2ff;
+  --accent-foreground:          #111c2d;
+  --destructive:                #ba1a1a;
+  --border:                     #e2e8f0;
+  --input:                      #c2c6d8;
+  --ring:                       #0050cb;
+  --radius:                     0.5rem;
+  --sidebar:                    #ffffff;
+  --sidebar-foreground:         #111c2d;
+  --sidebar-primary:            #0050cb;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent:             #e7eeff;
+  --sidebar-accent-foreground:  #0050cb;
+  --sidebar-border:             #e2e8f0;
+  --sidebar-ring:               #0050cb;
 }
 
 *, *::before, *::after {
@@ -57,5 +126,14 @@ html, body {
   select,
   textarea {
     font-size: 16px !important;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
   }
 }
