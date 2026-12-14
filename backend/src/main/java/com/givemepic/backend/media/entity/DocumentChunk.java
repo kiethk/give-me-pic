@@ -43,6 +43,12 @@ public class DocumentChunk {
     @Column(name = "token_count")
     private Integer tokenCount;
 
+    @Column(name = "block_id")
+    private UUID blockId;
+
+    @Column(name = "page_number")
+    private Integer pageNumber;
+
     @Column(name = "embedding_status", nullable = false)
     @Builder.Default
     private String embeddingStatus = "pending";

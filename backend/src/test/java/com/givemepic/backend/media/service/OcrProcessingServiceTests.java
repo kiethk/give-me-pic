@@ -1,37 +1,38 @@
 package com.givemepic.backend.media.service;
 
+import com.givemepic.backend.billing.service.QuotaService;
 import com.givemepic.backend.media.entity.Media;
-import com.givemepic.backend.media.entity.OcrResult;
-import com.givemepic.backend.media.repository.MediaRepository;
-import com.givemepic.backend.media.repository.OcrResultRepository;
 import com.givemepic.backend.media.storage.ObjectStorageService;
-import com.givemepic.backend.subject.service.SubjectSuggestionService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.context.ApplicationEventPublisher;
 
-import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class OcrProcessingServiceTests {
 
     @Mock
-    private MediaRepository mediaRepository;
+    private OcrStateService ocrStateService;
 
     @Mock
-    private OcrResultRepository ocrResultRepository;
+    private IngestionServiceClient ingestionServiceClient;
 
     @Mock
     private ObjectStorageService objectStorageService;
@@ -40,122 +41,142 @@ class OcrProcessingServiceTests {
     private OcrEngine ocrEngine;
 
     @Mock
-    private SubjectSuggestionService subjectSuggestionService;
-
-    @Mock
-    private ApplicationEventPublisher eventPublisher;
+    private QuotaService quotaService;
 
     @InjectMocks
     private OcrTransactionService ocrTransactionService;
 
     @Test
-    void processStoresOcrTextAndMarksMediaCompleted() {
+    void tryMarkProcessingAtomicCasPreventsDuplicateConcurrentRuns() {
         UUID mediaId = UUID.randomUUID();
-        Media media = media(mediaId);
-        when(mediaRepository.findById(mediaId)).thenReturn(Optional.of(media));
-        when(objectStorageService.download("user/subject/object.jpg")).thenReturn(new byte[] {1, 2});
+        UUID userId = UUID.randomUUID();
+        Media media = media(mediaId, userId, "pdf");
+
+        when(ocrStateService.tryMarkProcessing(mediaId)).thenReturn(true, false);
+        when(ocrStateService.findMedia(mediaId)).thenReturn(Optional.of(media));
+        when(ingestionServiceClient.isConfigured()).thenReturn(true);
+        when(objectStorageService.createDownloadUrl(media.getStoragePath())).thenReturn("https://s3.example/doc.pdf");
+        when(quotaService.maxDocumentPagesFor(userId)).thenReturn(30);
+        when(quotaService.maxDocxWordsFor(userId)).thenReturn(15_000);
+        when(ingestionServiceClient.ingest(eq(media), eq("https://s3.example/doc.pdf"), eq(30), eq(15_000)))
+                .thenReturn(new IngestionServiceClient.IngestionOutcome(
+                        "hybrid-yolo-v1", 2, 2, false, null, 0.96f, "# Notes", List.of()));
+
+        ocrTransactionService.process(mediaId);
+        ocrTransactionService.process(mediaId);
+
+        verify(ingestionServiceClient, times(1)).ingest(any(), any(), eq(30), eq(15_000));
+        verify(ocrStateService, times(1)).persistSuccess(eq(mediaId), any());
+    }
+
+    @Test
+    void rejectsTamperedCropPathFromPythonService() {
+        UUID mediaId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        UUID otherUserId = UUID.randomUUID();
+        Media media = media(mediaId, userId, "pdf");
+
+        when(ocrStateService.tryMarkProcessing(mediaId)).thenReturn(true);
+        when(ocrStateService.findMedia(mediaId)).thenReturn(Optional.of(media));
+        when(ingestionServiceClient.isConfigured()).thenReturn(true);
+        when(objectStorageService.createDownloadUrl(media.getStoragePath())).thenReturn("https://s3.example/doc.pdf");
+        when(quotaService.maxDocumentPagesFor(userId)).thenReturn(30);
+        when(quotaService.maxDocxWordsFor(userId)).thenReturn(15_000);
+
+        IngestionServiceClient.IngestionBlockItem tamperedBlock = new IngestionServiceClient.IngestionBlockItem(
+                1,
+                0,
+                "figure",
+                List.of(0.1, 0.2, 0.8, 0.9),
+                "### Diagram",
+                "gemini-vision",
+                0.95f,
+                "users/" + otherUserId + "/crops/" + mediaId + "/1_0.png"
+        );
+        when(ingestionServiceClient.ingest(any(), any(), eq(30), eq(15_000)))
+                .thenReturn(new IngestionServiceClient.IngestionOutcome(
+                        "hybrid-yolo-v1", 1, 1, false, null, 0.95f, "### Diagram", List.of(tamperedBlock)));
+
+        ocrTransactionService.process(mediaId);
+
+        verify(ocrStateService, never()).persistSuccess(any(), any());
+        verify(ocrStateService).persistFailure(eq(mediaId), eq("Invalid crop path returned by ingestion service"), eq("ingestion-service"));
+    }
+
+    @Test
+    void fallsBackToGeminiVisionWhenIngestionUrlIsBlank() {
+        UUID imageMediaId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        Media imageMedia = media(imageMediaId, userId, "image");
+
+        when(ocrStateService.tryMarkProcessing(imageMediaId)).thenReturn(true);
+        when(ocrStateService.findMedia(imageMediaId)).thenReturn(Optional.of(imageMedia));
+        when(ingestionServiceClient.isConfigured()).thenReturn(false);
+        when(objectStorageService.download(imageMedia.getStoragePath())).thenReturn(new byte[]{1, 2});
         when(ocrEngine.extractText(any(), eq("image/jpeg"), eq("notes.jpg"))).thenReturn("Newton's laws");
-        when(ocrEngine.name()).thenReturn("test-engine");
-        when(ocrResultRepository.findByMediaId(mediaId)).thenReturn(Optional.empty());
-        when(ocrResultRepository.save(any(OcrResult.class))).thenAnswer(invocation -> {
-            OcrResult result = invocation.getArgument(0);
-            result.setId(UUID.randomUUID());
-            return result;
-        });
+        when(ocrEngine.name()).thenReturn("gemini-vision");
 
-        ocrTransactionService.process(mediaId);
+        ocrTransactionService.process(imageMediaId);
 
-        assertEquals("completed", media.getOcrStatus());
-        verify(ocrResultRepository).save(any(OcrResult.class));
-        verify(ocrEngine).extractText(any(), eq("image/jpeg"), eq("notes.jpg"));
+        ArgumentCaptor<IngestionServiceClient.IngestionOutcome> outcomeCaptor =
+                ArgumentCaptor.forClass(IngestionServiceClient.IngestionOutcome.class);
+        verify(ocrStateService).persistSuccess(eq(imageMediaId), outcomeCaptor.capture());
+        IngestionServiceClient.IngestionOutcome captured = outcomeCaptor.getValue();
+        assertEquals("gemini-vision", captured.engine());
+        assertEquals("Newton's laws", captured.fullMarkdown());
+        assertEquals(1, captured.blocks().size());
+        assertEquals(List.of(0.0, 0.0, 1.0, 1.0), captured.blocks().get(0).bbox());
+
+        UUID pdfMediaId = UUID.randomUUID();
+        Media pdfMedia = media(pdfMediaId, userId, "pdf");
+        when(ocrStateService.tryMarkProcessing(pdfMediaId)).thenReturn(true);
+        when(ocrStateService.findMedia(pdfMediaId)).thenReturn(Optional.of(pdfMedia));
+
+        ocrTransactionService.process(pdfMediaId);
+
+        verify(ocrStateService).persistFailure(
+                eq(pdfMediaId),
+                eq("Document ingestion service is not configured"),
+                eq("ingestion-service")
+        );
+        verifyNoInteractions(quotaService);
     }
 
     @Test
-    void processStoresFailureAndMarksMediaFailed() {
+    void processStoresSanitizedFailureWhenStorageFails() {
         UUID mediaId = UUID.randomUUID();
-        Media media = media(mediaId);
-        when(mediaRepository.findById(mediaId)).thenReturn(Optional.of(media));
-        when(objectStorageService.download("user/subject/object.jpg")).thenThrow(new IllegalStateException("MinIO unavailable"));
-        when(ocrEngine.name()).thenReturn("test-engine");
-        when(ocrResultRepository.findByMediaId(mediaId)).thenReturn(Optional.empty());
+        UUID userId = UUID.randomUUID();
+        Media imageMedia = media(mediaId, userId, "image");
+
+        when(ocrStateService.tryMarkProcessing(mediaId)).thenReturn(true);
+        when(ocrStateService.findMedia(mediaId)).thenReturn(Optional.of(imageMedia));
+        when(ingestionServiceClient.isConfigured()).thenReturn(false);
+        when(ocrEngine.name()).thenReturn("gemini-vision");
+        when(objectStorageService.download(imageMedia.getStoragePath()))
+                .thenThrow(new IllegalStateException("Storage unreachable at https://internal-minio:9000/bucket"));
 
         ocrTransactionService.process(mediaId);
 
-        assertEquals("failed", media.getOcrStatus());
-        assertEquals("MinIO unavailable", media.getOcrError());
-        verify(ocrResultRepository).save(any(OcrResult.class));
+        ArgumentCaptor<String> errorCaptor = ArgumentCaptor.forClass(String.class);
+        verify(ocrStateService).persistFailure(eq(mediaId), errorCaptor.capture(), eq("gemini-vision"));
+        assertFalse(errorCaptor.getValue().contains("https://internal-minio:9000"));
+        assertTrue(errorCaptor.getValue().contains("[redacted]"));
     }
 
-    @Test
-    void processAutoClassifiesPendingMediaAfterOcr() {
-        UUID mediaId = UUID.randomUUID();
-        UUID classifiedSubjectId = UUID.randomUUID();
-        Media media = media(mediaId);
-        media.setSubjectId(null);
-        media.setClassificationStatus("pending");
-
-        when(mediaRepository.findById(mediaId)).thenReturn(Optional.of(media));
-        when(objectStorageService.download("user/subject/object.jpg")).thenReturn(new byte[] {1, 2});
-        when(ocrEngine.extractText(any(), eq("image/jpeg"), eq("notes.jpg"))).thenReturn("Process Scheduling OS");
-        when(ocrEngine.name()).thenReturn("test-engine");
-        when(ocrResultRepository.findByMediaId(mediaId)).thenReturn(Optional.empty());
-        when(ocrResultRepository.save(any(OcrResult.class))).thenAnswer(invocation -> {
-            OcrResult result = invocation.getArgument(0);
-            result.setId(UUID.randomUUID());
-            return result;
-        });
-        when(mediaRepository.findFirstByUserIdAndSubjectIdIsNotNullAndCreatedAtAfterOrderByCreatedAtDesc(
-                eq(media.getUserId()), any(Instant.class))).thenReturn(Optional.empty());
-        when(subjectSuggestionService.classifyAndResolveSubjectFromOcrText(
-                media.getUserId(), "Process Scheduling OS", null)).thenReturn(Optional.of(classifiedSubjectId));
-
-        ocrTransactionService.process(mediaId);
-
-        assertEquals("completed", media.getOcrStatus());
-        assertEquals(classifiedSubjectId, media.getSubjectId());
-        assertEquals("completed", media.getClassificationStatus());
-    }
-
-    @Test
-    void processMarksPendingMediaUnassignedWhenClassifierReturnsEmpty() {
-        UUID mediaId = UUID.randomUUID();
-        Media media = media(mediaId);
-        media.setSubjectId(null);
-        media.setClassificationStatus("pending");
-
-        when(mediaRepository.findById(mediaId)).thenReturn(Optional.of(media));
-        when(objectStorageService.download("user/subject/object.jpg")).thenReturn(new byte[] {1, 2});
-        when(ocrEngine.extractText(any(), eq("image/jpeg"), eq("notes.jpg"))).thenReturn("...");
-        when(ocrEngine.name()).thenReturn("test-engine");
-        when(ocrResultRepository.findByMediaId(mediaId)).thenReturn(Optional.empty());
-        when(ocrResultRepository.save(any(OcrResult.class))).thenAnswer(invocation -> {
-            OcrResult result = invocation.getArgument(0);
-            result.setId(UUID.randomUUID());
-            return result;
-        });
-        when(mediaRepository.findFirstByUserIdAndSubjectIdIsNotNullAndCreatedAtAfterOrderByCreatedAtDesc(
-                eq(media.getUserId()), any(Instant.class))).thenReturn(Optional.empty());
-        when(subjectSuggestionService.classifyAndResolveSubjectFromOcrText(
-                media.getUserId(), "...", null)).thenReturn(Optional.empty());
-
-        ocrTransactionService.process(mediaId);
-
-        assertEquals("completed", media.getOcrStatus());
-        assertNull(media.getSubjectId());
-        assertEquals("unassigned", media.getClassificationStatus());
-    }
-
-    private Media media(UUID mediaId) {
+    private Media media(UUID mediaId, UUID userId, String sourceType) {
+        String fileName = "image".equals(sourceType) ? "notes.jpg" : "slides.pdf";
+        String contentType = "image".equals(sourceType) ? "image/jpeg" : "application/pdf";
         return Media.builder()
                 .id(mediaId)
-                .userId(UUID.randomUUID())
+                .userId(userId)
                 .subjectId(UUID.randomUUID())
-                .fileName("notes.jpg")
-                .storedName("object.jpg")
-                .contentType("image/jpeg")
-                .sizeBytes(2L)
-                .storagePath("user/subject/object.jpg")
-                .url("object.jpg")
+                .sourceType(sourceType)
+                .fileName(fileName)
+                .storedName("object." + sourceType)
+                .contentType(contentType)
+                .sizeBytes(200L)
+                .storagePath("users/" + userId + "/subject/" + fileName)
+                .url("object")
                 .build();
     }
 }

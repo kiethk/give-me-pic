@@ -19,6 +19,12 @@ app:
     presigned-url-expiry-seconds: ${STORAGE_PRESIGNED_URL_EXPIRY_SECONDS:3600}
   media:
     max-file-size-bytes: ${MEDIA_MAX_FILE_SIZE_BYTES:20971520}
+    max-document-size-bytes: ${MEDIA_MAX_DOCUMENT_SIZE_BYTES:26214400}
+  ingestion:
+    base-url: ${INGESTION_SERVICE_URL:}
+    secret: ${INGESTION_SERVICE_SECRET:}
+    poll-interval-ms: ${INGESTION_POLL_INTERVAL_MS:1000}
+    poll-timeout-seconds: ${INGESTION_POLL_TIMEOUT_SECONDS:600}
   ai:
     gemini-api-key: ${GEMINI_API_KEY:}
     gemini-base-url: ${GEMINI_API_BASE_URL:https://generativelanguage.googleapis.com/v1beta}
@@ -65,6 +71,9 @@ spring:
     properties:
       hibernate:
         format_sql: ${JPA_SHOW_SQL:false}
+        jdbc:
+          batch_size: 100
+        order_inserts: true
   flyway:
     baseline-on-migrate: true
     baseline-version: 1

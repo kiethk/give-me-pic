@@ -18,13 +18,22 @@ public record MediaResponse(
         String embeddingStatus,
         String embeddingError,
         String classificationStatus,
-        Instant createdAt
+        Instant createdAt,
+        String sourceType,
+        int totalPageCount,
+        int processedPageCount,
+        boolean truncated,
+        String ocrWarning,
+        String fileUrl
 ) {
     public static MediaResponse from(Media media) {
         return from(media, media.getUrl());
     }
 
     public static MediaResponse from(Media media, String url) {
+        String sourceType = media.getSourceType() != null ? media.getSourceType() : "image";
+        int totalPages = media.getTotalPageCount() != null ? media.getTotalPageCount() : 1;
+        int processedPages = media.getProcessedPageCount() != null ? media.getProcessedPageCount() : 1;
         return new MediaResponse(
                 media.getId(),
                 media.getSubjectId(),
@@ -38,7 +47,13 @@ public record MediaResponse(
                 media.getEmbeddingStatus(),
                 media.getEmbeddingError(),
                 media.getClassificationStatus(),
-                media.getCreatedAt()
+                media.getCreatedAt(),
+                sourceType,
+                totalPages,
+                processedPages,
+                media.isTruncated(),
+                media.getOcrWarning(),
+                "/api/media/" + media.getId() + "/file"
         );
     }
 }

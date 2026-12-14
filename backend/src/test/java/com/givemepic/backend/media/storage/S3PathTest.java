@@ -9,7 +9,30 @@ import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
 
 import java.net.URI;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 public class S3PathTest {
+    @Test
+    public void presignedUrlsUsePathStyleAccess() {
+        AwsS3StorageService storageService = new AwsS3StorageService(
+                "http://localhost:9000",
+                "us-east-1",
+                "",
+                "test-access",
+                "test-secret",
+                "givemepic-media",
+                3600
+        );
+
+        String putUrl = storageService.createPresignedPutUrl("users/u1/doc.pdf", "application/pdf");
+        String getUrl = storageService.createDownloadUrl("users/u1/doc.pdf");
+
+        assertTrue(putUrl.startsWith("http://localhost:9000/givemepic-media/users/u1/doc.pdf"),
+                "Expected path-style presigned PUT URL, got: " + putUrl);
+        assertTrue(getUrl.startsWith("http://localhost:9000/givemepic-media/users/u1/doc.pdf"),
+                "Expected path-style presigned GET URL, got: " + getUrl);
+    }
+
     @Test
     public void testS3Path() {
         S3Client s3Client = S3Client.builder()

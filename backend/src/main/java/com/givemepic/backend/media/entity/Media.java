@@ -69,6 +69,25 @@ public class Media {
     @Column(name = "ocr_error")
     private String ocrError;
 
+    @Column(name = "source_type", nullable = false, length = 20)
+    @Builder.Default
+    private String sourceType = "image";
+
+    @Column(name = "total_page_count", nullable = false)
+    @Builder.Default
+    private Integer totalPageCount = 1;
+
+    @Column(name = "processed_page_count", nullable = false)
+    @Builder.Default
+    private Integer processedPageCount = 1;
+
+    @Column(name = "truncated", nullable = false)
+    @Builder.Default
+    private boolean truncated = false;
+
+    @Column(name = "ocr_warning", columnDefinition = "TEXT")
+    private String ocrWarning;
+
     @Column(name = "embedding_status", nullable = false, length = 20)
     @Builder.Default
     private String embeddingStatus = "pending";

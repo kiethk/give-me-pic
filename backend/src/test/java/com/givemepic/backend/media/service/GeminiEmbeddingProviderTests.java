@@ -2,6 +2,8 @@ package com.givemepic.backend.media.service;
 
 import com.givemepic.backend.common.ai.GeminiClientSupport;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
@@ -15,6 +17,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class GeminiEmbeddingProviderTests {
@@ -59,6 +62,33 @@ class GeminiEmbeddingProviderTests {
                 "proxy-key",
                 "gemini-embedding-001",
                 768);
+
+        assertEquals(768, provider.embed("hello").size());
+        server.verify();
+    }
+
+    @Test
+    void embedRetriesOn429HonoringRetryAfterHeader() {
+        RestClient.Builder restClientBuilder = RestClient.builder().baseUrl("https://example.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(restClientBuilder).build();
+        RestClient restClient = restClientBuilder.build();
+
+        String values = IntStream.range(0, 768)
+                .mapToObj(index -> "0.3")
+                .collect(Collectors.joining(","));
+
+        HttpHeaders retryHeaders = new HttpHeaders();
+        retryHeaders.set("Retry-After", "0");
+
+        server.expect(requestTo("https://example.test/models/gemini-embedding-001:embedContent?key=test-key"))
+                .andExpect(method(POST))
+                .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).headers(retryHeaders));
+
+        server.expect(requestTo("https://example.test/models/gemini-embedding-001:embedContent?key=test-key"))
+                .andExpect(method(POST))
+                .andRespond(withSuccess("{\"embedding\":{\"values\":[" + values + "]}}", APPLICATION_JSON));
+
+        GeminiEmbeddingProvider provider = new GeminiEmbeddingProvider(restClient, "test-key", "gemini-embedding-001", 768);
 
         assertEquals(768, provider.embed("hello").size());
         server.verify();

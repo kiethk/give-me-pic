@@ -50,6 +50,10 @@ public class UsageMonthly {
     @Builder.Default
     private Integer questionsAskedCount = 0;
 
+    @Column(name = "documents_uploaded_count", nullable = false)
+    @Builder.Default
+    private Integer documentsUploadedCount = 0;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 

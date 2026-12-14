@@ -1,21 +1,14 @@
 package com.givemepic.backend.media.service;
 
+import com.givemepic.backend.billing.service.QuotaService;
 import com.givemepic.backend.media.entity.Media;
-import com.givemepic.backend.media.entity.OcrResult;
-import com.givemepic.backend.media.event.OcrCompletedEvent;
-import com.givemepic.backend.media.repository.MediaRepository;
-import com.givemepic.backend.media.repository.OcrResultRepository;
 import com.givemepic.backend.media.storage.ObjectStorageService;
-import com.givemepic.backend.subject.service.SubjectSuggestionService;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
-import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -23,89 +16,106 @@ import java.util.UUID;
 public class OcrTransactionService {
 
     private static final Logger log = LoggerFactory.getLogger(OcrTransactionService.class);
-    private static final long RECENT_SUBJECT_WINDOW_SECONDS = 15 * 60L;
 
-    private final MediaRepository mediaRepository;
-    private final OcrResultRepository ocrResultRepository;
+    private final OcrStateService ocrStateService;
+    private final IngestionServiceClient ingestionServiceClient;
     private final ObjectStorageService objectStorageService;
     private final OcrEngine ocrEngine;
-    private final SubjectSuggestionService subjectSuggestionService;
-    private final ApplicationEventPublisher eventPublisher;
+    private final QuotaService quotaService;
 
-    @Transactional
     public void process(UUID mediaId) {
-        Media media = mediaRepository.findById(mediaId).orElse(null);
+        if (!ocrStateService.tryMarkProcessing(mediaId)) {
+            return;
+        }
+
+        Media media = ocrStateService.findMedia(mediaId).orElse(null);
         if (media == null) {
             return;
         }
 
-        media.setOcrStatus("processing");
-        media.setOcrError(null);
-        mediaRepository.save(media);
+        String engineLabel = ingestionServiceClient.isConfigured() ? "ingestion-service" : ocrEngine.name();
 
         try {
-            byte[] content = objectStorageService.download(media.getStoragePath());
-            String rawText = ocrEngine.extractText(content, media.getContentType(), media.getFileName());
-
-            OcrResult result = ocrResultRepository.findByMediaId(mediaId)
-                    .orElseGet(() -> OcrResult.builder()
-                            .mediaId(mediaId)
-                            .ocrEngine(ocrEngine.name())
-                            .build());
-            result.setRawText(rawText);
-            result.setErrorMessage(null);
-            result.setProcessedAt(Instant.now());
-            OcrResult savedResult = ocrResultRepository.save(result);
-
-            media.setOcrStatus("completed");
-            media.setOcrError(null);
-            classifySubjectIfPending(media, rawText);
-            eventPublisher.publishEvent(new OcrCompletedEvent(mediaId, savedResult.getId()));
-        } catch (Throwable ex) {
-            media.setOcrStatus("failed");
-            media.setOcrError(ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName());
-            if (media.getSubjectId() == null && "pending".equals(media.getClassificationStatus())) {
-                media.setClassificationStatus("unassigned");
+            IngestionServiceClient.IngestionOutcome outcome;
+            if (ingestionServiceClient.isConfigured()) {
+                String downloadUrl = objectStorageService.createDownloadUrl(media.getStoragePath());
+                int maxPages = quotaService.maxDocumentPagesFor(media.getUserId());
+                int maxWords = quotaService.maxDocxWordsFor(media.getUserId());
+                outcome = ingestionServiceClient.ingest(media, downloadUrl, maxPages, maxWords);
+                validateCropPaths(media, outcome);
+            } else {
+                String sourceType = media.getSourceType() != null ? media.getSourceType() : "image";
+                if (!"image".equalsIgnoreCase(sourceType)) {
+                    ocrStateService.persistFailure(mediaId, "Document ingestion service is not configured", "ingestion-service");
+                    return;
+                }
+                byte[] content = objectStorageService.download(media.getStoragePath());
+                String rawText = ocrEngine.extractText(content, media.getContentType(), media.getFileName());
+                List<IngestionServiceClient.IngestionBlockItem> blocks = (rawText != null && !rawText.isBlank())
+                        ? List.of(new IngestionServiceClient.IngestionBlockItem(
+                                1,
+                                0,
+                                "text",
+                                List.of(0.0, 0.0, 1.0, 1.0),
+                                rawText,
+                                ocrEngine.name(),
+                                null,
+                                null))
+                        : List.of();
+                outcome = new IngestionServiceClient.IngestionOutcome(
+                        ocrEngine.name(),
+                        1,
+                        1,
+                        false,
+                        null,
+                        null,
+                        rawText,
+                        blocks
+                );
             }
 
-            OcrResult result = ocrResultRepository.findByMediaId(mediaId)
-                    .orElseGet(() -> OcrResult.builder()
-                            .mediaId(mediaId)
-                            .ocrEngine(ocrEngine.name())
-                            .build());
-            result.setErrorMessage(ex.getMessage());
-            result.setProcessedAt(Instant.now());
-            ocrResultRepository.save(result);
+            ocrStateService.persistSuccess(mediaId, outcome);
+        } catch (Throwable ex) {
+            log.error("Ingestion processing failed for media {}: {}", mediaId, ex.getMessage(), ex);
+            ocrStateService.persistFailure(mediaId, sanitizeErrorMessage(ex), engineLabel);
         }
-
-        mediaRepository.save(media);
     }
 
-    private void classifySubjectIfPending(Media media, String rawText) {
-        if (media.getSubjectId() != null || !"pending".equals(media.getClassificationStatus())) {
+    private void validateCropPaths(Media media, IngestionServiceClient.IngestionOutcome outcome) {
+        if (outcome.blocks() == null) {
             return;
         }
-
-        try {
-            UUID recentSubjectId = mediaRepository
-                    .findFirstByUserIdAndSubjectIdIsNotNullAndCreatedAtAfterOrderByCreatedAtDesc(
-                            media.getUserId(),
-                            Instant.now().minusSeconds(RECENT_SUBJECT_WINDOW_SECONDS))
-                    .map(Media::getSubjectId)
-                    .orElse(null);
-
-            Optional<UUID> resolvedSubjectId = subjectSuggestionService.classifyAndResolveSubjectFromOcrText(
-                    media.getUserId(), rawText, recentSubjectId);
-
-            if (resolvedSubjectId.isPresent()) {
-                media.setSubjectId(resolvedSubjectId.get());
-                media.setClassificationStatus("completed");
-            } else {
-                media.setClassificationStatus("unassigned");
+        for (IngestionServiceClient.IngestionBlockItem block : outcome.blocks()) {
+            String cropPath = block.croppedStoragePath();
+            if (cropPath != null && !cropPath.isBlank()
+                    && !MediaService.isValidCropPath(media.getUserId(), media.getId(), cropPath)) {
+                throw new IllegalStateException("Invalid crop path returned by ingestion service");
             }
-        } catch (Exception ex) {
-            log.warn("Auto-classification failed for media {}, marking unassigned: {}", media.getId(), ex.getMessage());
-            media.setClassificationStatus("unassigned");
         }
+    }
+
+    private String sanitizeErrorMessage(Throwable ex) {
+        String raw = ex.getMessage();
+        if (raw == null || raw.isBlank()) {
+            return "Document processing failed";
+        }
+        if (raw.contains("Document ingestion service is not configured")) {
+            return "Document ingestion service is not configured";
+        }
+        if (raw.contains("Document processing timed out")) {
+            return "Document processing timed out";
+        }
+        if (raw.contains("Invalid crop path")) {
+            return "Invalid crop path returned by ingestion service";
+        }
+        // Strip internal URLs, S3/FS paths, or verbose nested exception details
+        String sanitized = raw
+                .replaceAll("https?://\\S+", "[redacted]")
+                .replaceAll("[\\r\\n]+", " ")
+                .trim();
+        if (sanitized.length() > 200) {
+            sanitized = sanitized.substring(0, 200);
+        }
+        return sanitized.isBlank() ? "Document processing failed" : sanitized;
     }
 }

@@ -197,6 +197,61 @@ class QuotaServiceIntegrationTests {
         assertThat(activeSummary.storageQuotaBytes()).isEqualTo(BillingPlan.PRO_STORAGE_QUOTA_BYTES);
         assertThat(activeSummary.photosLimit()).isEqualTo(BillingPlan.PRO_MONTHLY_PHOTOS);
         assertThat(activeSummary.questionsLimit()).isEqualTo(BillingPlan.PRO_MONTHLY_QUESTIONS);
+        assertThat(activeSummary.documentsLimit()).isEqualTo(BillingPlan.PRO_MONTHLY_DOCUMENTS);
+    }
+
+    @Test
+    void freeUserDocumentQuotaBlocksOnSixthDocument() {
+        User user = createUser("free", BillingPlan.FREE_STORAGE_QUOTA_BYTES, 0L);
+
+        for (int i = 0; i < BillingPlan.FREE_MONTHLY_DOCUMENTS; i++) {
+            quotaService.consumeDocumentQuota(user.getId(), 1_024L);
+        }
+
+        assertThatThrownBy(() -> quotaService.checkDocumentQuota(user.getId(), 1_024L))
+                .isInstanceOf(QuotaExceededException.class)
+                .satisfies(ex -> assertThat(((QuotaExceededException) ex).getQuotaType()).isEqualTo("documents"));
+
+        assertThatThrownBy(() -> quotaService.consumeDocumentQuota(user.getId(), 1_024L))
+                .isInstanceOf(QuotaExceededException.class)
+                .satisfies(ex -> assertThat(((QuotaExceededException) ex).getQuotaType()).isEqualTo("documents"));
+
+        BillingSummaryResponse summary = quotaService.getSummary(user.getId());
+        assertThat(summary.documentsUsed()).isEqualTo(BillingPlan.FREE_MONTHLY_DOCUMENTS);
+        assertThat(summary.documentsLimit()).isEqualTo(BillingPlan.FREE_MONTHLY_DOCUMENTS);
+        assertThat(summary.storageUsedBytes()).isEqualTo(BillingPlan.FREE_MONTHLY_DOCUMENTS * 1_024L);
+    }
+
+    @Test
+    void proUserDocumentQuotaAllowsUpTo100AndReturns200MaxPages() {
+        User freeUser = createUser("free", BillingPlan.FREE_STORAGE_QUOTA_BYTES, 0L);
+        User proUser = createUser("pro", BillingPlan.PRO_STORAGE_QUOTA_BYTES, 0L);
+        Instant now = Instant.now();
+        subscriptionRepository.save(Subscription.builder()
+                .userId(proUser.getId())
+                .orderCode(Math.abs(UUID.randomUUID().getMostSignificantBits()))
+                .plan(BillingPlan.PRO_MONTHLY.getCode())
+                .amountVnd(BillingPlan.PRO_MONTHLY.getAmountVnd())
+                .status("active")
+                .startedAt(now.minus(1, ChronoUnit.DAYS))
+                .expiresAt(now.plus(29, ChronoUnit.DAYS))
+                .build());
+
+        assertThat(quotaService.maxDocumentPagesFor(freeUser.getId())).isEqualTo(BillingPlan.FREE_MAX_DOCUMENT_PAGES);
+        assertThat(quotaService.maxDocxWordsFor(freeUser.getId())).isEqualTo(BillingPlan.FREE_MAX_DOCX_WORDS);
+        assertThat(quotaService.maxDocumentPagesFor(proUser.getId())).isEqualTo(BillingPlan.PRO_MAX_DOCUMENT_PAGES);
+        assertThat(quotaService.maxDocxWordsFor(proUser.getId())).isEqualTo(BillingPlan.PRO_MAX_DOCX_WORDS);
+
+        for (int i = 0; i < 6; i++) {
+            quotaService.consumeDocumentQuota(proUser.getId(), 2_048L);
+        }
+
+        BillingSummaryResponse freeSummary = quotaService.getSummary(freeUser.getId());
+        assertThat(freeSummary.documentsLimit()).isEqualTo(BillingPlan.FREE_MONTHLY_DOCUMENTS);
+
+        BillingSummaryResponse proSummary = quotaService.getSummary(proUser.getId());
+        assertThat(proSummary.documentsUsed()).isEqualTo(6);
+        assertThat(proSummary.documentsLimit()).isEqualTo(BillingPlan.PRO_MONTHLY_DOCUMENTS);
     }
 
     private User createUser(String tier, long storageQuotaBytes, long storageUsedBytes) {

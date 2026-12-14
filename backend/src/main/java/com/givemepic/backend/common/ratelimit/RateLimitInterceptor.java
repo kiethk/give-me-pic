@@ -24,7 +24,9 @@ public class RateLimitInterceptor implements HandlerInterceptor {
         String uri = request.getRequestURI();
         
         RateLimitingService.ActionType actionType = null;
-        if (uri.startsWith("/api/media/upload") && request.getMethod().equalsIgnoreCase("POST")) {
+        if ((uri.startsWith("/api/media/upload") && request.getMethod().equalsIgnoreCase("POST"))
+                || (uri.equals("/api/media/presigned-url") && request.getMethod().equalsIgnoreCase("GET"))
+                || (uri.equals("/api/media/confirm-upload") && request.getMethod().equalsIgnoreCase("POST"))) {
             actionType = RateLimitingService.ActionType.UPLOAD;
         } else if (uri.startsWith("/api/chat") && request.getMethod().equalsIgnoreCase("POST")) {
             actionType = RateLimitingService.ActionType.CHAT;

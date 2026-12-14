@@ -47,6 +47,7 @@ public class QuotaService {
         boolean isPro = isPro(snapshot);
         int photosLimit = photoLimitFor(isPro);
         int questionsLimit = questionLimitFor(isPro);
+        int documentsLimit = documentLimitFor(isPro);
 
         String activePlan = null;
         Instant expiresAt = null;
@@ -66,6 +67,7 @@ public class QuotaService {
         Optional<UsageMonthly> usage = usageMonthlyRepository.findByUserIdAndYearMonth(userId, currentYearMonth());
         int photosUsed = usage.map(UsageMonthly::getPhotosUploadedCount).orElse(0);
         int questionsUsed = usage.map(UsageMonthly::getQuestionsAskedCount).orElse(0);
+        int documentsUsed = usage.map(UsageMonthly::getDocumentsUploadedCount).orElse(0);
 
         return new BillingSummaryResponse(
                 snapshot.subscriptionTier(),
@@ -76,7 +78,9 @@ public class QuotaService {
                 questionsUsed,
                 questionsLimit,
                 snapshot.storageUsedBytes(),
-                snapshot.storageQuotaBytes()
+                snapshot.storageQuotaBytes(),
+                documentsUsed,
+                documentsLimit
         );
     }
 
@@ -140,6 +144,88 @@ public class QuotaService {
                     "Storage quota exceeded"
             );
         }
+    }
+
+    /**
+     * Pre-checks whether uploading a document of {@code fileSizeBytes} is within monthly document and storage quotas.
+     */
+    @Transactional
+    public void checkDocumentQuota(UUID userId, long fileSizeBytes) {
+        validateNonNegativeSize(fileSizeBytes);
+        lazyDowngradeIfExpired(userId);
+
+        UserQuotaSnapshot snapshot = authService.getQuotaSnapshot(userId);
+        int documentLimit = documentLimitFor(isPro(snapshot));
+        int documentsUsed = usageMonthlyRepository.findByUserIdAndYearMonth(userId, currentYearMonth())
+                .map(UsageMonthly::getDocumentsUploadedCount)
+                .orElse(0);
+
+        if (documentsUsed >= documentLimit) {
+            throw new QuotaExceededException(
+                    "documents",
+                    "Monthly document upload limit reached (" + documentLimit + " documents/month)"
+            );
+        }
+
+        if (fileSizeBytes > snapshot.storageQuotaBytes() - snapshot.storageUsedBytes()) {
+            throw new QuotaExceededException(
+                    "storage",
+                    "Storage quota exceeded"
+            );
+        }
+    }
+
+    /**
+     * Atomically increments the monthly document counter and storage usage, rolling back both if either quota is exceeded.
+     */
+    @Transactional
+    public void consumeDocumentQuota(UUID userId, long fileSizeBytes) {
+        validateNonNegativeSize(fileSizeBytes);
+        lazyDowngradeIfExpired(userId);
+
+        UserQuotaSnapshot snapshot = authService.getQuotaSnapshot(userId);
+        int documentLimit = documentLimitFor(isPro(snapshot));
+
+        int documentsUpdated = usageMonthlyRepository.tryIncrementDocuments(
+                UUID.randomUUID(),
+                userId,
+                currentYearMonth(),
+                documentLimit
+        );
+        if (documentsUpdated == 0) {
+            throw new QuotaExceededException(
+                    "documents",
+                    "Monthly document upload limit reached (" + documentLimit + " documents/month)"
+            );
+        }
+
+        boolean storageUpdated = authService.incrementStorageUsedIfWithinQuota(userId, fileSizeBytes);
+        if (!storageUpdated) {
+            throw new QuotaExceededException(
+                    "storage",
+                    "Storage quota exceeded"
+            );
+        }
+    }
+
+    /**
+     * Returns the maximum PDF/PPTX page count allowed for the user's current plan.
+     */
+    @Transactional
+    public int maxDocumentPagesFor(UUID userId) {
+        lazyDowngradeIfExpired(userId);
+        UserQuotaSnapshot snapshot = authService.getQuotaSnapshot(userId);
+        return isPro(snapshot) ? BillingPlan.PRO_MAX_DOCUMENT_PAGES : BillingPlan.FREE_MAX_DOCUMENT_PAGES;
+    }
+
+    /**
+     * Returns the maximum DOCX word count allowed for the user's current plan.
+     */
+    @Transactional
+    public int maxDocxWordsFor(UUID userId) {
+        lazyDowngradeIfExpired(userId);
+        UserQuotaSnapshot snapshot = authService.getQuotaSnapshot(userId);
+        return isPro(snapshot) ? BillingPlan.PRO_MAX_DOCX_WORDS : BillingPlan.FREE_MAX_DOCX_WORDS;
     }
 
     /**
@@ -232,6 +318,10 @@ public class QuotaService {
 
     private int questionLimitFor(boolean isPro) {
         return isPro ? BillingPlan.PRO_MONTHLY_QUESTIONS : BillingPlan.FREE_MONTHLY_QUESTIONS;
+    }
+
+    private int documentLimitFor(boolean isPro) {
+        return isPro ? BillingPlan.PRO_MONTHLY_DOCUMENTS : BillingPlan.FREE_MONTHLY_DOCUMENTS;
     }
 
     private void validateNonNegativeSize(long fileSizeBytes) {

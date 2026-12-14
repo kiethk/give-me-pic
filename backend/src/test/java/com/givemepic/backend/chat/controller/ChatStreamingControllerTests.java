@@ -7,6 +7,7 @@ import com.givemepic.backend.media.service.LlmProvider;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -295,5 +296,86 @@ class ChatStreamingControllerTests {
                 .andExpect(jsonPath("$.quotaType").value("questions"));
 
         verifyNoInteractions(llmProvider, embeddingProvider);
+    }
+
+    @Test
+    void streamCitationsIncludeSpatialMetadataAndPromptWrapsDocumentDelimiters() throws Exception {
+        chatService.setStreamExecutor(Runnable::run);
+
+        List<Float> queryVector = Stream.generate(() -> 0.25f).limit(768).toList();
+        when(embeddingProvider.embed(anyString())).thenReturn(queryVector);
+
+        ArgumentCaptor<String> streamPromptCaptor = ArgumentCaptor.forClass(String.class);
+        doAnswer(invocation -> {
+            Consumer<String> onChunk = invocation.getArgument(1);
+            Runnable onComplete = invocation.getArgument(2);
+            onChunk.accept("Streamed answer");
+            onComplete.run();
+            return null;
+        }).when(llmProvider).streamAnswer(streamPromptCaptor.capture(), any(), any(), any());
+        when(llmProvider.generateAnswer(anyString())).thenReturn("Spatial Stream Title");
+
+        String email = "stream-spatial-" + UUID.randomUUID() + "@example.com";
+        MockHttpServletResponse authResponse = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Stream Spatial\"}"))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse();
+        Cookie accessCookie = authResponse.getCookie("access_token");
+        UUID userId = jdbcTemplate.queryForObject("SELECT id FROM users WHERE email = ?", UUID.class, email);
+
+        UUID subjectId = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO subjects (id, user_id, name, color_hex, semester) VALUES (?, ?, ?, ?, ?)",
+                subjectId, userId, "Networks", "#4F46E5", "Fall 2026");
+
+        UUID mediaId = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO media_files (id, user_id, subject_id, file_name, stored_name, content_type, size_bytes, storage_path, url, ocr_status, source_type)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, mediaId, userId, subjectId, "tcp_notes.pdf", "tcp_notes.pdf", "application/pdf", 2048L, "users/" + userId + "/tcp.pdf", "http://url", "completed", "pdf");
+
+        UUID ocrResultId = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO ocr_results (id, media_id, raw_text, confidence_score, ocr_engine) VALUES (?, ?, ?, ?, ?)",
+                ocrResultId, mediaId, "TCP 3-way handshake", 0.97f, "hybrid-yolo-v1");
+
+        UUID blockId = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO media_blocks (id, media_id, ocr_result_id, page_number, block_index, block_type, bbox_json, cropped_storage_path, content_markdown, ocr_engine, confidence_score)
+                VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?)
+                """, blockId, mediaId, ocrResultId, 2, 1, "figure", "[0.1, 0.2, 0.8, 0.5]",
+                "users/" + userId + "/crops/" + mediaId + "/2_1.png", "TCP handshake diagram", "gemini-vision", 0.97f);
+
+        UUID chunkId = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO document_chunks (id, media_id, ocr_result_id, chunk_index, content, block_id, page_number)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, chunkId, mediaId, ocrResultId, 0, "TCP handshake diagram", blockId, 2);
+
+        String vectorLiteral = queryVector.stream().map(String::valueOf).collect(Collectors.joining(",", "[", "]"));
+        jdbcTemplate.update("INSERT INTO chunk_embeddings (id, chunk_id, embedding, model_name) VALUES (gen_random_uuid(), ?, ?::vector, ?)",
+                chunkId, vectorLiteral, "gemini-embedding-001");
+
+        MvcResult mvcResult = mockMvc.perform(post("/api/chat/stream")
+                        .cookie(accessCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"Explain TCP handshake\",\"subjectId\":\"" + subjectId + "\"}"))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+
+        mockMvc.perform(asyncDispatch(mvcResult))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_EVENT_STREAM));
+
+        String responseBody = mvcResult.getResponse().getContentAsString();
+        assertTrue(responseBody.contains("\"sourceType\":\"pdf\""));
+        assertTrue(responseBody.contains("\"pageNumber\":2"));
+        assertTrue(responseBody.contains("\"blockId\":\"" + blockId + "\""));
+        assertTrue(responseBody.contains("\"croppedImageUrl\":\"/api/media/" + mediaId + "/blocks/" + blockId + "/crop\""));
+
+        String prompt = streamPromptCaptor.getValue();
+        assertTrue(prompt.contains("<document_content"));
+        assertTrue(prompt.contains("TCP handshake diagram"));
+        assertTrue(prompt.contains("</document_content>"));
     }
 }

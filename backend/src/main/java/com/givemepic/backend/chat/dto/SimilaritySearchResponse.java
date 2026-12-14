@@ -9,5 +9,19 @@ public record SimilaritySearchResponse(
         String storagePath,
         String content,
         int chunkIndex,
-        double distance) {
+        double distance,
+        String sourceType,
+        Integer pageNumber,
+        UUID blockId) {
+
+    public SimilaritySearchResponse(
+            UUID chunkId,
+            UUID mediaId,
+            String fileName,
+            String storagePath,
+            String content,
+            int chunkIndex,
+            double distance) {
+        this(chunkId, mediaId, fileName, storagePath, content, chunkIndex, distance, "image", null, null);
+    }
 }

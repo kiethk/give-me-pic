@@ -16,10 +16,16 @@ public enum BillingPlan {
 
     public static final int FREE_MONTHLY_PHOTOS = 20;
     public static final int FREE_MONTHLY_QUESTIONS = 30;
+    public static final int FREE_MONTHLY_DOCUMENTS = 5;
+    public static final int FREE_MAX_DOCUMENT_PAGES = 30;
+    public static final int FREE_MAX_DOCX_WORDS = 15_000;
     public static final long FREE_STORAGE_QUOTA_BYTES = 524_288_000L;
 
     public static final int PRO_MONTHLY_PHOTOS = 500;
     public static final int PRO_MONTHLY_QUESTIONS = 500;
+    public static final int PRO_MONTHLY_DOCUMENTS = 100;
+    public static final int PRO_MAX_DOCUMENT_PAGES = 200;
+    public static final int PRO_MAX_DOCX_WORDS = 100_000;
     public static final long PRO_STORAGE_QUOTA_BYTES = 10_737_418_240L;
 
     private final String code;

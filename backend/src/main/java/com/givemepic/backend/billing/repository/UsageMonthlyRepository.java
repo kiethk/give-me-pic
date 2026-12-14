@@ -30,14 +30,30 @@ public interface UsageMonthlyRepository extends JpaRepository<UsageMonthly, UUID
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
-            INSERT INTO usage_monthly (id, user_id, year_month, photos_uploaded_count, questions_asked_count, updated_at)
-            VALUES (:id, :userId, :yearMonth, 0, 1, now())
+            INSERT INTO usage_monthly (id, user_id, year_month, photos_uploaded_count, questions_asked_count, documents_uploaded_count, updated_at)
+            VALUES (:id, :userId, :yearMonth, 0, 1, 0, now())
             ON CONFLICT (user_id, year_month) DO UPDATE
             SET questions_asked_count = usage_monthly.questions_asked_count + 1,
                 updated_at = now()
             WHERE usage_monthly.questions_asked_count < :limit
             """, nativeQuery = true)
     int tryIncrementQuestions(
+            @Param("id") UUID id,
+            @Param("userId") UUID userId,
+            @Param("yearMonth") String yearMonth,
+            @Param("limit") int limit
+    );
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+            INSERT INTO usage_monthly (id, user_id, year_month, photos_uploaded_count, questions_asked_count, documents_uploaded_count, updated_at)
+            VALUES (:id, :userId, :yearMonth, 0, 0, 1, now())
+            ON CONFLICT (user_id, year_month) DO UPDATE
+            SET documents_uploaded_count = usage_monthly.documents_uploaded_count + 1,
+                updated_at = now()
+            WHERE usage_monthly.documents_uploaded_count < :limit
+            """, nativeQuery = true)
+    int tryIncrementDocuments(
             @Param("id") UUID id,
             @Param("userId") UUID userId,
             @Param("yearMonth") String yearMonth,

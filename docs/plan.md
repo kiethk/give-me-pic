@@ -6,45 +6,45 @@
 
 ## Current Status
 
-Phase: 1 — Auth + Media MVP
-Last updated: 2026-08-19
+Phase: Milestone A complete — ready for Milestone B (AI Study Studio)
+Last updated: 2026-12-14
 
 ## Completed
 
-- [x] Repo structure decided: monorepo, `backend/` + `frontend/` + root `docker-compose.yml`
-- [x] Full database schema drafted (see below) for all 4 modules: auth, subject, media, RAG
-- [x] Auth module (backend): `User` entity, `POST /api/auth/register`, `POST /api/auth/login`
-- [x] JWT auth working end-to-end via httpOnly cookie + CORS
+- [x] Repo structure decided: monorepo, `backend/` + `frontend/` + `ingestion-service/`
+- [x] Full database schema drafted (see below) for all modules: auth, subject, media, RAG, billing
+- [x] Auth module (backend): `User` entity, `POST /api/auth/register`, `POST /api/auth/login`, set/change password, forgot/reset password & Gmail SMTP emails
+- [x] JWT auth working end-to-end via httpOnly cookie + `Authorization: Bearer` + CORS
 - [x] Next.js frontend scaffolded (App Router, TypeScript, Tailwind), production build passes
-- [x] Subject module (backend): `Subject` entity, CRUD endpoints
-- [x] Media module (backend): `Media` entity, upload endpoint to MinIO, list endpoint
+- [x] Subject module (backend): `Subject` entity, CRUD endpoints, AI subject suggestion & auto-classification
+- [x] Media module (backend): `Media` entity, S3/Supabase storage, presigned upload, nullable subject & Unsorted inbox
 - [x] Phase 2: RAG Pipeline (OCR, Chunking, Embedding, Similarity search, POST /api/chat)
 - [x] Phase 2: Frontend chat UI with citations
-- [x] Frontend: register/login pages calling the auth API
-- [x] Frontend: capture/upload page, photo grid grouped by subject
+- [x] Frontend: register/login/forgot/reset password pages calling the auth API
+- [x] Frontend: capture/upload page, photo grid grouped by subject, Clean Workspace Canvas UI refactor
 - [x] Phase 3: Reliability & Offline-First (Rate limiting queue, Error states for every async step)
-- [x] Backend tests for auth module
+- [x] Backend tests for auth, billing, media, subject, and chat modules (126/126 passing)
 - [x] Phase 4: PWA (installable web app, offline fallback)
 - [x] Google OAuth Sign-In (backend token verification, user auto-linking, GIS popup button)
 - [x] PWA iOS UX: Fix auto-zoom on input focus (16px minimum font size, locked viewport scale)
 - [x] PWA Upload Queue: Add dismiss/clear-all buttons and auto-recovery for interrupted uploads
-- [x] UI Topbar Redesign: Typography-only tabs with bottom border indicator and profile dropdown
 - [x] Chat streaming via SSE (POST /api/chat/stream, typewriter client queue, stop generating)
 - [x] Phase 5: Billing/subscription tracking (`subscriptions`, `usage_monthly`, PayOS VietQR, quota enforcement)
+- [x] Partial Phase 6 Infra: CI/CD (Render backend + Vercel frontend), S3/Supabase storage, Vercel US East Gemini proxy
+- [x] Milestone A — Universal Ingestion Pipeline (`ingestion-service/` FastAPI + `PyMuPDF`/`python-docx`/`python-pptx` + `DocLayout-YOLO` ONNX + `PaddleOCR` + `Gemini Vision` hybrid; Flyway `V15` `media_blocks` & document quotas; hardened S3 upload & streaming delivery; spatial `bbox` citations; client-side Image/PDF/DOCX/PPTX preview, PDF thumbnails, and `Ctrl+V` clipboard upload)
 
 ## In Progress
 
 ## Technical Debt / TODO
 
-- [ ] **GeminiEmbeddingProvider retry logic has no automated test** — the 429 retry
-  path (exponential backoff, Retry-After header) was added manually and is only
-  verifiable at runtime. A unit test with a mocked RestClient returning 429 should
-  be added when time allows. (Added 2026-08-22)
+- [ ] Download and configure `YOLO_MODEL_PATH` (`DocLayout-YOLO` ONNX weights) for production/local `ingestion-service/` deployment (currently falls back cleanly to full-image `Gemini Vision` when `YOLO_MODEL_PATH` is unset).
 
 ## Not Started
 
-- [ ] Phase 6: Production Hardening
-- [ ] Phase 7: Native Mobile App
+- [ ] Milestone B: AI Study Studio (`Study Guide`, `Flashcards` with Spaced Repetition, `Quiz` with source citations + Freemium quota)
+- [ ] Milestone C: Bilingual (`VI`/`EN`) Storytelling 3D Landing Page at `/`
+- [ ] Milestone D: Native Mobile App (`mobile/` — React Native Expo sharing Spring Boot REST API)
+- [ ] Phase 6: Remaining Production Hardening (deploy `ingestion-service/`, paid Gemini quota, domain/DNS, Sentry/Actuator monitoring, Postgres backups, HNSW vector index at scale)
 
 ## Locked-in Decisions
 

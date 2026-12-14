@@ -1,10 +1,15 @@
 package com.givemepic.backend.media.controller;
 
+import com.givemepic.backend.media.dto.MediaBlockResponse;
 import com.givemepic.backend.media.dto.MediaResponse;
 import com.givemepic.backend.media.dto.UpdateMediaSubjectRequest;
+import com.givemepic.backend.media.entity.Media;
+import com.givemepic.backend.media.entity.MediaBlock;
 import com.givemepic.backend.media.service.MediaService;
 import com.givemepic.backend.media.storage.ObjectStorageService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -18,11 +23,11 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -65,19 +70,21 @@ public class MediaController {
             @AuthenticationPrincipal UUID userId,
             @RequestParam(required = false) UUID subjectId,
             @RequestParam String fileName,
-            @RequestParam String contentType,
+            @RequestParam(required = false, defaultValue = "application/octet-stream") String contentType,
+            @RequestParam(required = false) String sourceType,
             @RequestParam(required = false) Long sizeBytes) {
 
         if (sizeBytes != null && sizeBytes < 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "File size must not be negative");
         }
         long resolvedSizeBytes = sizeBytes != null ? sizeBytes : 0L;
-        String objectKey = mediaService.generateObjectKey(userId, subjectId, fileName, resolvedSizeBytes);
-        String url = objectStorageService.createPresignedPutUrl(objectKey, contentType);
+        MediaService.PresignedUploadTarget target = mediaService.preparePresignedUpload(
+                userId, subjectId, fileName, contentType, sourceType, resolvedSizeBytes);
+        String url = objectStorageService.createPresignedPutUrl(target.objectKey(), target.contentType());
 
         return ResponseEntity.ok(Map.of(
                 "url", url,
-                "objectKey", objectKey
+                "objectKey", target.objectKey()
         ));
     }
 
@@ -89,10 +96,12 @@ public class MediaController {
             @RequestParam(required = false) UUID clientUploadId,
             @RequestParam String objectKey,
             @RequestParam String fileName,
-            @RequestParam String contentType,
+            @RequestParam(required = false, defaultValue = "application/octet-stream") String contentType,
+            @RequestParam(required = false) String sourceType,
             @RequestParam long sizeBytes) {
-        
-        MediaResponse response = mediaService.confirmUpload(userId, subjectId, caption, clientUploadId, objectKey, fileName, contentType, sizeBytes);
+
+        MediaResponse response = mediaService.confirmUpload(
+                userId, subjectId, caption, clientUploadId, objectKey, fileName, contentType, sourceType, sizeBytes);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
@@ -105,8 +114,7 @@ public class MediaController {
     }
 
     /**
-     * Proxy endpoint: downloads the image from MinIO internally and returns it
-     * to the client through port 8080 (no need for the client to reach MinIO :9000).
+     * Legacy image proxy endpoint kept for backward compatibility.
      */
     @GetMapping("/{id}/image")
     public ResponseEntity<byte[]> image(
@@ -115,13 +123,66 @@ public class MediaController {
         return mediaService.findByIdForUser(userId, id)
                 .map(media -> {
                     byte[] data = objectStorageService.download(media.getStoragePath());
-                    String ct = media.getContentType() != null ? media.getContentType() : "image/jpeg";
+                    String ct = MediaService.resolveSafeContentType(media);
                     return ResponseEntity.ok()
                             .header(HttpHeaders.CACHE_CONTROL, "public, max-age=3600")
+                            .header("X-Content-Type-Options", "nosniff")
                             .contentType(MediaType.parseMediaType(ct))
                             .body(data);
                 })
                 .orElse(ResponseEntity.notFound().build());
+    }
+
+    @GetMapping("/{id}/file")
+    public ResponseEntity<InputStreamResource> streamFile(
+            @AuthenticationPrincipal UUID userId,
+            @PathVariable UUID id,
+            @RequestParam(required = false, defaultValue = "false") boolean download) {
+        Media media = mediaService.getOwnedMedia(userId, id);
+        String contentType = MediaService.resolveSafeContentType(media);
+        String sourceType = media.getSourceType() != null ? media.getSourceType().toLowerCase() : "image";
+        boolean forceAttachment = download || "docx".equals(sourceType) || "pptx".equals(sourceType);
+
+        ContentDisposition disposition = (forceAttachment ? ContentDisposition.attachment() : ContentDisposition.inline())
+                .filename(sanitizeFilename(media.getFileName()), StandardCharsets.UTF_8)
+                .build();
+
+        ResponseEntity.BodyBuilder builder = ResponseEntity.ok()
+                .header("X-Content-Type-Options", "nosniff")
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                .contentType(MediaType.parseMediaType(contentType));
+
+        if ("pdf".equals(sourceType) && !forceAttachment) {
+            builder.header("Content-Security-Policy", "default-src 'none'; sandbox");
+        } else {
+            builder.header(HttpHeaders.CACHE_CONTROL, "private, max-age=3600");
+        }
+
+        if (media.getSizeBytes() != null && media.getSizeBytes() > 0) {
+            builder.contentLength(media.getSizeBytes());
+        }
+
+        return builder.body(new InputStreamResource(objectStorageService.openStream(media.getStoragePath())));
+    }
+
+    @GetMapping("/{id}/blocks")
+    public ResponseEntity<List<MediaBlockResponse>> listBlocks(
+            @AuthenticationPrincipal UUID userId,
+            @PathVariable UUID id) {
+        return ResponseEntity.ok(mediaService.listBlocks(userId, id));
+    }
+
+    @GetMapping("/{id}/blocks/{blockId}/crop")
+    public ResponseEntity<InputStreamResource> streamCrop(
+            @AuthenticationPrincipal UUID userId,
+            @PathVariable UUID id,
+            @PathVariable UUID blockId) {
+        MediaBlock block = mediaService.getOwnedCropBlock(userId, id, blockId);
+        return ResponseEntity.ok()
+                .header("X-Content-Type-Options", "nosniff")
+                .header(HttpHeaders.CACHE_CONTROL, "private, max-age=3600")
+                .contentType(MediaType.IMAGE_PNG)
+                .body(new InputStreamResource(objectStorageService.openStream(block.getCroppedStoragePath())));
     }
 
     @DeleteMapping("/{id}")
@@ -138,5 +199,12 @@ public class MediaController {
             @PathVariable UUID id) {
         mediaService.retryProcessing(userId, id);
         return ResponseEntity.accepted().build();
+    }
+
+    private String sanitizeFilename(String fileName) {
+        if (fileName == null || fileName.isBlank()) {
+            return "file";
+        }
+        return fileName.replaceAll("[\\r\\n\"\\\\/]+", "_");
     }
 }

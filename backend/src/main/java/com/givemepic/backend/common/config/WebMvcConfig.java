@@ -15,6 +15,12 @@ public class WebMvcConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(rateLimitInterceptor)
-                .addPathPatterns("/api/media/upload", "/api/chat/**", "/api/auth/login");
+                .addPathPatterns(
+                        "/api/media/upload",
+                        "/api/media/presigned-url",
+                        "/api/media/confirm-upload",
+                        "/api/chat/**",
+                        "/api/auth/login"
+                );
     }
 }
