@@ -224,7 +224,7 @@ function UpgradeProContent({
                                 Free
                             </p>
                             <p className="mt-1 text-[13px] text-ink-secondary">
-                                20 photos/mo · 30 AI questions/mo · 500 MB
+                                20 photos/mo · 5 docs/mo (30p) · 30 AI questions/mo · 500 MB
                             </p>
                         </div>
                         <div className="rounded-lg border border-primary/30 bg-surface px-3 py-2.5">
@@ -237,7 +237,7 @@ function UpgradeProContent({
                                 </span>
                             </div>
                             <p className="mt-1 text-[13px] font-medium text-ink">
-                                500 photos/mo · 500 AI questions/mo · 10 GB
+                                500 photos/mo · 100 docs/mo (200p) · 500 AI questions/mo · 10 GB
                             </p>
                         </div>
                     </div>
@@ -351,7 +351,7 @@ function UpgradeProContent({
                         Pro unlocked!
                     </h3>
                     <p className="mt-1 text-[13px] text-ink-secondary">
-                        Your account now has 500 photos/mo, 500 AI questions/mo, and 10 GB storage.
+                        Your account now has 500 photos/mo, 100 docs/mo, 500 AI questions/mo, and 10 GB storage.
                     </p>
                     <Button
                         type="button"

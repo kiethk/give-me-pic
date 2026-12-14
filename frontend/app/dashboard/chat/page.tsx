@@ -14,6 +14,7 @@ import {
     Check,
     ChevronDown,
     Copy,
+    FileText,
     History,
     ImageIcon,
     Loader2,
@@ -21,9 +22,9 @@ import {
     MessageSquare,
     Pencil,
     Plus,
+    Presentation,
     Sparkles,
     Square,
-    X,
 } from "lucide-react";
 import {
     askChatStream,
@@ -33,11 +34,13 @@ import {
     getChatSessionMessages,
     getChatSessions,
     getSubjects,
+    inferSourceType,
     QuotaExceededError,
     Subject,
     renameChatSession,
 } from "@/lib/api-client";
 import { BottomSheet } from "@/components/BottomSheet";
+import { CitationPreviewModal } from "@/components/CitationPreviewModal";
 import { useDashboardShell } from "@/components/DashboardShellContext";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -853,35 +856,97 @@ export default function ChatPage() {
                                                             {isSourcesOpen && (
                                                                 <div className="mt-2 flex flex-wrap gap-2.5 pt-1">
                                                                     {message.citations.map(
-                                                                        (citation, idx) => (
-                                                                            <button
-                                                                                key={
-                                                                                    citation.chunkId
-                                                                                }
-                                                                                type="button"
-                                                                                onClick={() =>
-                                                                                    setPreviewCitation(
-                                                                                        citation
-                                                                                    )
-                                                                                }
-                                                                                className="group relative h-20 w-20 overflow-hidden rounded-xl border border-border bg-surface transition-colors hover:border-primary cursor-pointer"
-                                                                                title={`View source citation ${
-                                                                                    idx + 1
-                                                                                }`}
-                                                                            >
-                                                                                <Image
-                                                                                    src={
-                                                                                        citation.imageUrl
+                                                                        (citation, idx) => {
+                                                                            const sourceType =
+                                                                                citation.sourceType ??
+                                                                                inferSourceType(citation.fileName, null);
+                                                                            const isDoc = sourceType !== "image";
+                                                                            const DocIcon =
+                                                                                sourceType === "pptx"
+                                                                                    ? Presentation
+                                                                                    : FileText;
+
+                                                                            if (isDoc && citation.croppedImageUrl) {
+                                                                                return (
+                                                                                    <button
+                                                                                        key={citation.chunkId}
+                                                                                        type="button"
+                                                                                        onClick={() =>
+                                                                                            setPreviewCitation(citation)
+                                                                                        }
+                                                                                        className="group relative h-20 w-24 overflow-hidden rounded-xl border border-border bg-surface transition-colors hover:border-primary cursor-pointer"
+                                                                                        title={`View ${citation.fileName}${citation.pageNumber ? ` (Page ${citation.pageNumber})` : ""}`}
+                                                                                    >
+                                                                                        <Image
+                                                                                            src={citation.croppedImageUrl}
+                                                                                            alt={`${citation.fileName} figure`}
+                                                                                            fill
+                                                                                            unoptimized
+                                                                                            className="object-cover transition-transform group-hover:scale-105"
+                                                                                        />
+                                                                                        <span className="absolute bottom-1 left-1 rounded bg-ink/80 px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-white">
+                                                                                            {citation.pageNumber != null
+                                                                                                ? `p.${citation.pageNumber}`
+                                                                                                : sourceType.toUpperCase()}
+                                                                                        </span>
+                                                                                    </button>
+                                                                                );
+                                                                            }
+
+                                                                            if (isDoc) {
+                                                                                return (
+                                                                                    <button
+                                                                                        key={citation.chunkId}
+                                                                                        type="button"
+                                                                                        onClick={() =>
+                                                                                            setPreviewCitation(citation)
+                                                                                        }
+                                                                                        className="flex h-20 min-w-[128px] max-w-[176px] flex-col justify-between rounded-xl border border-border bg-surface p-2.5 text-left transition-colors hover:border-primary cursor-pointer"
+                                                                                        title={`View ${citation.fileName}${citation.pageNumber ? ` (Page ${citation.pageNumber})` : ""}`}
+                                                                                    >
+                                                                                        <div className="flex items-center justify-between gap-1.5">
+                                                                                            <DocIcon
+                                                                                                className="h-4 w-4 shrink-0 text-primary"
+                                                                                                strokeWidth={1.75}
+                                                                                                aria-hidden="true"
+                                                                                            />
+                                                                                            <span className="rounded bg-primary-soft px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tabular-nums text-primary">
+                                                                {citation.pageNumber != null
+                                                                                                    ? `p.${citation.pageNumber}`
+                                                                                                    : sourceType}
+                                                                                            </span>
+                                                                                        </div>
+                                                                                        <p className="line-clamp-2 text-[11px] font-medium leading-tight text-ink">
+                                                                                            {citation.fileName}
+                                                                                        </p>
+                                                                                    </button>
+                                                                                );
+                                                                            }
+
+                                                                            return (
+                                                                                <button
+                                                                                    key={citation.chunkId}
+                                                                                    type="button"
+                                                                                    onClick={() =>
+                                                                                        setPreviewCitation(citation)
                                                                                     }
-                                                                                    alt={`Source ${
+                                                                                    className="group relative h-20 w-20 overflow-hidden rounded-xl border border-border bg-surface transition-colors hover:border-primary cursor-pointer"
+                                                                                    title={`View source citation ${
                                                                                         idx + 1
                                                                                     }`}
-                                                                                    fill
-                                                                                    unoptimized
-                                                                                    className="object-cover transition-transform group-hover:scale-105"
-                                                                                />
-                                                                            </button>
-                                                                        )
+                                                                                >
+                                                                                    <Image
+                                                                                        src={citation.imageUrl}
+                                                                                        alt={`Source ${
+                                                                                            idx + 1
+                                                                                        }`}
+                                                                                        fill
+                                                                                        unoptimized
+                                                                                        className="object-cover transition-transform group-hover:scale-105"
+                                                                                    />
+                                                                                </button>
+                                                                            );
+                                                                        }
                                                                     )}
                                                                 </div>
                                                             )}
@@ -974,37 +1039,10 @@ export default function ChatPage() {
             </div>
 
             {/* Citation preview modal */}
-            {previewCitation && (
-                <div
-                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6"
-                    onClick={() => setPreviewCitation(null)}
-                >
-                    <div
-                        className="max-h-[85vh] max-w-2xl overflow-hidden rounded-xl border border-border bg-surface shadow-xl"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div className="flex items-center justify-between border-b border-border px-5 py-3">
-                            <p className="truncate text-sm font-semibold text-ink">Source photo</p>
-                            <button
-                                type="button"
-                                onClick={() => setPreviewCitation(null)}
-                                aria-label="Close source preview"
-                                className="rounded-md p-1 text-ink-muted hover:bg-surface-hover hover:text-ink transition-colors cursor-pointer"
-                            >
-                                <X className="h-4 w-4" strokeWidth={1.75} />
-                            </button>
-                        </div>
-                        <div className="flex max-h-[70vh] items-center justify-center overflow-auto bg-surface-subtle p-4">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                                src={previewCitation.imageUrl}
-                                alt="Source photo"
-                                className="max-h-[65vh] rounded-lg object-contain"
-                            />
-                        </div>
-                    </div>
-                </div>
-            )}
+            <CitationPreviewModal
+                citation={previewCitation}
+                onClose={() => setPreviewCitation(null)}
+            />
 
             {/* Mobile History Sheet */}
             <BottomSheet

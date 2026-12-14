@@ -6,21 +6,27 @@ import {
     CheckCircle2,
     ChevronDown,
     ChevronLeft,
+    FileText,
     Inbox,
     Loader2,
     Plus,
+    Presentation,
     Trash2,
     Upload,
 } from "lucide-react";
 import {
     createSubject,
     deleteMedia,
+    getMediaFileUrl,
     getSubjects,
     getUnassignedMedia,
+    inferSourceType,
     MediaItem,
     Subject,
     updateMediaSubject,
 } from "@/lib/api-client";
+import { DocumentDetailModal } from "@/components/DocumentDetailModal";
+import { PdfThumbnail } from "@/components/preview/PdfThumbnail";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -33,6 +39,7 @@ export default function UnsortedMediaPage() {
     const [busyIds, setBusyIds] = useState<Record<string, boolean>>({});
     const [newSubjectName, setNewSubjectName] = useState("");
     const [isCreatingSubject, setIsCreatingSubject] = useState(false);
+    const [previewMedia, setPreviewMedia] = useState<MediaItem | null>(null);
 
     const load = useCallback(async () => {
         try {
@@ -186,17 +193,56 @@ export default function UnsortedMediaPage() {
                     {items.map((item) => {
                         const isSorting = item.classificationStatus === "pending";
                         const isBusy = !!busyIds[item.id];
+                        const sourceType = item.sourceType ?? inferSourceType(item.fileName, item.contentType);
+                        const isDocument = sourceType !== "image";
+                        const DocIcon = sourceType === "pptx" ? Presentation : FileText;
+                        const totalPages = item.totalPageCount ?? 1;
+                        const processedPages = item.processedPageCount ?? totalPages;
 
                         return (
                             <Card key={item.id} className="overflow-hidden flex flex-col">
-                                <div className="relative aspect-[4/3] w-full bg-surface-subtle">
-                                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                                    <img
-                                        src={item.url}
-                                        alt={item.caption || item.fileName}
-                                        className="h-full w-full object-cover"
-                                    />
-                                    <div className="absolute left-2.5 top-2.5">
+                                <button
+                                    type="button"
+                                    onClick={() => setPreviewMedia(item)}
+                                    className="relative aspect-[4/3] w-full bg-surface-subtle text-left cursor-pointer"
+                                >
+                                    {sourceType === "pdf" ? (
+                                        <div className="relative h-full w-full">
+                                            <PdfThumbnail
+                                                cacheKey={item.id}
+                                                src={getMediaFileUrl(item.id, item.fileUrl, false)}
+                                            />
+                                            <span className="absolute bottom-2 right-2 rounded-md bg-ink/80 px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-white">
+                                                {item.truncated
+                                                    ? `${processedPages}/${totalPages} pages`
+                                                    : `${totalPages} ${totalPages === 1 ? "page" : "pages"}`}
+                                            </span>
+                                        </div>
+                                    ) : isDocument ? (
+                                        <div className="flex h-full w-full flex-col items-center justify-center bg-surface-subtle/60 p-4 text-center">
+                                            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary-soft text-primary">
+                                                <DocIcon className="h-6 w-6" strokeWidth={1.75} aria-hidden="true" />
+                                            </div>
+                                            <span className="mt-2 font-mono text-xs tabular-nums text-ink-secondary">
+                                                {item.truncated
+                                                    ? `${processedPages}/${totalPages} pages`
+                                                    : `${totalPages} ${totalPages === 1 ? "page" : "pages"}`}
+                                            </span>
+                                        </div>
+                                    ) : (
+                                        /* eslint-disable-next-line @next/next/no-img-element */
+                                        <img
+                                            src={item.url}
+                                            alt={item.caption || item.fileName}
+                                            className="h-full w-full object-cover"
+                                        />
+                                    )}
+                                    <div className="absolute left-2.5 top-2.5 flex flex-wrap items-center gap-1.5">
+                                        {isDocument && (
+                                            <Badge variant="primary" className="uppercase shadow-sm">
+                                                {sourceType}
+                                            </Badge>
+                                        )}
                                         {isSorting ? (
                                             <Badge variant="warning" dot className="shadow-sm backdrop-blur-md">
                                                 AI sorting…
@@ -208,7 +254,35 @@ export default function UnsortedMediaPage() {
                                             </Badge>
                                         )}
                                     </div>
-                                </div>
+                                </button>
+
+                                {isDocument && item.truncated && (
+                                    <div className="border-t border-warning/30 bg-warning-soft px-3.5 py-2 text-xs text-warning">
+                                        <span>
+                                            Indexed{" "}
+                                            <span className="font-mono tabular-nums font-semibold">
+                                                {processedPages}/{totalPages}
+                                            </span>{" "}
+                                            pages —{" "}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                window.dispatchEvent(
+                                                    new CustomEvent("open-upgrade-modal", {
+                                                        detail: {
+                                                            quotaType: "documents",
+                                                            message: `Indexed ${processedPages}/${totalPages} pages. Upgrade to Pro to index the rest.`,
+                                                        },
+                                                    }),
+                                                )
+                                            }
+                                            className="font-semibold underline hover:text-ink cursor-pointer"
+                                        >
+                                            Upgrade to Pro to index the rest
+                                        </button>
+                                    </div>
+                                )}
 
                                 <div className="flex flex-1 flex-col justify-between gap-3 p-4">
                                     <div className="min-w-0">
@@ -217,10 +291,10 @@ export default function UnsortedMediaPage() {
                                         </p>
                                         <p className="mt-0.5 text-xs text-ink-muted">
                                             {isSorting
-                                                ? "Reading slide text in background…"
+                                                ? "Reading text in background…"
                                                 : item.ocrError
-                                                ? "Could not read slide text — pick a subject below"
-                                                : "Pick a subject to file this photo"}
+                                                ? "Could not read text — pick a subject below"
+                                                : `Pick a subject to file this ${isDocument ? "document" : "photo"}`}
                                         </p>
                                     </div>
 
@@ -257,7 +331,7 @@ export default function UnsortedMediaPage() {
                                             type="button"
                                             disabled={isBusy}
                                             onClick={() => void handleDelete(item.id)}
-                                            aria-label="Delete photo"
+                                            aria-label={isDocument ? "Delete document" : "Delete photo"}
                                             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border text-danger transition-colors hover:bg-danger-soft disabled:opacity-50 cursor-pointer"
                                         >
                                             <Trash2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -269,6 +343,11 @@ export default function UnsortedMediaPage() {
                     })}
                 </div>
             )}
+
+            <DocumentDetailModal
+                media={previewMedia}
+                onClose={() => setPreviewMedia(null)}
+            />
         </div>
     );
 }

@@ -1,5 +1,38 @@
 import { test, expect, Page } from '@playwright/test';
 
+function buildMinimalPdfBuffer(pageCount = 3): Buffer {
+  const objects: string[] = [];
+  const pageIds: number[] = [];
+  const firstPageId = 3;
+  for (let i = 0; i < pageCount; i++) {
+    pageIds.push(firstPageId + i);
+  }
+  const kidsRef = pageIds.map((id) => `${id} 0 R`).join(' ');
+
+  objects.push('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+  objects.push(`2 0 obj\n<< /Type /Pages /Kids [${kidsRef}] /Count ${pageCount} >>\nendobj\n`);
+  for (const id of pageIds) {
+    objects.push(`${id} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] >>\nendobj\n`);
+  }
+
+  let body = '%PDF-1.4\n';
+  const offsets: number[] = [0];
+  for (const obj of objects) {
+    offsets.push(Buffer.byteLength(body, 'utf8'));
+    body += obj;
+  }
+
+  const xrefOffset = Buffer.byteLength(body, 'utf8');
+  let xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i < offsets.length; i++) {
+    xref += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  const trailer = `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  return Buffer.from(body + xref + trailer, 'utf8');
+}
+
+const MINIMAL_PDF_BUFFER = buildMinimalPdfBuffer(3);
+
 const MOCK_USER = {
   userId: 'user-e2e-1',
   email: 'alex@example.com',
@@ -14,6 +47,8 @@ const MOCK_BILLING_FREE = {
   expiresAt: null,
   photosUsed: 12,
   photosLimit: 50,
+  documentsUsed: 2,
+  documentsLimit: 5,
   questionsUsed: 8,
   questionsLimit: 30,
   storageUsedBytes: 52428800,
@@ -85,16 +120,36 @@ const MOCK_MEDIA = [
   {
     id: 'med-3',
     subjectId: 'sub-1',
-    fileName: 'blurry_board.png',
+    fileName: 'Screenshot 2025-01-07 073637.png',
     contentType: 'image/png',
     sizeBytes: 312000,
-    caption: 'Blurry Whiteboard',
+    caption: null,
     url: '/icons/icon-192x192.png',
     ocrStatus: 'failed',
     ocrError: 'OCR timeout',
     embeddingStatus: 'pending',
     embeddingError: null,
     createdAt: '2026-11-28T09:10:00Z',
+  },
+  {
+    id: 'med-4',
+    subjectId: 'sub-1',
+    fileName: 'calculus_textbook.pdf',
+    contentType: 'application/pdf',
+    sizeBytes: 4200000,
+    caption: 'Calculus Textbook Ch.3',
+    url: '/api/media/med-4/file',
+    fileUrl: '/api/media/med-4/file',
+    sourceType: 'pdf',
+    totalPageCount: 45,
+    processedPageCount: 30,
+    truncated: true,
+    ocrWarning: null,
+    ocrStatus: 'completed',
+    ocrError: null,
+    embeddingStatus: 'completed',
+    embeddingError: null,
+    createdAt: '2026-11-28T09:15:00Z',
   },
 ];
 
@@ -188,6 +243,80 @@ async function mockApi(page: Page) {
       });
     }
 
+    if (path === '/api/media/presigned-url' && method === 'GET') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          url: `${url.origin}/api/mock-s3-put`,
+          objectKey: 'users/user-e2e-1/uploaded.pdf',
+        }),
+      });
+    }
+
+    if (path === '/api/mock-s3-put' && method === 'PUT') {
+      return route.fulfill({ status: 200, body: '' });
+    }
+
+    if (path === '/api/media/confirm-upload' && method === 'POST') {
+      return route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify(MOCK_MEDIA[3]),
+      });
+    }
+
+    if (path === '/api/media/med-1/blocks' && method === 'GET') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          {
+            id: 'blk-img-1',
+            pageNumber: 1,
+            blockIndex: 0,
+            blockType: 'text',
+            bbox: [0.1, 0.2, 0.8, 0.5],
+            croppedImageUrl: null,
+            contentMarkdown: 'Derivative rule: $(fg)\' = f\'g + fg\'$',
+            ocrEngine: 'paddleocr',
+            confidenceScore: 0.96,
+          },
+        ]),
+      });
+    }
+
+    if (path === '/api/media/med-4/file' && method === 'GET') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/pdf',
+        headers: {
+          'Content-Type': 'application/pdf',
+        },
+        body: MINIMAL_PDF_BUFFER,
+      });
+    }
+
+    if (path === '/api/media/med-4/blocks' && method === 'GET') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          {
+            id: 'blk-pdf-3',
+            pageNumber: 3,
+            blockIndex: 0,
+            blockType: 'figure',
+            bbox: [0.1, 0.2, 0.9, 0.6],
+            croppedImageUrl: '/icons/icon-192x192.png',
+            contentMarkdown: '### Chain Rule Diagram\nShows composition $f(g(x))$.',
+            ocrEngine: 'gemini-vision',
+            confidenceScore: 0.95,
+          },
+        ]),
+      });
+    }
+
     if (/^\/api\/media\/[^/]+\/retry$/.test(path) && method === 'POST') {
       return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
     }
@@ -224,6 +353,35 @@ async function mockApi(page: Page) {
                 fileName: 'derivative_rules.png',
                 imageUrl: '/icons/icon-192x192.png',
                 similarityScore: 0.91,
+                sourceType: 'image',
+                pageNumber: 1,
+                blockId: 'blk-img-1',
+                bbox: [0.1, 0.2, 0.8, 0.5],
+                croppedImageUrl: null,
+              },
+              {
+                chunkId: 'chunk-2',
+                mediaId: 'med-1',
+                fileName: 'legacy_photo.png',
+                imageUrl: '/icons/icon-192x192.png',
+                similarityScore: 0.88,
+                sourceType: 'image',
+                pageNumber: null,
+                blockId: null,
+                bbox: null,
+                croppedImageUrl: null,
+              },
+              {
+                chunkId: 'chunk-3',
+                mediaId: 'med-4',
+                fileName: 'calculus_textbook.pdf',
+                imageUrl: '/api/media/med-4/file',
+                similarityScore: 0.86,
+                sourceType: 'pdf',
+                pageNumber: 3,
+                blockId: 'blk-pdf-3',
+                bbox: [0.1, 0.2, 0.9, 0.6],
+                croppedImageUrl: '/icons/icon-192x192.png',
               },
             ],
           },
@@ -369,27 +527,28 @@ test.describe('Clean Workspace Canvas — Desktop (1280x800)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Upload and Profile 2-column desktop layouts, JetBrains Mono counters, and payment notice', async ({ page }) => {
+  test('Upload single-column workspace, Profile 2-column layout, JetBrains Mono counters, and payment notice', async ({ page }) => {
     const errors = attachConsoleErrorTracker(page);
     await mockApi(page);
 
-    // Task 5.1: Upload 2-column desktop layout
+    // Focused single-column Upload workspace
     await page.goto('/dashboard/upload');
-    const subjectSelectLabel = page.getByText('Upload to subject');
-    await expect(subjectSelectLabel).toBeVisible();
+    const destinationLabel = page.getByLabel('Destination');
+    await expect(destinationLabel).toBeVisible();
+    await expect(page.getByRole('switch', { name: /toggle instant upload/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /choose files/i })).toBeVisible();
+    await expect(page.getByText('Photos · JPG, PNG, HEIC · 20 MB')).toBeVisible();
+    await expect(page.getByText('Docs · PDF, DOCX, PPTX · 25 MB')).toBeVisible();
+    await expect(page.getByText(/how background sorting works/i)).toHaveCount(0);
+
+    // Technical image filenames hidden in Recent uploads (fallback to "Lecture photo")
+    await expect(page.getByText('Lecture photo').first()).toBeVisible();
+    await expect(page.getByText(/Screenshot 2025-01-07/i)).toHaveCount(0);
 
     const uploadOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
     );
     expect(uploadOverflow).toBe(true);
-
-    const dropzoneEl = page.getByRole('button', { name: /choose from gallery/i }).first();
-    await expect(dropzoneEl).toBeVisible();
-    const leftBox = await dropzoneEl.boundingBox();
-    const rightBox = await subjectSelectLabel.boundingBox();
-    expect(leftBox).not.toBeNull();
-    expect(rightBox).not.toBeNull();
-    expect(rightBox!.x).toBeGreaterThan(leftBox!.x);
 
     // Task 5.2: Profile 2-column desktop layout, font-mono, and ?payment=cancelled notice
     await page.goto('/dashboard/profile?payment=cancelled');
@@ -410,6 +569,149 @@ test.describe('Clean Workspace Canvas — Desktop (1280x800)', () => {
     await expect(quotaValue).toBeVisible();
     const monoFont = await quotaValue.evaluate((el) => getComputedStyle(el).fontFamily);
     expect(monoFont).toMatch(/JetBrains.?Mono/i);
+
+    await expect(page.getByText('Documents this month')).toBeVisible();
+    const docQuotaValue = page.getByText('2 / 5', { exact: true });
+    await expect(docQuotaValue).toBeVisible();
+    const docMonoFont = await docQuotaValue.evaluate((el) => getComputedStyle(el).fontFamily);
+    expect(docMonoFont).toMatch(/JetBrains.?Mono/i);
+
+    expect(errors).toEqual([]);
+  });
+
+  test('Milestone A: Citation bbox highlight, legacy null bbox, PDF Page N preview, and truncated PDF card', async ({ page }) => {
+    const errors = attachConsoleErrorTracker(page);
+    await mockApi(page);
+
+    // 1. Chat citations: image bbox, legacy null bbox, and PDF citation with Page N + figure preview
+    await page.goto('/dashboard/chat');
+    await page.locator('aside').getByText('Explain chain rule').click();
+    await expect(page.getByRole('button', { name: /sources \(3\)/i })).toBeVisible();
+    await page.getByRole('button', { name: /sources \(3\)/i }).click();
+
+    // Image citation with bbox [0.1, 0.2, 0.8, 0.5] + ImageZoomViewer
+    await page.getByTitle('View source citation 1').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('button', { name: /zoom in/i })).toBeVisible();
+    const bboxOverlay = dialog.getByTestId('citation-bbox-highlight');
+    await expect(bboxOverlay).toBeVisible();
+    const overlayStyle = await bboxOverlay.evaluate((el) => ({
+      left: el.style.left,
+      top: el.style.top,
+      width: el.style.width,
+      height: el.style.height,
+    }));
+    expect(overlayStyle).toEqual({
+      left: '10%',
+      top: '20%',
+      width: '70%',
+      height: '30%',
+    });
+    await dialog.getByRole('button', { name: /close source preview/i }).click();
+    await expect(dialog).toBeHidden();
+
+    // Legacy image citation with null bbox
+    await page.getByTitle('View source citation 2').click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId('citation-bbox-highlight')).toHaveCount(0);
+    await dialog.getByRole('button', { name: /close source preview/i }).click();
+    await expect(dialog).toBeHidden();
+
+    // PDF citation with Page 3, PdfCanvasViewer canvas + bbox highlight, cropped figure preview, and Open source file
+    await page.getByTitle(/calculus_textbook\.pdf/i).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText('Page 3', { exact: true }).first()).toBeVisible();
+    await expect(dialog.getByText('Page 3 / 3')).toBeVisible();
+    const pdfCanvas = dialog.getByTestId('pdf-canvas');
+    await expect(pdfCanvas).toBeVisible();
+    await expect(dialog.getByTestId('citation-bbox-highlight')).toBeVisible();
+    await expect(dialog.getByAltText('calculus_textbook.pdf figure preview')).toBeVisible();
+    const openLink = dialog.getByRole('link', { name: /open source file/i });
+    await expect(openLink).toHaveAttribute('href', /\/api\/media\/med-4\/file$/);
+    await dialog.getByRole('button', { name: /close source preview/i }).click();
+
+    // 2. Subject Detail: truncated PDF card (30/45) + DocumentDetailModal (Preview default + Extracted Text + Figures)
+    await page.goto('/dashboard/subjects/sub-1');
+    await expect(page.getByText('Calculus Textbook Ch.3')).toBeVisible();
+    await expect(page.getByText('30/45').first()).toBeVisible();
+    await expect(page.getByText(/Upgrade to Pro to index the rest/i)).toBeVisible();
+
+    await page.getByText('Calculus Textbook Ch.3').click();
+    const docDialog = page.getByRole('dialog');
+    await expect(docDialog).toBeVisible();
+    await expect(docDialog.getByRole('button', { name: /^preview$/i })).toBeVisible();
+    await expect(docDialog.getByTestId('pdf-canvas')).toBeVisible();
+    await expect(docDialog.getByRole('button', { name: /extracted text/i })).toBeVisible();
+    await expect(docDialog.getByRole('button', { name: /figures/i })).toBeVisible();
+    await docDialog.getByRole('button', { name: /extracted text/i }).click();
+    await expect(docDialog.getByText(/Chain Rule Diagram/i)).toBeVisible();
+    await docDialog.getByRole('button', { name: /figures/i }).click();
+    await expect(docDialog.getByAltText('Figure on page 3')).toBeVisible();
+    await docDialog.getByRole('button', { name: /close document preview/i }).click();
+
+    // 3. Upload page: Recent uploads preview (PDF & Image) + staged local file preview when Instant upload is OFF
+    await page.goto('/dashboard/upload');
+
+    // Click recent PDF row -> opens DocumentDetailModal on Preview tab
+    await page.getByRole('button', { name: /Calculus Textbook Ch\.3/i }).click();
+    const recentPdfDialog = page.getByRole('dialog');
+    await expect(recentPdfDialog).toBeVisible();
+    await expect(recentPdfDialog.getByTestId('pdf-canvas')).toBeVisible();
+    await recentPdfDialog.getByRole('button', { name: /close document preview/i }).click();
+
+    // Click recent Image row -> opens DocumentDetailModal with Zoom + Extracted Text tab
+    await page.getByRole('button', { name: /Derivative Rules/i }).click();
+    const recentImgDialog = page.getByRole('dialog');
+    await expect(recentImgDialog).toBeVisible();
+    await expect(recentImgDialog.getByRole('button', { name: /zoom in/i })).toBeVisible();
+    await recentImgDialog.getByRole('button', { name: /extracted text/i }).click();
+    await expect(recentImgDialog.getByText(/Derivative rule:/i)).toBeVisible();
+    await recentImgDialog.getByRole('button', { name: /close document preview/i }).click();
+
+    // Turn OFF Instant upload, stage a local PDF, click to preview it before uploading
+    await page.getByRole('switch', { name: /toggle instant upload/i }).click();
+    const fileInput = page.locator('input[type="file"][accept*=".pdf"]');
+    await fileInput.setInputFiles({
+      name: 'staged_notes.pdf',
+      mimeType: 'application/pdf',
+      buffer: MINIMAL_PDF_BUFFER,
+    });
+    await expect(page.getByText('Selected files (1)')).toBeVisible();
+    await page.getByRole('button', { name: /preview staged staged_notes\.pdf/i }).click();
+    const stagedDialog = page.getByRole('dialog');
+    await expect(stagedDialog).toBeVisible();
+    await expect(stagedDialog.getByText('Page 1 / 3')).toBeVisible();
+    await expect(stagedDialog.getByTestId('pdf-canvas')).toBeVisible();
+    await stagedDialog.getByRole('button', { name: /close document preview/i }).click();
+
+    // Upload the staged PDF via presigned S3 flow
+    await page.getByRole('button', { name: /upload 1 file/i }).click();
+    await expect(page.getByText(/Calculus Textbook Ch\.3/i).first()).toBeVisible();
+
+    // 4. Clipboard Ctrl+V paste upload (with Instant upload OFF) & plain text paste preservation
+    await page.getByLabel('Destination').selectOption('__new__');
+    const newSubjectInput = page.getByLabel('New subject name');
+    await expect(newSubjectInput).toBeVisible();
+    await newSubjectInput.focus();
+    const textPasteNotPrevented = await newSubjectInput.evaluate((el) => {
+      const dt = new DataTransfer();
+      dt.setData('text/plain', 'Operating Systems');
+      const evt = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+      return el.dispatchEvent(evt);
+    });
+    expect(textPasteNotPrevented).toBe(true);
+
+    // Paste an image file onto window -> stages it and shows clipboard feedback
+    await page.evaluate(() => {
+      const dt = new DataTransfer();
+      const pngBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+      dt.items.add(new File([pngBytes], 'image.png', { type: 'image/png' }));
+      const evt = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+      window.dispatchEvent(evt);
+    });
+    await expect(page.getByText(/Pasted 1 file from clipboard/i)).toBeVisible();
+    await expect(page.getByText('Selected files (1)')).toBeVisible();
 
     expect(errors).toEqual([]);
   });

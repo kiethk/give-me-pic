@@ -7,20 +7,25 @@ import {
     ChevronLeft,
     Download,
     Eye,
+    FileText,
     FolderInput,
     ImageIcon,
     MoreVertical,
     Plus,
+    Presentation,
     Trash2,
-    X,
 } from "lucide-react";
 import { BottomSheet } from "@/components/BottomSheet";
+import { DocumentDetailModal } from "@/components/DocumentDetailModal";
+import { PdfThumbnail } from "@/components/preview/PdfThumbnail";
 import { Badge, BadgeVariant } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import {
     deleteMedia,
     getMedia,
+    getMediaFileUrl,
     getSubjects,
+    inferSourceType,
     MediaItem,
     retryProcessing,
     Subject,
@@ -276,33 +281,128 @@ export default function SubjectDetailPage() {
                             {filtered.map((item) => {
                                 const status = getOverallStatus(item);
                                 const showStatusBadge = status === "pending" || status === "processing" || status === "failed";
+                                const sourceType = item.sourceType ?? inferSourceType(item.fileName, item.contentType);
+                                const isDocument = sourceType !== "image";
+                                const DocIcon = sourceType === "pptx" ? Presentation : FileText;
+                                const totalPages = item.totalPageCount ?? 1;
+                                const processedPages = item.processedPageCount ?? totalPages;
+
                                 return (
                                     <div
                                         key={item.id}
                                         onClick={() => setPreviewMedia(item)}
-                                        className="group relative aspect-[4/3] sm:aspect-square cursor-pointer overflow-hidden rounded-xl border border-border bg-surface-subtle transition-colors hover:border-primary/40"
+                                        className={`group relative flex flex-col justify-between overflow-hidden rounded-xl border border-border transition-colors hover:border-primary/40 cursor-pointer ${
+                                            isDocument
+                                                ? "min-h-[210px] bg-surface"
+                                                : "aspect-[4/3] sm:aspect-square bg-surface-subtle"
+                                        }`}
                                     >
-                                        {/* Image */}
-                                        <Image
-                                            src={item.url}
-                                            alt={item.caption || "Lecture note"}
-                                            fill
-                                            unoptimized
-                                            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                                        />
+                                        {isDocument ? (
+                                            <>
+                                                {sourceType === "pdf" ? (
+                                                    <div className="relative h-28 w-full overflow-hidden border-b border-border bg-surface-subtle">
+                                                        <PdfThumbnail
+                                                            cacheKey={item.id}
+                                                            src={getMediaFileUrl(item.id, item.fileUrl, false)}
+                                                        />
+                                                        <div className="absolute left-2.5 top-2.5 flex flex-wrap items-center gap-1.5">
+                                                            <Badge variant="primary" className="uppercase shadow-sm">
+                                                                PDF
+                                                            </Badge>
+                                                            {showStatusBadge && (
+                                                                <Badge variant={STATUS_META[status].variant} dot className="shadow-sm">
+                                                                    {STATUS_META[status].label}
+                                                                </Badge>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    <div className="flex items-start justify-between gap-2 p-3 pb-1">
+                                                        <div className="flex flex-wrap items-center gap-1.5">
+                                                            <Badge variant="primary" className="uppercase">
+                                                                {sourceType}
+                                                            </Badge>
+                                                            {showStatusBadge && (
+                                                                <Badge variant={STATUS_META[status].variant} dot>
+                                                                    {STATUS_META[status].label}
+                                                                </Badge>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                )}
 
-                                        {/* Subtle hover gradient */}
-                                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-black/0 to-black/20 opacity-0 transition-opacity group-hover:opacity-100" />
+                                                <div className={`flex flex-1 flex-col justify-center px-3 ${sourceType === "pdf" ? "py-2.5 text-left" : "items-center py-2 text-center"}`}>
+                                                    {sourceType !== "pdf" && (
+                                                        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary-soft text-primary">
+                                                            <DocIcon className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                                                        </div>
+                                                    )}
+                                                    <p className={`${sourceType === "pdf" ? "" : "mt-2 "}line-clamp-2 w-full text-xs font-semibold text-ink`}>
+                                                        {item.caption?.trim() || item.fileName}
+                                                    </p>
+                                                    <span className="mt-1 font-mono text-[11px] tabular-nums text-ink-muted">
+                                                        {item.truncated
+                                                            ? `${processedPages}/${totalPages} pages`
+                                                            : `${totalPages} ${totalPages === 1 ? "page" : "pages"}`}
+                                                    </span>
+                                                </div>
 
-                                        {/* Status badge ONLY for pending, processing, or failed */}
-                                        {showStatusBadge && (
-                                            <Badge
-                                                variant={STATUS_META[status].variant}
-                                                dot
-                                                className="absolute left-2.5 top-2.5 shadow-sm backdrop-blur-md"
-                                            >
-                                                {STATUS_META[status].label}
-                                            </Badge>
+                                                {item.truncated && status !== "failed" && (
+                                                    <div
+                                                        onClick={(e) => e.stopPropagation()}
+                                                        className="border-t border-warning/30 bg-warning-soft px-2.5 py-2 text-[11px] leading-snug text-warning"
+                                                    >
+                                                        <span>
+                                                            Indexed{" "}
+                                                            <span className="font-mono tabular-nums font-semibold">
+                                                                {processedPages}/{totalPages}
+                                                            </span>{" "}
+                                                            pages —{" "}
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                window.dispatchEvent(
+                                                                    new CustomEvent("open-upgrade-modal", {
+                                                                        detail: {
+                                                                            quotaType: "documents",
+                                                                            message: `Indexed ${processedPages}/${totalPages} pages. Upgrade to Pro to index the rest.`,
+                                                                        },
+                                                                    }),
+                                                                )
+                                                            }
+                                                            className="font-semibold underline hover:text-ink cursor-pointer"
+                                                        >
+                                                            Upgrade to Pro to index the rest
+                                                        </button>
+                                                    </div>
+                                                )}
+                                            </>
+                                        ) : (
+                                            <>
+                                                {/* Image */}
+                                                <Image
+                                                    src={item.url}
+                                                    alt={item.caption || "Lecture note"}
+                                                    fill
+                                                    unoptimized
+                                                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                                />
+
+                                                {/* Subtle hover gradient */}
+                                                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-black/0 to-black/20 opacity-0 transition-opacity group-hover:opacity-100" />
+
+                                                {/* Status badge ONLY for pending, processing, or failed */}
+                                                {showStatusBadge && (
+                                                    <Badge
+                                                        variant={STATUS_META[status].variant}
+                                                        dot
+                                                        className="absolute left-2.5 top-2.5 shadow-sm backdrop-blur-md"
+                                                    >
+                                                        {STATUS_META[status].label}
+                                                    </Badge>
+                                                )}
+                                            </>
                                         )}
 
                                         {/* Top-right actions: Dropdown on Desktop, BottomSheet on Mobile */}
@@ -319,7 +419,7 @@ export default function SubjectDetailPage() {
                                                 }}
                                                 className="rounded-full bg-surface/90 p-1.5 text-ink shadow-sm backdrop-blur-md transition-opacity hover:bg-surface active:bg-surface md:opacity-0 md:group-hover:opacity-100 cursor-pointer"
                                                 title="Options"
-                                                aria-label="Photo options"
+                                                aria-label={isDocument ? "Document options" : "Photo options"}
                                             >
                                                 <MoreVertical className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                                             </button>
@@ -338,7 +438,7 @@ export default function SubjectDetailPage() {
                                                         className="flex w-full items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-hover cursor-pointer"
                                                     >
                                                         <Eye className="h-3.5 w-3.5 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
-                                                        View fullscreen
+                                                        {isDocument ? "View details" : "View fullscreen"}
                                                     </button>
                                                     <button
                                                         type="button"
@@ -354,13 +454,16 @@ export default function SubjectDetailPage() {
                                                     <button
                                                         type="button"
                                                         onClick={() => {
-                                                            window.open(item.url, "_blank");
+                                                            const targetUrl = isDocument
+                                                                ? getMediaFileUrl(item.id, item.fileUrl, true)
+                                                                : item.url;
+                                                            window.open(targetUrl, "_blank");
                                                             setMenuMediaId(null);
                                                         }}
                                                         className="flex w-full items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-hover cursor-pointer"
                                                     >
                                                         <Download className="h-3.5 w-3.5 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
-                                                        Download image
+                                                        {isDocument ? "Download file" : "Download image"}
                                                     </button>
                                                     <button
                                                         type="button"
@@ -372,14 +475,14 @@ export default function SubjectDetailPage() {
                                                         className="flex w-full items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-danger transition-colors hover:bg-danger-soft disabled:opacity-50 cursor-pointer"
                                                     >
                                                         <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                                                        Delete photo
+                                                        {isDocument ? "Delete file" : "Delete photo"}
                                                     </button>
                                                 </div>
                                             )}
                                         </div>
 
-                                        {/* Caption overlay (hidden if failed bar sits at bottom) */}
-                                        {item.caption && status !== "failed" && (
+                                        {/* Caption overlay for images (hidden if failed bar sits at bottom) */}
+                                        {!isDocument && item.caption && status !== "failed" && (
                                             <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent p-3 pt-6">
                                                 <p className="truncate text-xs font-medium text-white drop-shadow-sm">
                                                     {item.caption}
@@ -391,7 +494,9 @@ export default function SubjectDetailPage() {
                                         {status === "failed" && (
                                             <div
                                                 onClick={(e) => e.stopPropagation()}
-                                                className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-danger/95 p-2.5 text-white backdrop-blur-sm"
+                                                className={`${
+                                                    isDocument ? "" : "absolute inset-x-0 bottom-0 "
+                                                }flex items-center justify-between gap-2 bg-danger/95 p-2.5 text-white backdrop-blur-sm`}
                                             >
                                                 <span
                                                     className="flex-1 truncate text-[11px] font-medium"
@@ -443,99 +548,77 @@ export default function SubjectDetailPage() {
                 </div>
             </div>
 
-            {/* Preview modal */}
-            {previewMedia && (
-                <div
-                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6"
-                    onClick={() => setPreviewMedia(null)}
-                >
-                    <div
-                        className="flex max-h-[90vh] max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-2xl"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div className="flex items-center justify-between border-b border-border px-5 py-3">
-                            <p className="max-w-[200px] truncate text-sm font-semibold text-ink md:max-w-md">
-                                {previewMedia.caption || "Photo preview"}
-                            </p>
-                            <button
-                                type="button"
-                                onClick={() => setPreviewMedia(null)}
-                                aria-label="Close preview"
-                                className="rounded-full p-1 text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink cursor-pointer"
-                            >
-                                <X className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-                            </button>
-                        </div>
-                        <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-surface-subtle p-4">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                                src={previewMedia.url}
-                                alt={previewMedia.caption || "Photo"}
-                                className="max-h-[75vh] rounded-lg object-contain"
-                            />
-                        </div>
-                    </div>
-                </div>
-            )}
+            {/* Preview / Document Detail modal */}
+            <DocumentDetailModal
+                media={previewMedia}
+                onClose={() => setPreviewMedia(null)}
+            />
 
             {/* Media Action Sheet */}
             <BottomSheet
                 open={!!actionMedia}
                 onClose={() => setActionMedia(null)}
-                title="Photo Actions"
+                title={actionMedia && (actionMedia.sourceType ?? inferSourceType(actionMedia.fileName, actionMedia.contentType)) !== "image" ? "Document Actions" : "Photo Actions"}
             >
-                {actionMedia && (
-                    <div className="space-y-1 px-4 py-2">
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setPreviewMedia(actionMedia);
-                                setActionMedia(null);
-                            }}
-                            className="flex w-full items-center gap-3 rounded-xl px-4 py-3.5 text-[15px] font-medium text-ink transition-colors hover:bg-surface-hover cursor-pointer"
-                        >
-                            <Eye className="h-5 w-5 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
-                            View fullscreen
-                        </button>
+                {actionMedia && (() => {
+                    const actionSourceType = actionMedia.sourceType ?? inferSourceType(actionMedia.fileName, actionMedia.contentType);
+                    const isActionDoc = actionSourceType !== "image";
+                    return (
+                        <div className="space-y-1 px-4 py-2">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setPreviewMedia(actionMedia);
+                                    setActionMedia(null);
+                                }}
+                                className="flex w-full items-center gap-3 rounded-xl px-4 py-3.5 text-[15px] font-medium text-ink transition-colors hover:bg-surface-hover cursor-pointer"
+                            >
+                                <Eye className="h-5 w-5 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                                {isActionDoc ? "View details" : "View fullscreen"}
+                            </button>
 
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setMoveMedia(actionMedia);
-                                setActionMedia(null);
-                            }}
-                            className="flex w-full items-center gap-3 rounded-xl px-4 py-3.5 text-[15px] font-medium text-ink transition-colors hover:bg-surface-hover cursor-pointer"
-                        >
-                            <FolderInput className="h-5 w-5 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
-                            Move to subject
-                        </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setMoveMedia(actionMedia);
+                                    setActionMedia(null);
+                                }}
+                                className="flex w-full items-center gap-3 rounded-xl px-4 py-3.5 text-[15px] font-medium text-ink transition-colors hover:bg-surface-hover cursor-pointer"
+                            >
+                                <FolderInput className="h-5 w-5 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                                Move to subject
+                            </button>
 
-                        <button
-                            type="button"
-                            onClick={() => {
-                                window.open(actionMedia.url, "_blank");
-                                setActionMedia(null);
-                            }}
-                            className="flex w-full items-center gap-3 rounded-xl px-4 py-3.5 text-[15px] font-medium text-ink transition-colors hover:bg-surface-hover cursor-pointer"
-                        >
-                            <Download className="h-5 w-5 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
-                            Download image
-                        </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const targetUrl = isActionDoc
+                                        ? getMediaFileUrl(actionMedia.id, actionMedia.fileUrl, true)
+                                        : actionMedia.url;
+                                    window.open(targetUrl, "_blank");
+                                    setActionMedia(null);
+                                }}
+                                className="flex w-full items-center gap-3 rounded-xl px-4 py-3.5 text-[15px] font-medium text-ink transition-colors hover:bg-surface-hover cursor-pointer"
+                            >
+                                <Download className="h-5 w-5 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                                {isActionDoc ? "Download file" : "Download image"}
+                            </button>
 
-                        <button
-                            type="button"
-                            disabled={isDeleting[actionMedia.id]}
-                            onClick={() => {
-                                handleDelete(actionMedia.id);
-                                setActionMedia(null);
-                            }}
-                            className="flex w-full items-center gap-3 rounded-xl px-4 py-3.5 text-[15px] font-medium text-danger transition-colors hover:bg-danger-soft disabled:opacity-50 cursor-pointer"
-                        >
-                            <Trash2 className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-                            Delete photo
-                        </button>
-                    </div>
-                )}
+                            <button
+                                type="button"
+                                disabled={isDeleting[actionMedia.id]}
+                                onClick={() => {
+                                    handleDelete(actionMedia.id);
+                                    setActionMedia(null);
+                                }}
+                                className="flex w-full items-center gap-3 rounded-xl px-4 py-3.5 text-[15px] font-medium text-danger transition-colors hover:bg-danger-soft disabled:opacity-50 cursor-pointer"
+                            >
+                                <Trash2 className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                                {isActionDoc ? "Delete file" : "Delete photo"}
+                            </button>
+                        </div>
+                    );
+                })()}
             </BottomSheet>
 
             {/* Move to Subject Sheet */}

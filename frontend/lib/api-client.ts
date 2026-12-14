@@ -26,7 +26,7 @@ export interface UserProfile {
 };
 
 export type BillingPlanCode = "pro_monthly" | "pro_yearly";
-export type QuotaType = "photos" | "questions" | "storage";
+export type QuotaType = "photos" | "documents" | "questions" | "storage";
 
 export class QuotaExceededError extends Error {
     readonly quotaType?: QuotaType;
@@ -44,6 +44,8 @@ export interface BillingSummary {
     expiresAt: string | null;
     photosUsed: number;
     photosLimit: number;
+    documentsUsed: number;
+    documentsLimit: number;
     questionsUsed: number;
     questionsLimit: number;
     storageUsedBytes: number;
@@ -78,6 +80,24 @@ export type CreateSubjectInput = {
     semester?: string;
 };
 
+export const MAX_IMAGE_SIZE_BYTES = 20 * 1024 * 1024;
+export const MAX_DOCUMENT_SIZE_BYTES = 25 * 1024 * 1024;
+
+export type MediaSourceType = "image" | "pdf" | "docx" | "pptx";
+export type MediaBlockType = "title" | "text" | "table" | "equation" | "figure" | "caption";
+
+export type MediaBlock = {
+    id: string;
+    pageNumber: number;
+    blockIndex: number;
+    blockType: MediaBlockType;
+    bbox: [number, number, number, number] | null;
+    croppedImageUrl: string | null;
+    contentMarkdown: string;
+    ocrEngine: string;
+    confidenceScore: number | null;
+};
+
 export type MediaItem = {
     id: string;
     subjectId: string | null;
@@ -91,6 +111,12 @@ export type MediaItem = {
     embeddingStatus: string;
     embeddingError: string | null;
     classificationStatus?: string;
+    sourceType?: MediaSourceType;
+    totalPageCount?: number;
+    processedPageCount?: number;
+    truncated?: boolean;
+    ocrWarning?: string | null;
+    fileUrl?: string | null;
     createdAt: string;
 };
 
@@ -100,7 +126,14 @@ export type ChatCitation = {
     fileName: string;
     imageUrl: string;
     similarityScore: number;
+    sourceType?: MediaSourceType;
+    pageNumber?: number | null;
+    blockId?: string | null;
+    bbox?: [number, number, number, number] | null;
+    croppedImageUrl?: string | null;
 };
+
+export type Citation = ChatCitation;
 
 export type ChatSession = {
     sessionId: string;
@@ -139,10 +172,14 @@ export interface StreamChatCallbacks {
 }
 
 export async function askChat(payload: ChatRequestPayload) {
-    return request<ChatAnswer>("/api/chat", {
+    const answer = await request<ChatAnswer>("/api/chat", {
         method: "POST",
         body: payload,
     });
+    return {
+        ...answer,
+        citations: (answer.citations ?? []).map(normalizeCitation),
+    };
 }
 
 export async function askChatStream(
@@ -192,10 +229,9 @@ export async function askChatStream(
                 callbacks.onMetadata?.({
                     sessionId: parsed.sessionId,
                     messageId: parsed.messageId,
-                    citations: (parsed.citations ?? []).map((c: ChatCitation) => ({
-                        ...c,
-                        imageUrl: ensureAbsoluteUrl(c.imageUrl),
-                    })),
+                    citations: (parsed.citations ?? []).map((c: ChatCitation) =>
+                        normalizeCitation(c),
+                    ),
                 });
             } else if (event === "delta" || (!event && typeof parsed.text === "string")) {
                 callbacks.onDelta?.(parsed.text ?? "");
@@ -270,9 +306,13 @@ export async function getChatSessions() {
 }
 
 export async function getChatSessionMessages(sessionId: string) {
-    return request<ChatHistoryMessage[]>(`/api/chat/sessions/${sessionId}/messages`, {
+    const messages = await request<ChatHistoryMessage[]>(`/api/chat/sessions/${sessionId}/messages`, {
         method: "GET",
     });
+    return messages.map((msg) => ({
+        ...msg,
+        citations: (msg.citations ?? []).map(normalizeCitation),
+    }));
 }
 
 export async function renameChatSession(sessionId: string, title: string) {
@@ -437,24 +477,96 @@ function ensureAbsoluteUrl(url: string) {
     return url;
 }
 
+export function inferSourceType(fileName: string, contentType?: string | null): MediaSourceType {
+    const lower = fileName.toLowerCase();
+    const mime = (contentType || "").toLowerCase();
+    if (lower.endsWith(".pdf") || mime === "application/pdf") return "pdf";
+    if (
+        lower.endsWith(".docx") ||
+        mime === "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    ) {
+        return "docx";
+    }
+    if (
+        lower.endsWith(".pptx") ||
+        mime === "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+    ) {
+        return "pptx";
+    }
+    return "image";
+}
+
+export function inferMediaMimeType(fileName: string, currentType?: string): string {
+    const lower = fileName.toLowerCase();
+    if (lower.endsWith(".pdf")) return "application/pdf";
+    if (lower.endsWith(".docx")) {
+        return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    }
+    if (lower.endsWith(".pptx")) {
+        return "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+    }
+    if (currentType && (currentType.startsWith("image/") || currentType === "application/pdf")) {
+        return currentType;
+    }
+    if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+    if (lower.endsWith(".png")) return "image/png";
+    if (lower.endsWith(".webp")) return "image/webp";
+    if (lower.endsWith(".heic")) return "image/heic";
+    return currentType || "";
+}
+
+export function isValidBbox(bbox: unknown): bbox is [number, number, number, number] {
+    if (!Array.isArray(bbox) || bbox.length !== 4) return false;
+    if (!bbox.every((v) => typeof v === "number" && Number.isFinite(v))) return false;
+    const [x1, y1, x2, y2] = bbox;
+    return x1 >= 0 && y1 >= 0 && x2 <= 1.001 && y2 <= 1.001 && x2 > x1 && y2 > y1;
+}
+
+export function getMediaFileUrl(mediaId: string, fileUrl?: string | null, download = false): string {
+    const base = fileUrl ? ensureAbsoluteUrl(fileUrl) : ensureAbsoluteUrl(`/api/media/${mediaId}/file`);
+    if (!download) return base;
+    return base.includes("?") ? `${base}&download=true` : `${base}?download=true`;
+}
+
+function normalizeMediaItem(m: MediaItem): MediaItem {
+    return {
+        ...m,
+        url: ensureAbsoluteUrl(m.url),
+        fileUrl: m.fileUrl ? ensureAbsoluteUrl(m.fileUrl) : ensureAbsoluteUrl(`/api/media/${m.id}/file`),
+    };
+}
+
+function normalizeCitation(c: ChatCitation): ChatCitation {
+    return {
+        ...c,
+        imageUrl: ensureAbsoluteUrl(c.imageUrl),
+        croppedImageUrl: c.croppedImageUrl ? ensureAbsoluteUrl(c.croppedImageUrl) : null,
+    };
+}
+
 export async function getMedia(subjectId?: string) {
     const query = subjectId ? `?subjectId=${encodeURIComponent(subjectId)}` : "";
     const response = await request<MediaItem[]>(`/api/media${query}`, {
         method: "GET",
     });
-    return response.map(m => ({
-        ...m,
-        url: ensureAbsoluteUrl(m.url)
-    }));
+    return response.map(normalizeMediaItem);
 }
 
 export async function getUnassignedMedia() {
     const response = await request<MediaItem[]>("/api/media?unassigned=true", {
         method: "GET",
     });
-    return response.map(m => ({
-        ...m,
-        url: ensureAbsoluteUrl(m.url)
+    return response.map(normalizeMediaItem);
+}
+
+export async function getMediaBlocks(mediaId: string): Promise<MediaBlock[]> {
+    const blocks = await request<MediaBlock[]>(`/api/media/${encodeURIComponent(mediaId)}/blocks`, {
+        method: "GET",
+    });
+    if (!Array.isArray(blocks)) return [];
+    return blocks.map((b) => ({
+        ...b,
+        croppedImageUrl: b.croppedImageUrl ? ensureAbsoluteUrl(b.croppedImageUrl) : null,
     }));
 }
 
@@ -463,62 +575,101 @@ export async function updateMediaSubject(mediaId: string, subjectId: string | nu
         method: "PATCH",
         body: { subjectId },
     });
-    return {
-        ...response,
-        url: ensureAbsoluteUrl(response.url),
-    };
+    return normalizeMediaItem(response);
+}
+
+function uploadFileToPresignedUrl(
+    url: string,
+    file: File,
+    contentType: string,
+    onProgress?: (percent: number) => void,
+): Promise<void> {
+    if (!onProgress) {
+        return fetch(url, {
+            method: "PUT",
+            headers: { "Content-Type": contentType },
+            body: file,
+        }).then((res) => {
+            if (!res.ok) {
+                throw new Error("Could not upload file to storage server.");
+            }
+        });
+    }
+
+    return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("PUT", url);
+        xhr.setRequestHeader("Content-Type", contentType);
+        xhr.upload.onprogress = (event) => {
+            if (event.lengthComputable && event.total > 0) {
+                onProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)));
+            }
+        };
+        xhr.onload = () => {
+            if (xhr.status >= 200 && xhr.status < 300) {
+                onProgress(100);
+                resolve();
+            } else {
+                reject(new Error("Could not upload file to storage server."));
+            }
+        };
+        xhr.onerror = () => reject(new Error("Could not upload file to storage server."));
+        xhr.send(file);
+    });
 }
 
 export async function uploadMedia(
-    subjectId: string,
+    subjectId: string | null,
     file: File,
     caption?: string,
     clientUploadId?: string,
+    onProgress?: (percent: number) => void,
 ) {
+    const contentType = inferMediaMimeType(file.name, file.type) || "application/octet-stream";
+    const sourceType = inferSourceType(file.name, contentType);
+    const maxBytes = sourceType === "image" ? MAX_IMAGE_SIZE_BYTES : MAX_DOCUMENT_SIZE_BYTES;
+
+    if (file.size > maxBytes) {
+        const capMb = Math.round(maxBytes / (1024 * 1024));
+        throw new Error(`File "${file.name}" exceeds the ${capMb} MB limit.`);
+    }
+
     // 1. Get presigned URL
     const presignedParams = new URLSearchParams({
-        subjectId,
         fileName: file.name,
-        contentType: file.type || "application/octet-stream",
+        contentType,
         sizeBytes: file.size.toString(),
+        sourceType,
     });
-    
-    const presignedResponse = await request<{url: string, objectKey: string}>(`/api/media/presigned-url?${presignedParams.toString()}`, {
-        method: "GET"
-    });
-    
-    // 2. Upload directly to S3 (bypass Vercel)
-    const s3Response = await fetch(presignedResponse.url, {
-        method: "PUT",
-        headers: {
-            "Content-Type": file.type || "application/octet-stream"
-        },
-        body: file
-    });
-    
-    if (!s3Response.ok) {
-        throw new Error("Could not upload image to storage server.");
+    if (subjectId) {
+        presignedParams.set("subjectId", subjectId);
     }
-    
+
+    const presignedResponse = await request<{ url: string; objectKey: string }>(
+        `/api/media/presigned-url?${presignedParams.toString()}`,
+        { method: "GET" },
+    );
+
+    // 2. Upload directly to S3 (bypasses Vercel 4.5 MB proxy limit)
+    await uploadFileToPresignedUrl(presignedResponse.url, file, contentType, onProgress);
+
     // 3. Confirm upload with backend
     const confirmParams = new URLSearchParams({
-        subjectId,
         objectKey: presignedResponse.objectKey,
         fileName: file.name,
-        contentType: file.type || "application/octet-stream",
-        sizeBytes: file.size.toString()
+        contentType,
+        sizeBytes: file.size.toString(),
+        sourceType,
     });
-    
-    if (caption) confirmParams.append("caption", caption);
-    if (clientUploadId) confirmParams.append("clientUploadId", clientUploadId);
+    if (subjectId) confirmParams.set("subjectId", subjectId);
+    if (caption) confirmParams.set("caption", caption);
+    if (clientUploadId) confirmParams.set("clientUploadId", clientUploadId);
 
     const data = await request<MediaItem>(`/api/media/confirm-upload?${confirmParams.toString()}`, {
-        method: "POST"
+        method: "POST",
     });
 
-    const item = data;
-    item.url = ensureAbsoluteUrl(item.url);
-    return item;
+    return normalizeMediaItem(data);
 }
 
 export async function deleteMedia(mediaId: string) {

@@ -1,0 +1,468 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
+import "katex/dist/katex.min.css";
+import {
+    AlertTriangle,
+    Download,
+    ExternalLink,
+    FileText,
+    Image as ImageIcon,
+    Loader2,
+    Presentation,
+    Sparkles,
+    X,
+} from "lucide-react";
+import {
+    getMediaBlocks,
+    getMediaFileUrl,
+    inferSourceType,
+    MediaBlock,
+    MediaItem,
+    MediaSourceType,
+} from "@/lib/api-client";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { DocxPreview } from "@/components/preview/DocxPreview";
+import { ImageZoomViewer } from "@/components/preview/ImageZoomViewer";
+import { PdfCanvasViewer } from "@/components/preview/PdfCanvasViewer";
+import { PptxSlideDeck } from "@/components/preview/PptxSlideDeck";
+
+export interface DocumentDetailModalProps {
+    media?: MediaItem | null;
+    localFile?: File | null;
+    onClose: () => void;
+}
+
+type DetailTab = "preview" | "markdown" | "figures";
+
+function formatFileSize(bytes: number): string {
+    if (bytes < 1024 * 1024) {
+        return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+    }
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function getDisplayTitle(
+    media: MediaItem | null | undefined,
+    localFile: File | null | undefined,
+    sourceType: MediaSourceType,
+): string {
+    if (media) {
+        const caption = media.caption?.trim();
+        if (caption) return caption;
+        return sourceType === "image" ? "Lecture photo" : media.fileName;
+    }
+    if (localFile) {
+        return sourceType === "image" ? "Staged photo" : localFile.name;
+    }
+    return "Preview";
+}
+
+function DocumentDetailContent({
+    media,
+    localFile,
+    onClose,
+}: {
+    media?: MediaItem | null;
+    localFile?: File | null;
+    onClose: () => void;
+}) {
+    const sourceType: MediaSourceType = media
+        ? (media.sourceType ?? inferSourceType(media.fileName, media.contentType))
+        : localFile
+        ? inferSourceType(localFile.name, localFile.type)
+        : "image";
+    const isDocument = sourceType !== "image";
+    const isLocal = Boolean(localFile && !media);
+
+    const [activeTab, setActiveTab] = useState<DetailTab>("preview");
+    const [blocks, setBlocks] = useState<MediaBlock[]>([]);
+    const [hasFetchedBlocks, setHasFetchedBlocks] = useState(false);
+    const [isLoadingBlocks, setIsLoadingBlocks] = useState(false);
+    const [blocksError, setBlocksError] = useState<string | null>(null);
+    const [localImageUrl, setLocalImageUrl] = useState<string | null>(null);
+
+    useEffect(() => {
+        function handleKeyDown(e: KeyboardEvent) {
+            if (e.key === "Escape") onClose();
+        }
+        document.addEventListener("keydown", handleKeyDown);
+        return () => document.removeEventListener("keydown", handleKeyDown);
+    }, [onClose]);
+
+    // Object URL for local staged image preview with cleanup
+    useEffect(() => {
+        if (!localFile || sourceType !== "image") return;
+        const url = URL.createObjectURL(localFile);
+        const frame = requestAnimationFrame(() => setLocalImageUrl(url));
+        return () => {
+            cancelAnimationFrame(frame);
+            URL.revokeObjectURL(url);
+        };
+    }, [localFile, sourceType]);
+
+    // Load blocks eagerly for uploaded PPTX (needed for slide deck) or lazily when switching to Extracted Text / Figures
+    const needsBlocks =
+        Boolean(media) &&
+        !isLocal &&
+        ((sourceType === "pptx" && activeTab === "preview") ||
+            activeTab === "markdown" ||
+            activeTab === "figures");
+
+    useEffect(() => {
+        if (!media || !needsBlocks || hasFetchedBlocks) return;
+        let cancelled = false;
+        const frame = requestAnimationFrame(() => {
+            if (!cancelled) {
+                setIsLoadingBlocks(true);
+                setBlocksError(null);
+            }
+        });
+
+        getMediaBlocks(media.id)
+            .then((result) => {
+                if (!cancelled) {
+                    setBlocks(result);
+                    setHasFetchedBlocks(true);
+                }
+            })
+            .catch((err) => {
+                if (!cancelled) {
+                    setBlocksError(err instanceof Error ? err.message : "Could not load extracted blocks.");
+                }
+            })
+            .finally(() => {
+                if (!cancelled) {
+                    setIsLoadingBlocks(false);
+                }
+            });
+
+        return () => {
+            cancelled = true;
+            cancelAnimationFrame(frame);
+        };
+    }, [media, needsBlocks, hasFetchedBlocks]);
+
+    const figureBlocks = useMemo(
+        () => blocks.filter((b) => b.blockType === "figure" || Boolean(b.croppedImageUrl)),
+        [blocks],
+    );
+
+    const assembledMarkdown = useMemo(() => {
+        if (blocks.length === 0) return "";
+        const sections: string[] = [];
+        let lastPage = -1;
+        for (const block of blocks) {
+            const md = block.contentMarkdown?.trim();
+            if (!md) continue;
+            if (block.pageNumber !== lastPage) {
+                if (lastPage !== -1) {
+                    sections.push(`\n---\n\n*Page ${block.pageNumber}*\n`);
+                }
+                lastPage = block.pageNumber;
+            }
+            sections.push(md);
+        }
+        return sections.join("\n\n");
+    }, [blocks]);
+
+    const displayTitle = getDisplayTitle(media, localFile, sourceType);
+    const totalPages = media?.totalPageCount ?? 1;
+    const processedPages = media?.processedPageCount ?? totalPages;
+    const fileSizeBytes = media?.sizeBytes ?? localFile?.size ?? 0;
+
+    const openUrl = media ? getMediaFileUrl(media.id, media.fileUrl, false) : null;
+    const downloadUrl = media ? getMediaFileUrl(media.id, media.fileUrl, true) : null;
+    const HeaderIcon =
+        sourceType === "pptx" ? Presentation : isDocument ? FileText : ImageIcon;
+
+    return (
+        <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4 md:p-6 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-label={displayTitle}
+            onClick={onClose}
+        >
+            <div
+                className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-xl"
+                onClick={(e) => e.stopPropagation()}
+            >
+                {/* Header */}
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
+                            <HeaderIcon className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold text-ink">
+                                {displayTitle}
+                            </p>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                                <Badge variant="primary" className="uppercase">
+                                    {sourceType}
+                                </Badge>
+                                {media && isDocument && (
+                                    <Badge variant="neutral" className="font-mono tabular-nums">
+                                        {media.truncated
+                                            ? `${processedPages}/${totalPages} pages`
+                                            : `${totalPages} ${totalPages === 1 ? "page" : "pages"}`}
+                                    </Badge>
+                                )}
+                                {fileSizeBytes > 0 && (
+                                    <Badge variant="neutral" className="font-mono tabular-nums">
+                                        {formatFileSize(fileSizeBytes)}
+                                    </Badge>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                        {media && openUrl && downloadUrl && isDocument && (
+                            <>
+                                <a
+                                    href={openUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-hover"
+                                >
+                                    <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                    <span>Open</span>
+                                </a>
+                                <a
+                                    href={downloadUrl}
+                                    download={media.fileName}
+                                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-white transition-colors hover:bg-primary-hover"
+                                >
+                                    <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                    <span>Download</span>
+                                </a>
+                            </>
+                        )}
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            aria-label="Close document preview"
+                            className="ml-1 rounded-full p-1.5 text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink cursor-pointer"
+                        >
+                            <X className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                        </button>
+                    </div>
+                </div>
+
+                {/* Notices */}
+                {media?.truncated && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warning/25 bg-warning-soft px-5 py-2.5 text-xs text-warning">
+                        <div className="flex items-center gap-2">
+                            <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                            <span>
+                                Indexed{" "}
+                                <span className="font-mono tabular-nums font-semibold">
+                                    {processedPages}/{totalPages}
+                                </span>{" "}
+                                pages — Upgrade to Pro to index the rest
+                            </span>
+                        </div>
+                        <Button
+                            type="button"
+                            size="sm"
+                            onClick={() =>
+                                window.dispatchEvent(
+                                    new CustomEvent("open-upgrade-modal", {
+                                        detail: {
+                                            quotaType: "documents",
+                                            message: `Indexed ${processedPages}/${totalPages} pages. Upgrade to Pro for up to 200 pages per document.`,
+                                        },
+                                    }),
+                                )
+                            }
+                        >
+                            <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                            Upgrade Pro
+                        </Button>
+                    </div>
+                )}
+
+                {media?.ocrWarning && (
+                    <div className="flex items-center gap-2 border-b border-warning/20 bg-warning-soft/60 px-5 py-2 text-xs text-warning">
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                        <span>{media.ocrWarning}</span>
+                    </div>
+                )}
+
+                {/* Tabs (hidden only when viewing a local staged file before upload) */}
+                {!isLocal && (
+                    <div className="flex items-center gap-1 border-b border-border bg-canvas/60 px-5 pt-2">
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab("preview")}
+                            className={`border-b-2 px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                                activeTab === "preview"
+                                    ? "border-primary text-primary"
+                                    : "border-transparent text-ink-secondary hover:text-ink"
+                            }`}
+                        >
+                            Preview
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab("markdown")}
+                            className={`border-b-2 px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                                activeTab === "markdown"
+                                    ? "border-primary text-primary"
+                                    : "border-transparent text-ink-secondary hover:text-ink"
+                            }`}
+                        >
+                            Extracted Text
+                        </button>
+                        {isDocument && (
+                            <button
+                                type="button"
+                                onClick={() => setActiveTab("figures")}
+                                className={`flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                                    activeTab === "figures"
+                                        ? "border-primary text-primary"
+                                        : "border-transparent text-ink-secondary hover:text-ink"
+                                }`}
+                            >
+                                <span>Figures</span>
+                                <span className="rounded-full bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-ink-secondary">
+                                    {figureBlocks.length}
+                                </span>
+                            </button>
+                        )}
+                    </div>
+                )}
+
+                {/* Body */}
+                <div className="flex-1 min-h-0 overflow-y-auto bg-canvas/40 p-5">
+                    {activeTab === "preview" ? (
+                        sourceType === "image" ? (
+                            isLocal ? (
+                                localImageUrl ? (
+                                    <ImageZoomViewer src={localImageUrl} alt={displayTitle} />
+                                ) : (
+                                    <div className="flex items-center justify-center py-12">
+                                        <Loader2 className="h-6 w-6 animate-spin text-primary" strokeWidth={1.75} aria-hidden="true" />
+                                    </div>
+                                )
+                            ) : (
+                                media && <ImageZoomViewer src={media.url} alt={displayTitle} />
+                            )
+                        ) : sourceType === "pdf" ? (
+                            <PdfCanvasViewer
+                                src={isLocal && localFile ? localFile : openUrl || ""}
+                                initialPage={1}
+                            />
+                        ) : sourceType === "docx" ? (
+                            <DocxPreview src={isLocal && localFile ? localFile : openUrl || ""} />
+                        ) : (
+                            <PptxSlideDeck
+                                file={isLocal ? localFile : undefined}
+                                blocks={!isLocal ? blocks : undefined}
+                                isLoading={!isLocal && isLoadingBlocks}
+                            />
+                        )
+                    ) : isLoadingBlocks ? (
+                        <div className="flex flex-col items-center justify-center py-12 text-ink-muted">
+                            <Loader2 className="h-6 w-6 animate-spin text-primary" strokeWidth={1.75} aria-hidden="true" />
+                            <p className="mt-2 text-xs">Loading extracted content…</p>
+                        </div>
+                    ) : blocksError ? (
+                        <div className="rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-xs text-danger-ink">
+                            {blocksError}
+                        </div>
+                    ) : activeTab === "markdown" ? (
+                        assembledMarkdown ? (
+                            <div className="prose prose-sm max-w-none rounded-xl border border-border bg-surface p-5 text-ink leading-relaxed prose-pre:border prose-pre:border-border prose-pre:bg-canvas prose-pre:text-ink">
+                                <ReactMarkdown
+                                    remarkPlugins={[remarkGfm, remarkMath]}
+                                    rehypePlugins={[rehypeKatex]}
+                                >
+                                    {assembledMarkdown}
+                                </ReactMarkdown>
+                            </div>
+                        ) : (
+                            <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-surface py-12 text-center">
+                                <FileText className="h-8 w-8 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                                <p className="mt-2 text-sm font-medium text-ink">
+                                    {media?.ocrStatus === "completed"
+                                        ? "No extracted text blocks found."
+                                        : "Still extracting text…"}
+                                </p>
+                            </div>
+                        )
+                    ) : figureBlocks.length === 0 ? (
+                        <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-surface py-12 text-center">
+                            <ImageIcon className="h-8 w-8 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                            <p className="mt-2 text-sm font-medium text-ink">
+                                No cropped figures or diagrams found.
+                            </p>
+                        </div>
+                    ) : (
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            {figureBlocks.map((fig) => (
+                                <div
+                                    key={fig.id}
+                                    className="flex flex-col overflow-hidden rounded-xl border border-border bg-surface"
+                                >
+                                    {fig.croppedImageUrl && (
+                                        <div className="flex items-center justify-center border-b border-border bg-surface-subtle p-3">
+                                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                                            <img
+                                                src={fig.croppedImageUrl}
+                                                alt={`Figure on page ${fig.pageNumber}`}
+                                                className="max-h-48 w-full rounded-lg object-contain"
+                                            />
+                                        </div>
+                                    )}
+                                    <div className="flex flex-1 flex-col gap-2 p-3.5">
+                                        <div className="flex items-center justify-between">
+                                            <Badge variant="primary" className="font-mono tabular-nums">
+                                                Page {fig.pageNumber}
+                                            </Badge>
+                                            <span className="font-mono text-[11px] tabular-nums text-ink-muted">
+                                                {fig.ocrEngine}
+                                            </span>
+                                        </div>
+                                        {fig.contentMarkdown && (
+                                            <div className="prose prose-xs max-w-none text-xs text-ink-secondary leading-relaxed">
+                                                <ReactMarkdown
+                                                    remarkPlugins={[remarkGfm, remarkMath]}
+                                                    rehypePlugins={[rehypeKatex]}
+                                                >
+                                                    {fig.contentMarkdown}
+                                                </ReactMarkdown>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+}
+
+export function DocumentDetailModal({ media, localFile, onClose }: DocumentDetailModalProps) {
+    if (!media && !localFile) return null;
+    const modalKey = media
+        ? `media-${media.id}`
+        : `local-${localFile!.name}-${localFile!.size}-${localFile!.lastModified}`;
+    return (
+        <DocumentDetailContent
+            key={modalKey}
+            media={media}
+            localFile={localFile}
+            onClose={onClose}
+        />
+    );
+}

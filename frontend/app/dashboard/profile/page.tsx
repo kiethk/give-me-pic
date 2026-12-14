@@ -518,6 +518,14 @@ export default function ProfilePage() {
                                         ),
                                     },
                                     {
+                                        label: "Documents this month",
+                                        valueLabel: `${billingSummary.documentsUsed ?? 0} / ${billingSummary.documentsLimit ?? 5}`,
+                                        percent: calcUsagePercent(
+                                            billingSummary.documentsUsed ?? 0,
+                                            billingSummary.documentsLimit ?? 5
+                                        ),
+                                    },
+                                    {
                                         label: "AI questions this month",
                                         valueLabel: `${billingSummary.questionsUsed} / ${billingSummary.questionsLimit}`,
                                         percent: calcUsagePercent(
