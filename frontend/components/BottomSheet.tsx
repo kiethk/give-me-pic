@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { X } from "lucide-react";
 
 interface BottomSheetProps {
@@ -28,7 +28,7 @@ interface BottomSheetProps {
  * - Keyboard: Escape to dismiss
  * - Body scroll-lock while open
  * - iOS safe-area-inset-bottom padding
- * - Focus trap (first focusable element inside sheet)
+ * - Focus management on open/close
  */
 export function BottomSheet({
     open,
@@ -38,7 +38,9 @@ export function BottomSheet({
     maxHeight = "90dvh",
     fullScreen = false,
 }: BottomSheetProps) {
+    const titleId = useId();
     const sheetRef = useRef<HTMLDivElement>(null);
+    const previousFocusRef = useRef<HTMLElement | null>(null);
     const [isDragging, setIsDragging] = useState(false);
     const [dragOffset, setDragOffset] = useState(0);
     const dragStartY = useRef(0);
@@ -60,15 +62,34 @@ export function BottomSheet({
     // Mount first, then animate in on next frame
     useEffect(() => {
         if (open) {
+            previousFocusRef.current = document.activeElement as HTMLElement | null;
             // eslint-disable-next-line react-hooks/set-state-in-effect
             setMounted(true);
             requestAnimationFrame(() => setVisible(true));
         } else {
             setVisible(false);
             const timer = setTimeout(() => setMounted(false), 350);
+            if (previousFocusRef.current) {
+                previousFocusRef.current.focus();
+                previousFocusRef.current = null;
+            }
             return () => clearTimeout(timer);
         }
     }, [open]);
+
+    // Move keyboard focus inside the sheet when opened
+    useEffect(() => {
+        if (!open || !mounted) return;
+        const frame = requestAnimationFrame(() => {
+            const container = sheetRef.current;
+            if (!container || container.contains(document.activeElement)) return;
+            const focusable = container.querySelector<HTMLElement>(
+                'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+            );
+            (focusable ?? container).focus();
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [open, mounted]);
 
     // Body scroll lock
     useEffect(() => {
@@ -92,6 +113,7 @@ export function BottomSheet({
     // ── Swipe-down gesture ─────────────────────────────────────────────────────
 
     function onDragStart(clientY: number) {
+        if (isDesktop) return;
         dragStartY.current = clientY;
         setIsDragging(true);
         setDragOffset(0);
@@ -117,7 +139,7 @@ export function BottomSheet({
     function handleTouchMove(e: React.TouchEvent) { onDragMove(e.touches[0].clientY); }
     function handleTouchEnd() { onDragEnd(); }
 
-    // Pointer events (for desktop testing via mouse)
+    // Pointer events (for mobile-width testing via mouse)
     function handlePointerDown(e: React.PointerEvent) { onDragStart(e.clientY); }
     function handlePointerMove(e: React.PointerEvent) { onDragMove(e.clientY); }
     function handlePointerUp() { onDragEnd(); }
@@ -128,11 +150,11 @@ export function BottomSheet({
         ? {
             opacity: visible ? 1 : 0,
             transform: visible ? "scale(1)" : "scale(0.96)",
-            transition: "all 0.2s cubic-bezier(0.16, 1, 0.3, 1)",
+            transition: "opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1)",
         }
         : {
             maxHeight: fullScreen ? "100dvh" : maxHeight,
-            transform: `translateY(${visible ? dragOffset : "100%"}px)`,
+            transform: visible ? `translateY(${dragOffset}px)` : "translateY(100%)",
             transition: isDragging ? "none" : "transform 0.35s cubic-bezier(0.32, 0.72, 0, 1)",
         };
 
@@ -141,6 +163,7 @@ export function BottomSheet({
             className="fixed inset-0 z-[200] flex flex-col justify-end md:justify-center md:items-center md:p-4"
             role="dialog"
             aria-modal="true"
+            aria-labelledby={title ? titleId : undefined}
         >
             {/* Backdrop */}
             <div
@@ -156,12 +179,15 @@ export function BottomSheet({
             {/* Sheet / Dialog Container */}
             <div
                 ref={sheetRef}
-                className="relative z-10 flex flex-col overflow-hidden rounded-t-3xl md:rounded-2xl border border-border bg-surface shadow-xl w-full md:max-w-lg md:max-h-[85vh]"
+                tabIndex={-1}
+                className="relative z-10 flex flex-col overflow-hidden rounded-t-3xl md:rounded-2xl border border-border bg-surface shadow-xl w-full md:max-w-lg md:max-h-[85vh] focus:outline-none"
                 style={sheetStyle}
             >
                 {/* Drag handle / header */}
                 <div
-                    className="flex shrink-0 cursor-grab md:cursor-default flex-col items-center gap-2 px-5 pb-3 pt-3 select-none touch-none"
+                    className={`flex shrink-0 cursor-grab md:cursor-default flex-col items-center gap-2 px-5 pt-3 select-none touch-none ${
+                        title ? "pb-3" : "pb-2"
+                    }`}
                     onTouchStart={handleTouchStart}
                     onTouchMove={handleTouchMove}
                     onTouchEnd={handleTouchEnd}
@@ -170,24 +196,26 @@ export function BottomSheet({
                     onPointerUp={handlePointerUp}
                 >
                     {/* Pill handle (mobile only) */}
-                    <div className="h-1 w-10 rounded-full bg-border-strong md:hidden" />
+                    <div className="h-1 w-10 rounded-full bg-border-strong md:hidden" aria-hidden="true" />
                     {title && (
-                        <div className="flex w-full items-center justify-between">
-                            <h2 className="text-base font-semibold text-ink">{title}</h2>
+                        <div className="flex w-full items-center justify-between gap-3">
+                            <h2 id={titleId} className="text-base font-semibold tracking-tight text-ink">
+                                {title}
+                            </h2>
                             <button
                                 type="button"
                                 onClick={onClose}
-                                className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-subtle text-ink-secondary hover:bg-surface-tint hover:text-ink transition-colors duration-150 cursor-pointer"
+                                className="-mr-1 flex h-9 w-9 md:h-8 md:w-8 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-ink-secondary transition-colors duration-150 hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
                                 aria-label="Close"
                             >
-                                <X className="h-3.5 w-3.5" strokeWidth={2} />
+                                <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                             </button>
                         </div>
                     )}
                 </div>
 
                 {/* Divider */}
-                <div className="shrink-0 border-t border-border" />
+                {title && <div className="shrink-0 border-t border-border" />}
 
                 {/* Scrollable content */}
                 <div

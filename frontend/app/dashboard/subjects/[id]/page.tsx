@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
@@ -27,12 +28,13 @@ import {
     getSubjects,
     inferSourceType,
     MediaItem,
+    MediaSourceType,
     retryProcessing,
     Subject,
     updateMediaSubject,
 } from "@/lib/api-client";
 
-type StatusFilter = "all" | "pending" | "processing" | "failed";
+type GridFilter = "all" | "photos" | "docs" | "pending" | "processing" | "failed";
 
 function getOverallStatus(m: MediaItem): "pending" | "processing" | "completed" | "failed" {
     if (m.ocrStatus === "failed" || m.embeddingStatus === "failed") return "failed";
@@ -41,10 +43,29 @@ function getOverallStatus(m: MediaItem): "pending" | "processing" | "completed" 
     return "pending";
 }
 
-const STATUS_META: Record<"pending" | "processing" | "failed", { label: string; variant: BadgeVariant; dotClass: string }> = {
-    pending: { label: "Pending", variant: "neutral", dotClass: "bg-ink-muted" },
-    processing: { label: "Processing", variant: "warning", dotClass: "bg-warning animate-pulse" },
-    failed: { label: "Failed", variant: "danger", dotClass: "bg-danger" },
+function getFriendlyMediaTitle(item: MediaItem, sourceType: MediaSourceType): string {
+    const trimmed = item.caption?.trim();
+    if (trimmed) return trimmed;
+    if (sourceType === "image") return "Lecture photo";
+    return item.fileName;
+}
+
+function relativeTime(iso: string): string {
+    const diff = Date.now() - new Date(iso).getTime();
+    const m = Math.floor(diff / 60000);
+    if (m < 1) return "Just now";
+    if (m < 60) return `${m}m ago`;
+    const h = Math.floor(m / 60);
+    if (h < 24) return `${h}h ago`;
+    const d = Math.floor(h / 24);
+    if (d < 7) return `${d}d ago`;
+    return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
+const STATUS_META: Record<"pending" | "processing" | "failed", { label: string; variant: BadgeVariant }> = {
+    pending: { label: "Pending", variant: "neutral" },
+    processing: { label: "Processing", variant: "warning" },
+    failed: { label: "Failed", variant: "danger" },
 };
 
 export default function SubjectDetailPage() {
@@ -54,7 +75,7 @@ export default function SubjectDetailPage() {
     const [allSubjects, setAllSubjects] = useState<Subject[]>([]);
     const [media, setMedia] = useState<MediaItem[]>([]);
     const [isLoading, setIsLoading] = useState(true);
-    const [filter, setFilter] = useState<StatusFilter>("all");
+    const [filter, setFilter] = useState<GridFilter>("all");
     const [isRetrying, setIsRetrying] = useState<Record<string, boolean>>({});
     const [isDeleting, setIsDeleting] = useState<Record<string, boolean>>({});
     const [isMoving, setIsMoving] = useState(false);
@@ -104,6 +125,7 @@ export default function SubjectDetailPage() {
             await updateMediaSubject(mediaId, targetSubjectId);
             setMedia((prev) => prev.filter((m) => m.id !== mediaId));
             setMoveMedia(null);
+            window.dispatchEvent(new Event("media-updated"));
         } catch (err) {
             alert(err instanceof Error ? err.message : "Could not move photo.");
         } finally {
@@ -127,122 +149,139 @@ export default function SubjectDetailPage() {
         }
     }
 
-    async function handleDelete(mediaId: string) {
-        if (!confirm("Delete this photo?")) return;
+    async function handleDelete(mediaId: string, isDocument = false) {
+        if (!confirm(isDocument ? "Delete this document?" : "Delete this photo?")) return;
         setIsDeleting((p) => ({ ...p, [mediaId]: true }));
         try {
             await deleteMedia(mediaId);
             setMedia((prev) => prev.filter((m) => m.id !== mediaId));
+            window.dispatchEvent(new Event("media-updated"));
         } finally {
             setIsDeleting((p) => ({ ...p, [mediaId]: false }));
         }
     }
 
-    // Counts per status for filter chips
+    // Counts per status and media type for filter chips
     const counts = media.reduce(
         (acc, m) => {
             acc[getOverallStatus(m)]++;
+            const st = m.sourceType ?? inferSourceType(m.fileName, m.contentType);
+            if (st === "image") acc.photos++;
+            else acc.docs++;
             return acc;
         },
-        { pending: 0, processing: 0, completed: 0, failed: 0 } as Record<"pending" | "processing" | "completed" | "failed", number>,
+        {
+            pending: 0,
+            processing: 0,
+            completed: 0,
+            failed: 0,
+            photos: 0,
+            docs: 0,
+        } as Record<"pending" | "processing" | "completed" | "failed" | "photos" | "docs", number>,
     );
 
-    const filtered = filter === "all" ? media : media.filter((m) => getOverallStatus(m) === filter);
+    const hasBothTypes = counts.photos > 0 && counts.docs > 0;
+    const hasStatusChips = counts.processing > 0 || counts.failed > 0 || counts.pending > 0;
+
+    const filtered = media.filter((m) => {
+        if (filter === "all") return true;
+        if (filter === "photos") return (m.sourceType ?? inferSourceType(m.fileName, m.contentType)) === "image";
+        if (filter === "docs") return (m.sourceType ?? inferSourceType(m.fileName, m.contentType)) !== "image";
+        return getOverallStatus(m) === filter;
+    });
 
     return (
-        <div className="relative flex h-full flex-col bg-canvas">
-            {/* Sticky Header */}
-            <div className="sticky top-0 z-30 border-b border-border bg-surface px-4 py-3 md:px-8 md:py-4">
-                <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
-                    {/* Mobile: Back button */}
-                    <button
-                        type="button"
-                        onClick={() => router.push("/dashboard")}
-                        aria-label="Back to subjects"
-                        className="-ml-2 flex h-10 w-10 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-surface-hover active:bg-surface-subtle md:hidden cursor-pointer"
-                    >
-                        <ChevronLeft className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-                    </button>
+        <div className="mx-auto max-w-5xl px-4 py-6 md:px-8 md:py-8">
+            {/* Breadcrumb */}
+            <Link
+                href="/dashboard"
+                className="inline-flex items-center gap-1 rounded-md text-xs font-medium text-ink-secondary transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+            >
+                <ChevronLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                Subjects
+            </Link>
 
-                    {/* Mobile: Centered title */}
-                    <div className="min-w-0 flex-1 px-2 text-center md:hidden">
-                        {subject ? (
-                            <h1 className="truncate text-base font-bold tracking-tight text-ink">
-                                {subject.name}
+            {/* Header */}
+            <div className="mt-2 flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                    {isLoading ? (
+                        <div className="h-8 w-48 animate-pulse rounded bg-surface-tint" />
+                    ) : (
+                        <div className="flex flex-wrap items-center gap-2.5">
+                            <h1 className="truncate text-2xl font-bold tracking-tight text-ink">
+                                {subject?.name || "Subject"}
                             </h1>
-                        ) : (
-                            <div className="mx-auto h-5 w-32 animate-pulse rounded bg-surface-tint" />
-                        )}
-                        {subject?.semester && (
-                            <p className="text-[11px] text-ink-muted">Semester {subject.semester}</p>
-                        )}
-                    </div>
-
-                    {/* Desktop: Breadcrumb + Title */}
-                    <div className="hidden min-w-0 items-center gap-2.5 md:flex">
-                        <button
-                            type="button"
-                            onClick={() => router.push("/dashboard")}
-                            className="flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink cursor-pointer"
-                        >
-                            <ChevronLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                            Subjects
-                        </button>
-                        <span className="text-border-strong">/</span>
-                        {subject ? (
-                            <div className="flex min-w-0 items-center gap-2.5">
-                                <h1 className="truncate text-xl font-bold tracking-tight text-ink">
-                                    {subject.name}
-                                </h1>
-                                {subject.semester && (
-                                    <Badge variant="primary" className="shrink-0">
-                                        Semester {subject.semester}
-                                    </Badge>
-                                )}
-                            </div>
-                        ) : (
-                            <div className="h-6 w-40 animate-pulse rounded bg-surface-tint" />
-                        )}
-                    </div>
-
-                    {/* Mobile: + icon button */}
-                    <button
-                        type="button"
-                        onClick={() => router.push("/dashboard/upload")}
-                        aria-label="Upload"
-                        className="-mr-2 flex h-10 w-10 items-center justify-center rounded-full text-primary transition-colors hover:bg-primary-soft active:bg-primary-soft md:hidden cursor-pointer"
-                    >
-                        <Plus className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-                    </button>
-
-                    {/* Desktop: Upload photos Button */}
-                    <Button
-                        onClick={() => router.push("/dashboard/upload")}
-                        className="hidden shrink-0 md:inline-flex"
-                    >
-                        <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                        Upload photos
-                    </Button>
+                            {subject?.semester && (
+                                <Badge variant="neutral" className="shrink-0 font-mono tabular-nums">
+                                    Semester {subject.semester}
+                                </Badge>
+                            )}
+                        </div>
+                    )}
+                    <p className="mt-1 text-sm text-ink-secondary">
+                        {subject?.description?.trim() || "Lecture photos, slides, and study materials."}
+                    </p>
                 </div>
+
+                <Button
+                    onClick={() => router.push("/dashboard/upload")}
+                    aria-label="Upload photos"
+                    className="h-9 w-9 shrink-0 rounded-full p-0 md:w-auto md:rounded-lg md:px-4"
+                >
+                    <Plus className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                    <span className="hidden md:inline">Upload photos</span>
+                </Button>
             </div>
 
-            {/* Scrollable Content */}
-            <div className="flex-1 overflow-y-auto px-4 py-5 md:px-8 md:py-6">
-                <div className="mx-auto max-w-6xl">
-                    {/* Status filter chips */}
+            {/* Content */}
+            <div className="mt-5">
+                <div>
+                    {/* Filter chips */}
                     {!isLoading && media.length > 0 && (
-                        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2 no-scrollbar md:mx-0 md:px-0">
+                        <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
                             <button
                                 type="button"
                                 onClick={() => setFilter("all")}
-                                className={`flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                                className={`flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
                                     filter === "all"
                                         ? "bg-primary text-white"
-                                        : "border border-border bg-surface text-ink-secondary hover:bg-surface-hover"
+                                        : "border border-border bg-surface text-ink-secondary hover:border-border-strong hover:bg-surface-hover"
                                 }`}
                             >
                                 All (<span className="font-mono tabular-nums">{media.length}</span>)
                             </button>
+
+                            {hasBothTypes && (
+                                <>
+                                    <button
+                                        type="button"
+                                        onClick={() => setFilter("photos")}
+                                        className={`flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
+                                            filter === "photos"
+                                                ? "border border-primary bg-primary-soft text-primary"
+                                                : "border border-border bg-surface text-ink-secondary hover:border-border-strong hover:bg-surface-hover"
+                                        }`}
+                                    >
+                                        Photos (<span className="font-mono tabular-nums">{counts.photos}</span>)
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setFilter("docs")}
+                                        className={`flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
+                                            filter === "docs"
+                                                ? "border border-primary bg-primary-soft text-primary"
+                                                : "border border-border bg-surface text-ink-secondary hover:border-border-strong hover:bg-surface-hover"
+                                        }`}
+                                    >
+                                        Docs (<span className="font-mono tabular-nums">{counts.docs}</span>)
+                                    </button>
+                                </>
+                            )}
+
+                            {hasBothTypes && hasStatusChips && (
+                                <span className="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+                            )}
+
                             {(["processing", "failed", "pending"] as const).map((s) => {
                                 if (counts[s] === 0) return null;
                                 const meta = STATUS_META[s];
@@ -252,13 +291,12 @@ export default function SubjectDetailPage() {
                                         key={s}
                                         type="button"
                                         onClick={() => setFilter(s)}
-                                        className={`flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                                        className={`flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
                                             active
                                                 ? "border border-primary bg-primary-soft text-primary"
-                                                : "border border-border bg-surface text-ink-secondary hover:bg-surface-hover"
+                                                : "border border-border bg-surface text-ink-secondary hover:border-border-strong hover:bg-surface-hover"
                                         }`}
                                     >
-                                        <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} aria-hidden="true" />
                                         {meta.label} (<span className="font-mono tabular-nums">{counts[s]}</span>)
                                     </button>
                                 );
@@ -268,16 +306,22 @@ export default function SubjectDetailPage() {
 
                     {/* Loading skeleton */}
                     {isLoading && (
-                        <div className="mt-6 grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
                             {[...Array(10)].map((_, i) => (
-                                <div key={i} className="aspect-square animate-pulse rounded-xl border border-border bg-surface-tint/60" />
+                                <div key={i} className="overflow-hidden rounded-xl border border-border bg-surface">
+                                    <div className="aspect-[4/3] w-full animate-pulse bg-surface-subtle" />
+                                    <div className="space-y-1.5 p-3">
+                                        <div className="h-3.5 w-3/4 animate-pulse rounded bg-surface-subtle" />
+                                        <div className="h-3 w-1/2 animate-pulse rounded bg-surface-subtle" />
+                                    </div>
+                                </div>
                             ))}
                         </div>
                     )}
 
-                    {/* Photo grid */}
+                    {/* Media grid */}
                     {!isLoading && filtered.length > 0 && (
-                        <div className="mt-5 grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
                             {filtered.map((item) => {
                                 const status = getOverallStatus(item);
                                 const showStatusBadge = status === "pending" || status === "processing" || status === "failed";
@@ -286,124 +330,83 @@ export default function SubjectDetailPage() {
                                 const DocIcon = sourceType === "pptx" ? Presentation : FileText;
                                 const totalPages = item.totalPageCount ?? 1;
                                 const processedPages = item.processedPageCount ?? totalPages;
+                                const friendlyTitle = getFriendlyMediaTitle(item, sourceType);
+                                const hasBottomStrip = status === "failed" || (isDocument && item.truncated);
 
                                 return (
                                     <div
                                         key={item.id}
-                                        onClick={() => setPreviewMedia(item)}
-                                        className={`group relative flex flex-col justify-between overflow-hidden rounded-xl border border-border transition-colors hover:border-primary/40 cursor-pointer ${
-                                            isDocument
-                                                ? "min-h-[210px] bg-surface"
-                                                : "aspect-[4/3] sm:aspect-square bg-surface-subtle"
+                                        className={`group relative flex flex-col rounded-xl border border-border bg-surface transition-colors duration-150 hover:border-border-strong focus-within:border-primary/50 ${
+                                            menuMediaId === item.id ? "z-30" : "z-0"
                                         }`}
                                     >
-                                        {isDocument ? (
-                                            <>
+                                        {/* Primary card click target */}
+                                        <button
+                                            type="button"
+                                            onClick={() => setPreviewMedia(item)}
+                                            className={`flex flex-1 flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
+                                                hasBottomStrip ? "rounded-t-[11px]" : "rounded-[11px]"
+                                            }`}
+                                        >
+                                            {/* Harmonized 4:3 media stage */}
+                                            <div className="relative aspect-[4/3] w-full overflow-hidden rounded-t-[11px] border-b border-border bg-surface-subtle">
                                                 {sourceType === "pdf" ? (
-                                                    <div className="relative h-28 w-full overflow-hidden border-b border-border bg-surface-subtle">
-                                                        <PdfThumbnail
-                                                            cacheKey={item.id}
-                                                            src={getMediaFileUrl(item.id, item.fileUrl, false)}
-                                                        />
-                                                        <div className="absolute left-2.5 top-2.5 flex flex-wrap items-center gap-1.5">
-                                                            <Badge variant="primary" className="uppercase shadow-sm">
-                                                                PDF
-                                                            </Badge>
-                                                            {showStatusBadge && (
-                                                                <Badge variant={STATUS_META[status].variant} dot className="shadow-sm">
-                                                                    {STATUS_META[status].label}
-                                                                </Badge>
-                                                            )}
+                                                    <PdfThumbnail
+                                                        cacheKey={item.id}
+                                                        src={getMediaFileUrl(item.id, item.fileUrl, false)}
+                                                    />
+                                                ) : isDocument ? (
+                                                    <div className="flex h-full w-full items-center justify-center bg-surface-subtle/70">
+                                                        <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-primary/15 bg-primary-soft text-primary">
+                                                            <DocIcon className="h-6 w-6" strokeWidth={1.75} aria-hidden="true" />
                                                         </div>
                                                     </div>
                                                 ) : (
-                                                    <div className="flex items-start justify-between gap-2 p-3 pb-1">
-                                                        <div className="flex flex-wrap items-center gap-1.5">
-                                                            <Badge variant="primary" className="uppercase">
+                                                    <Image
+                                                        src={item.url}
+                                                        alt={friendlyTitle}
+                                                        fill
+                                                        unoptimized
+                                                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                                                    />
+                                                )}
+
+                                                {/* Top-left badges: type pill for documents + status ONLY for pending/processing/failed */}
+                                                {(isDocument || showStatusBadge) && (
+                                                    <div className="absolute left-2.5 top-2.5 flex max-w-[calc(100%-3.25rem)] flex-wrap items-center gap-1.5">
+                                                        {isDocument && (
+                                                            <Badge variant="primary" className="border border-primary/20 uppercase">
                                                                 {sourceType}
                                                             </Badge>
-                                                            {showStatusBadge && (
-                                                                <Badge variant={STATUS_META[status].variant} dot>
-                                                                    {STATUS_META[status].label}
-                                                                </Badge>
-                                                            )}
-                                                        </div>
+                                                        )}
+                                                        {showStatusBadge && (
+                                                            <Badge
+                                                                variant={STATUS_META[status].variant}
+                                                                className="border border-border/60"
+                                                            >
+                                                                {STATUS_META[status].label}
+                                                            </Badge>
+                                                        )}
                                                     </div>
                                                 )}
+                                            </div>
 
-                                                <div className={`flex flex-1 flex-col justify-center px-3 ${sourceType === "pdf" ? "py-2.5 text-left" : "items-center py-2 text-center"}`}>
-                                                    {sourceType !== "pdf" && (
-                                                        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary-soft text-primary">
-                                                            <DocIcon className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-                                                        </div>
-                                                    )}
-                                                    <p className={`${sourceType === "pdf" ? "" : "mt-2 "}line-clamp-2 w-full text-xs font-semibold text-ink`}>
-                                                        {item.caption?.trim() || item.fileName}
-                                                    </p>
-                                                    <span className="mt-1 font-mono text-[11px] tabular-nums text-ink-muted">
-                                                        {item.truncated
-                                                            ? `${processedPages}/${totalPages} pages`
-                                                            : `${totalPages} ${totalPages === 1 ? "page" : "pages"}`}
+                                            {/* Harmonized footer */}
+                                            <div className="flex flex-1 flex-col justify-between gap-1.5 p-3">
+                                                <p className="line-clamp-1 text-xs font-semibold text-ink">
+                                                    {friendlyTitle}
+                                                </p>
+                                                <div className="flex items-center justify-between gap-2 font-mono text-[11px] tabular-nums text-ink-muted">
+                                                    <span>
+                                                        {isDocument
+                                                            ? item.truncated
+                                                                ? `${processedPages}/${totalPages} pages`
+                                                                : `${totalPages} ${totalPages === 1 ? "page" : "pages"}`
+                                                            : relativeTime(item.createdAt)}
                                                     </span>
                                                 </div>
-
-                                                {item.truncated && status !== "failed" && (
-                                                    <div
-                                                        onClick={(e) => e.stopPropagation()}
-                                                        className="border-t border-warning/30 bg-warning-soft px-2.5 py-2 text-[11px] leading-snug text-warning"
-                                                    >
-                                                        <span>
-                                                            Indexed{" "}
-                                                            <span className="font-mono tabular-nums font-semibold">
-                                                                {processedPages}/{totalPages}
-                                                            </span>{" "}
-                                                            pages —{" "}
-                                                        </span>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() =>
-                                                                window.dispatchEvent(
-                                                                    new CustomEvent("open-upgrade-modal", {
-                                                                        detail: {
-                                                                            quotaType: "documents",
-                                                                            message: `Indexed ${processedPages}/${totalPages} pages. Upgrade to Pro to index the rest.`,
-                                                                        },
-                                                                    }),
-                                                                )
-                                                            }
-                                                            className="font-semibold underline hover:text-ink cursor-pointer"
-                                                        >
-                                                            Upgrade to Pro to index the rest
-                                                        </button>
-                                                    </div>
-                                                )}
-                                            </>
-                                        ) : (
-                                            <>
-                                                {/* Image */}
-                                                <Image
-                                                    src={item.url}
-                                                    alt={item.caption || "Lecture note"}
-                                                    fill
-                                                    unoptimized
-                                                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                                                />
-
-                                                {/* Subtle hover gradient */}
-                                                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-black/0 to-black/20 opacity-0 transition-opacity group-hover:opacity-100" />
-
-                                                {/* Status badge ONLY for pending, processing, or failed */}
-                                                {showStatusBadge && (
-                                                    <Badge
-                                                        variant={STATUS_META[status].variant}
-                                                        dot
-                                                        className="absolute left-2.5 top-2.5 shadow-sm backdrop-blur-md"
-                                                    >
-                                                        {STATUS_META[status].label}
-                                                    </Badge>
-                                                )}
-                                            </>
-                                        )}
+                                            </div>
+                                        </button>
 
                                         {/* Top-right actions: Dropdown on Desktop, BottomSheet on Mobile */}
                                         <div className="absolute right-2 top-2 z-20">
@@ -417,42 +420,50 @@ export default function SubjectDetailPage() {
                                                         setActionMedia(item);
                                                     }
                                                 }}
-                                                className="rounded-full bg-surface/90 p-1.5 text-ink shadow-sm backdrop-blur-md transition-opacity hover:bg-surface active:bg-surface md:opacity-0 md:group-hover:opacity-100 cursor-pointer"
+                                                className={`flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface/95 text-ink shadow-sm transition-opacity duration-150 hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 cursor-pointer ${
+                                                    menuMediaId === item.id ? "md:opacity-100" : ""
+                                                }`}
                                                 title="Options"
                                                 aria-label={isDocument ? "Document options" : "Photo options"}
+                                                aria-expanded={menuMediaId === item.id}
+                                                aria-haspopup="menu"
                                             >
                                                 <MoreVertical className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                                             </button>
 
                                             {menuMediaId === item.id && (
                                                 <div
+                                                    role="menu"
                                                     onClick={(e) => e.stopPropagation()}
-                                                    className="absolute right-0 top-8 z-30 w-44 rounded-xl border border-border bg-surface py-1 text-left shadow-md"
+                                                    className="absolute right-0 top-9 z-30 w-44 rounded-xl border border-border bg-surface py-1 text-left shadow-md"
                                                 >
                                                     <button
                                                         type="button"
+                                                        role="menuitem"
                                                         onClick={() => {
                                                             setPreviewMedia(item);
                                                             setMenuMediaId(null);
                                                         }}
-                                                        className="flex w-full items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-hover cursor-pointer"
+                                                        className="flex w-full items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none cursor-pointer"
                                                     >
                                                         <Eye className="h-3.5 w-3.5 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
                                                         {isDocument ? "View details" : "View fullscreen"}
                                                     </button>
                                                     <button
                                                         type="button"
+                                                        role="menuitem"
                                                         onClick={() => {
                                                             setMoveMedia(item);
                                                             setMenuMediaId(null);
                                                         }}
-                                                        className="flex w-full items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-hover cursor-pointer"
+                                                        className="flex w-full items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none cursor-pointer"
                                                     >
                                                         <FolderInput className="h-3.5 w-3.5 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
                                                         Move to subject
                                                     </button>
                                                     <button
                                                         type="button"
+                                                        role="menuitem"
                                                         onClick={() => {
                                                             const targetUrl = isDocument
                                                                 ? getMediaFileUrl(item.id, item.fileUrl, true)
@@ -460,19 +471,20 @@ export default function SubjectDetailPage() {
                                                             window.open(targetUrl, "_blank");
                                                             setMenuMediaId(null);
                                                         }}
-                                                        className="flex w-full items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-hover cursor-pointer"
+                                                        className="flex w-full items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none cursor-pointer"
                                                     >
                                                         <Download className="h-3.5 w-3.5 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
                                                         {isDocument ? "Download file" : "Download image"}
                                                     </button>
                                                     <button
                                                         type="button"
+                                                        role="menuitem"
                                                         disabled={isDeleting[item.id]}
                                                         onClick={() => {
-                                                            handleDelete(item.id);
+                                                            handleDelete(item.id, isDocument);
                                                             setMenuMediaId(null);
                                                         }}
-                                                        className="flex w-full items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-danger transition-colors hover:bg-danger-soft disabled:opacity-50 cursor-pointer"
+                                                        className="flex w-full items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-danger transition-colors hover:bg-danger-soft focus-visible:bg-danger-soft focus-visible:outline-none disabled:opacity-50 cursor-pointer"
                                                     >
                                                         <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                                                         {isDocument ? "Delete file" : "Delete photo"}
@@ -481,25 +493,14 @@ export default function SubjectDetailPage() {
                                             )}
                                         </div>
 
-                                        {/* Caption overlay for images (hidden if failed bar sits at bottom) */}
-                                        {!isDocument && item.caption && status !== "failed" && (
-                                            <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent p-3 pt-6">
-                                                <p className="truncate text-xs font-medium text-white drop-shadow-sm">
-                                                    {item.caption}
-                                                </p>
-                                            </div>
-                                        )}
-
                                         {/* Error + retry bar for failed items */}
-                                        {status === "failed" && (
+                                        {status === "failed" ? (
                                             <div
                                                 onClick={(e) => e.stopPropagation()}
-                                                className={`${
-                                                    isDocument ? "" : "absolute inset-x-0 bottom-0 "
-                                                }flex items-center justify-between gap-2 bg-danger/95 p-2.5 text-white backdrop-blur-sm`}
+                                                className="flex items-center justify-between gap-2 rounded-b-[11px] border-t border-danger/25 bg-danger-soft px-3 py-2 text-danger-ink"
                                             >
                                                 <span
-                                                    className="flex-1 truncate text-[11px] font-medium"
+                                                    className="min-w-0 flex-1 truncate text-[11px] font-medium"
                                                     title={item.ocrError || item.embeddingError || "Processing failed"}
                                                 >
                                                     {item.ocrError || item.embeddingError || "Processing failed"}
@@ -508,12 +509,41 @@ export default function SubjectDetailPage() {
                                                     type="button"
                                                     onClick={() => handleRetry(item.id)}
                                                     disabled={isRetrying[item.id]}
-                                                    className="shrink-0 rounded bg-surface px-2.5 py-1 text-[11px] font-bold text-danger transition-colors hover:bg-surface/90 active:scale-95 disabled:opacity-50 cursor-pointer"
+                                                    className="shrink-0 rounded-md border border-danger/30 bg-surface px-2.5 py-1 text-[11px] font-semibold text-danger transition-colors hover:bg-surface/80 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/30 disabled:opacity-50 cursor-pointer"
                                                 >
                                                     {isRetrying[item.id] ? "…" : "Retry"}
                                                 </button>
                                             </div>
-                                        )}
+                                        ) : isDocument && item.truncated ? (
+                                            <div
+                                                onClick={(e) => e.stopPropagation()}
+                                                className="rounded-b-[11px] border-t border-warning/30 bg-warning-soft px-3 py-2 text-[11px] leading-snug text-warning"
+                                            >
+                                                <span>
+                                                    Indexed{" "}
+                                                    <span className="font-mono font-semibold tabular-nums">
+                                                        {processedPages}/{totalPages}
+                                                    </span>{" "}
+                                                    pages —{" "}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        window.dispatchEvent(
+                                                            new CustomEvent("open-upgrade-modal", {
+                                                                detail: {
+                                                                    quotaType: "documents",
+                                                                    message: `Indexed ${processedPages}/${totalPages} pages. Upgrade to Pro to index the rest.`,
+                                                                },
+                                                            }),
+                                                        )
+                                                    }
+                                                    className="font-semibold underline hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 rounded cursor-pointer"
+                                                >
+                                                    Upgrade to Pro to index the rest
+                                                </button>
+                                            </div>
+                                        ) : null}
                                     </div>
                                 );
                             })}
@@ -522,18 +552,19 @@ export default function SubjectDetailPage() {
 
                     {/* Empty state */}
                     {!isLoading && media.length === 0 && (
-                        <div className="mt-16 flex flex-col items-center text-center">
-                            <div className="flex h-14 w-14 items-center justify-center rounded-xl border border-border bg-primary-soft text-primary">
-                                <ImageIcon className="h-6 w-6" strokeWidth={1.75} aria-hidden="true" />
+                        <div className="mt-10 flex flex-col items-center justify-center rounded-xl border border-border bg-surface px-6 py-14 text-center">
+                            <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-primary/15 bg-primary-soft text-primary">
+                                <ImageIcon className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
                             </div>
-                            <h3 className="mt-4 text-base font-semibold text-ink">No photos yet</h3>
-                            <p className="mt-1 text-sm text-ink-secondary">
-                                Upload your first lecture image to get started.
+                            <h3 className="mt-4 text-base font-semibold text-ink">No materials yet</h3>
+                            <p className="mt-1 max-w-sm text-sm text-ink-secondary">
+                                Upload your first lecture photo or document to study with Ask AI.
                             </p>
                             <Button
                                 onClick={() => router.push("/dashboard/upload")}
-                                className="mt-4"
+                                className="mt-5"
                             >
+                                <Plus className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                                 Upload now
                             </Button>
                         </div>
@@ -541,8 +572,18 @@ export default function SubjectDetailPage() {
 
                     {/* No filtered results */}
                     {!isLoading && media.length > 0 && filtered.length === 0 && (
-                        <div className="mt-16 text-center text-sm text-ink-muted">
-                            No photos with status &ldquo;{filter}&rdquo;.
+                        <div className="mt-10 flex flex-col items-center justify-center rounded-xl border border-border bg-surface px-6 py-10 text-center">
+                            <p className="text-sm font-medium text-ink-secondary">
+                                No items match &ldquo;{filter}&rdquo;.
+                            </p>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="mt-3"
+                                onClick={() => setFilter("all")}
+                            >
+                                Show all items
+                            </Button>
                         </div>
                     )}
                 </div>
@@ -608,7 +649,7 @@ export default function SubjectDetailPage() {
                                 type="button"
                                 disabled={isDeleting[actionMedia.id]}
                                 onClick={() => {
-                                    handleDelete(actionMedia.id);
+                                    handleDelete(actionMedia.id, isActionDoc);
                                     setActionMedia(null);
                                 }}
                                 className="flex w-full items-center gap-3 rounded-xl px-4 py-3.5 text-[15px] font-medium text-danger transition-colors hover:bg-danger-soft disabled:opacity-50 cursor-pointer"
@@ -625,7 +666,11 @@ export default function SubjectDetailPage() {
             <BottomSheet
                 open={!!moveMedia}
                 onClose={() => !isMoving && setMoveMedia(null)}
-                title="Move photo to subject"
+                title={
+                    moveMedia && (moveMedia.sourceType ?? inferSourceType(moveMedia.fileName, moveMedia.contentType)) !== "image"
+                        ? "Move document to subject"
+                        : "Move photo to subject"
+                }
             >
                 {moveMedia && (
                     <div className="space-y-1.5 px-4 py-2">
@@ -639,10 +684,6 @@ export default function SubjectDetailPage() {
                                     onClick={() => void handleMoveToSubject(moveMedia.id, target.id)}
                                     className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-4 py-2.5 text-left text-sm font-medium text-ink transition-colors hover:bg-surface-hover disabled:opacity-50 cursor-pointer"
                                 >
-                                    <span
-                                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                                        style={{ backgroundColor: target.colorHex || "#0050cb" }}
-                                    />
                                     <span className="min-w-0 flex-1 truncate">{target.name}</span>
                                 </button>
                             ))}
@@ -652,7 +693,6 @@ export default function SubjectDetailPage() {
                             onClick={() => void handleMoveToSubject(moveMedia.id, null)}
                             className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-4 py-2.5 text-left text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-hover disabled:opacity-50 cursor-pointer"
                         >
-                            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-border-strong" />
                             <span className="min-w-0 flex-1 truncate">Move to Unsorted</span>
                         </button>
                     </div>

@@ -54,9 +54,21 @@ function formatStorage(bytes: number): string {
     return `${val >= 10 || val === 0 ? Math.round(val) : val.toFixed(1)} MB`;
 }
 
-function calcUsagePercent(used: number, limit: number): number {
+function calcRawPercent(used: number, limit: number): number {
     if (limit <= 0) return 0;
-    return Math.min(100, Math.round((used / limit) * 100));
+    return (used / limit) * 100;
+}
+
+function getUsageBarColor(rawPercent: number): string {
+    if (rawPercent >= 100) return "bg-danger";
+    if (rawPercent >= 80) return "bg-warning";
+    return "bg-primary";
+}
+
+function getUsageTextColor(rawPercent: number): string {
+    if (rawPercent >= 100) return "text-danger";
+    if (rawPercent >= 80) return "text-warning";
+    return "text-ink";
 }
 
 export default function ProfilePage() {
@@ -296,10 +308,22 @@ export default function ProfilePage() {
 
     return (
         <div className="mx-auto max-w-5xl px-4 py-6 md:px-8 md:py-8">
-            <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-ink">Profile</h1>
-            <p className="mt-1 text-sm text-ink-secondary">
-                Manage your account information and preferences.
-            </p>
+            <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                    <h1 className="text-2xl font-bold tracking-tight text-ink">Profile</h1>
+                    <p className="mt-1 text-sm text-ink-secondary">
+                        Manage your account information and preferences.
+                    </p>
+                </div>
+                {billingSummary && (
+                    <Badge
+                        variant={billingSummary.tier === "pro" ? "pro" : "primary"}
+                        className="shrink-0 uppercase"
+                    >
+                        {formatPlanLabel(billingSummary)}
+                    </Badge>
+                )}
+            </div>
 
             {/* Alerts */}
             {error && (
@@ -323,267 +347,163 @@ export default function ProfilePage() {
 
             {/* 2-Column Workspace */}
             <div className="mt-6 grid items-start gap-6 lg:grid-cols-12">
-                {/* Left Column: Avatar & Account Info */}
-                <form onSubmit={handleSave} className="space-y-5 lg:col-span-5">
-                    <Card className="p-5">
-                        <h2 className="text-[15px] font-semibold text-ink">Profile Photo</h2>
-                        <p className="mt-0.5 text-[13px] text-ink-muted">
-                            Tap your avatar to upload a new photo.
-                        </p>
+                {/* Left Column: Account Info + Security */}
+                <div className="space-y-6 lg:col-span-6">
+                    <form onSubmit={handleSave}>
+                        <Card className="p-5 md:p-6">
+                            <h2 className="text-[15px] font-semibold text-ink">Account Info</h2>
+                            <p className="mt-0.5 text-[13px] text-ink-muted">
+                                Update your avatar and display name.
+                            </p>
 
-                        <div className="mt-4 flex items-center gap-4">
-                            <button
-                                type="button"
-                                onClick={() => fileInputRef.current?.click()}
-                                disabled={isUploading}
-                                aria-label="Upload profile photo"
-                                className="group relative h-20 w-20 shrink-0 overflow-hidden rounded-full ring-4 ring-primary-soft hover:ring-primary/30 transition-all active:scale-95 cursor-pointer"
-                            >
-                                {previewUrl ? (
-                                    <Image
-                                        src={previewUrl}
-                                        alt="Avatar"
-                                        width={80}
-                                        height={80}
-                                        unoptimized
-                                        className="h-full w-full object-cover"
-                                    />
-                                ) : (
-                                    <div className="flex h-full w-full items-center justify-center bg-primary text-3xl font-bold text-white">
-                                        {profile.displayName?.[0]?.toUpperCase() ?? "U"}
-                                    </div>
-                                )}
-
-                                <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity">
-                                    {isUploading ? (
-                                        <Loader2
-                                            className="h-5 w-5 animate-spin text-white"
-                                            strokeWidth={1.75}
+                            {/* Avatar row */}
+                            <div className="mt-4 flex items-center gap-4 border-b border-border pb-5">
+                                <button
+                                    type="button"
+                                    onClick={() => fileInputRef.current?.click()}
+                                    disabled={isUploading}
+                                    aria-label="Upload profile photo"
+                                    className="group relative h-20 w-20 shrink-0 overflow-hidden rounded-full ring-2 ring-border transition-all hover:ring-primary/40 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 cursor-pointer"
+                                >
+                                    {previewUrl ? (
+                                        <Image
+                                            src={previewUrl}
+                                            alt="Avatar"
+                                            width={80}
+                                            height={80}
+                                            unoptimized
+                                            className="h-full w-full object-cover"
                                         />
                                     ) : (
-                                        <>
-                                            <Upload
-                                                className="h-4 w-4 text-white"
-                                                strokeWidth={2}
-                                            />
-                                            <span className="mt-1 text-[10px] font-bold text-white">
-                                                Upload
-                                            </span>
-                                        </>
-                                    )}
-                                </div>
-                            </button>
-
-                            <div className="min-w-0">
-                                <p className="truncate text-[15px] font-bold text-ink">
-                                    {profile.displayName}
-                                </p>
-                                <p className="truncate text-[13px] text-ink-muted">
-                                    {profile.email}
-                                </p>
-                                <Badge
-                                    variant={tierLabel === "pro" ? "pro" : "primary"}
-                                    className="mt-2 uppercase"
-                                >
-                                    {tierLabel}
-                                </Badge>
-                            </div>
-                        </div>
-
-                        {isUploading && (
-                            <div className="mt-4 flex items-center gap-2 rounded-lg bg-surface-subtle px-3 py-2 text-[13px] text-ink-secondary">
-                                <Loader2
-                                    className="h-4 w-4 shrink-0 animate-spin text-primary"
-                                    strokeWidth={1.75}
-                                />
-                                <span>Uploading…</span>
-                            </div>
-                        )}
-                        {avatarUrl && !isUploading && avatarUrl !== (profile?.avatarUrl || "") && (
-                            <div className="mt-4 flex items-center gap-2 rounded-lg bg-success-soft px-3 py-2 text-[13px] text-success">
-                                <Check className="h-4 w-4 shrink-0" strokeWidth={2} />
-                                <span>Image uploaded successfully! Click &quot;Save changes&quot; to apply.</span>
-                            </div>
-                        )}
-
-                        <input
-                            ref={fileInputRef}
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            onChange={handleFileChange}
-                        />
-                        <p className="mt-3 text-[11px] text-ink-muted">
-                            JPG, PNG, WebP · Max 5MB · 1:1 aspect ratio recommended
-                        </p>
-                    </Card>
-
-                    <Card className="p-5 space-y-4">
-                        <h2 className="text-[15px] font-semibold text-ink">Account Info</h2>
-
-                        <div>
-                            <label className="block text-sm font-medium text-ink-secondary">
-                                Display Name
-                            </label>
-                            <Input
-                                value={displayName}
-                                onChange={(e) => setDisplayName(e.target.value)}
-                                className="mt-1.5"
-                                placeholder="Your full name"
-                            />
-                        </div>
-
-                        <div>
-                            <label className="block text-sm font-medium text-ink-secondary">
-                                Email Address
-                            </label>
-                            <Input
-                                value={profile.email}
-                                disabled
-                                className="mt-1.5 border-border bg-surface-subtle text-ink-muted"
-                            />
-                            <p className="mt-1.5 text-xs text-ink-muted">
-                                Email address cannot be changed.
-                            </p>
-                        </div>
-
-                        <Button
-                            type="submit"
-                            variant="primary"
-                            size="lg"
-                            loading={isSaving}
-                            disabled={isSaving || isUploading || !displayName.trim() || !isDirty}
-                            className="w-full"
-                        >
-                            {isSaving ? "Saving…" : "Save changes"}
-                        </Button>
-                    </Card>
-                </form>
-
-                {/* Right Column: Billing & Usage + Password */}
-                <div className="lg:col-span-7 space-y-6">
-                    <Card className="p-5 md:p-6 space-y-5">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div>
-                                <div className="flex items-center gap-2">
-                                    <h2 className="text-[15px] font-semibold text-ink">
-                                        Billing &amp; Usage
-                                    </h2>
-                                    {billingSummary && (
-                                        <Badge
-                                            variant={
-                                                billingSummary.tier === "pro" ? "pro" : "primary"
-                                            }
-                                        >
-                                            {formatPlanLabel(billingSummary)}
-                                        </Badge>
-                                    )}
-                                </div>
-                                {billingSummary?.tier === "pro" &&
-                                formatExpiryDate(billingSummary.expiresAt) ? (
-                                    <p className="mt-1 text-[13px] text-ink-muted">
-                                        Valid until {formatExpiryDate(billingSummary.expiresAt)}
-                                    </p>
-                                ) : (
-                                    <p className="mt-1 text-[13px] text-ink-muted">
-                                        Monthly quotas reset on the 1st of each month.
-                                    </p>
-                                )}
-                            </div>
-
-                            <Button
-                                type="button"
-                                variant="primary"
-                                size="sm"
-                                onClick={() =>
-                                    window.dispatchEvent(new CustomEvent("open-upgrade-modal"))
-                                }
-                            >
-                                <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} />
-                                {billingSummary?.tier === "pro"
-                                    ? "Renew / Extend Pro"
-                                    : "Upgrade to Pro"}
-                            </Button>
-                        </div>
-
-                        {billingSummary ? (
-                            <div className="space-y-4">
-                                {[
-                                    {
-                                        label: "Photos this month",
-                                        valueLabel: `${billingSummary.photosUsed} / ${billingSummary.photosLimit}`,
-                                        percent: calcUsagePercent(
-                                            billingSummary.photosUsed,
-                                            billingSummary.photosLimit
-                                        ),
-                                    },
-                                    {
-                                        label: "Documents this month",
-                                        valueLabel: `${billingSummary.documentsUsed ?? 0} / ${billingSummary.documentsLimit ?? 5}`,
-                                        percent: calcUsagePercent(
-                                            billingSummary.documentsUsed ?? 0,
-                                            billingSummary.documentsLimit ?? 5
-                                        ),
-                                    },
-                                    {
-                                        label: "AI questions this month",
-                                        valueLabel: `${billingSummary.questionsUsed} / ${billingSummary.questionsLimit}`,
-                                        percent: calcUsagePercent(
-                                            billingSummary.questionsUsed,
-                                            billingSummary.questionsLimit
-                                        ),
-                                    },
-                                    {
-                                        label: "Storage",
-                                        valueLabel: `${formatStorage(
-                                            billingSummary.storageUsedBytes
-                                        )} / ${formatStorage(billingSummary.storageQuotaBytes)}`,
-                                        percent: calcUsagePercent(
-                                            billingSummary.storageUsedBytes,
-                                            billingSummary.storageQuotaBytes
-                                        ),
-                                    },
-                                ].map((item) => {
-                                    const barColor =
-                                        item.percent >= 90
-                                            ? "bg-danger"
-                                            : item.percent >= 75
-                                            ? "bg-warning"
-                                            : "bg-primary";
-                                    return (
-                                        <div key={item.label} className="space-y-1.5">
-                                            <div className="flex items-center justify-between text-[13px]">
-                                                <span className="font-medium text-ink-secondary">
-                                                    {item.label}
-                                                </span>
-                                                <span className="font-mono tabular-nums font-semibold text-ink">
-                                                    {item.valueLabel}
-                                                </span>
-                                            </div>
-                                            <div className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
-                                                <div
-                                                    className={`h-full rounded-full transition-all duration-300 ${barColor}`}
-                                                    style={{ width: `${item.percent}%` }}
-                                                />
-                                            </div>
+                                        <div className="flex h-full w-full items-center justify-center bg-primary text-2xl font-bold text-white">
+                                            {profile.displayName?.[0]?.toUpperCase() ?? "U"}
                                         </div>
-                                    );
-                                })}
+                                    )}
+
+                                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-ink/50 opacity-0 transition-opacity group-hover:opacity-100">
+                                        {isUploading ? (
+                                            <Loader2
+                                                className="h-5 w-5 animate-spin text-white"
+                                                strokeWidth={1.75}
+                                                aria-hidden="true"
+                                            />
+                                        ) : (
+                                            <>
+                                                <Upload
+                                                    className="h-4 w-4 text-white"
+                                                    strokeWidth={2}
+                                                    aria-hidden="true"
+                                                />
+                                                <span className="mt-1 text-[10px] font-semibold text-white">
+                                                    Upload
+                                                </span>
+                                            </>
+                                        )}
+                                    </div>
+                                </button>
+
+                                <div className="min-w-0 flex-1">
+                                    <p className="truncate text-[15px] font-semibold text-ink">
+                                        {profile.displayName}
+                                    </p>
+                                    <p className="truncate text-[13px] text-ink-muted">
+                                        {profile.email}
+                                    </p>
+                                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                                        <Badge
+                                            variant={tierLabel === "pro" ? "pro" : "primary"}
+                                            className="uppercase"
+                                        >
+                                            {tierLabel}
+                                        </Badge>
+                                        <span className="text-[11px] text-ink-muted">
+                                            JPG, PNG, WebP · Max 5MB
+                                        </span>
+                                    </div>
+                                </div>
                             </div>
-                        ) : (
-                            <div className="animate-pulse space-y-3">
-                                <div className="h-4 w-full rounded bg-surface-subtle" />
-                                <div className="h-4 w-full rounded bg-surface-subtle" />
-                                <div className="h-4 w-full rounded bg-surface-subtle" />
+
+                            {isUploading && (
+                                <div className="mt-4 flex items-center gap-2 rounded-lg border border-border bg-surface-subtle px-3 py-2 text-[13px] text-ink-secondary">
+                                    <Loader2
+                                        className="h-4 w-4 shrink-0 animate-spin text-primary"
+                                        strokeWidth={1.75}
+                                        aria-hidden="true"
+                                    />
+                                    <span>Uploading…</span>
+                                </div>
+                            )}
+                            {avatarUrl && !isUploading && avatarUrl !== (profile?.avatarUrl || "") && (
+                                <div className="mt-4 flex items-center gap-2 rounded-lg border border-success/25 bg-success-soft px-3 py-2 text-[13px] text-success">
+                                    <Check className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+                                    <span>Image uploaded! Click &quot;Save changes&quot; to apply.</span>
+                                </div>
+                            )}
+
+                            <input
+                                ref={fileInputRef}
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={handleFileChange}
+                            />
+
+                            <div className="mt-5 space-y-4">
+                                <div>
+                                    <label
+                                        htmlFor="profile-display-name"
+                                        className="block text-sm font-medium text-ink-secondary"
+                                    >
+                                        Display Name
+                                    </label>
+                                    <Input
+                                        id="profile-display-name"
+                                        value={displayName}
+                                        onChange={(e) => setDisplayName(e.target.value)}
+                                        className="mt-1.5"
+                                        placeholder="Your full name"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label
+                                        htmlFor="profile-email-address"
+                                        className="block text-sm font-medium text-ink-secondary"
+                                    >
+                                        Email Address
+                                    </label>
+                                    <Input
+                                        id="profile-email-address"
+                                        value={profile.email}
+                                        disabled
+                                        className="mt-1.5 border-border bg-surface-subtle text-ink-muted"
+                                    />
+                                    <p className="mt-1.5 text-xs text-ink-muted">
+                                        Email address cannot be changed.
+                                    </p>
+                                </div>
+
+                                <div className="pt-1">
+                                    <Button
+                                        type="submit"
+                                        variant="primary"
+                                        size="md"
+                                        loading={isSaving}
+                                        disabled={isSaving || isUploading || !displayName.trim() || !isDirty}
+                                        className="w-full sm:w-auto"
+                                    >
+                                        {isSaving ? "Saving…" : "Save changes"}
+                                    </Button>
+                                </div>
                             </div>
-                        )}
-                    </Card>
+                        </Card>
+                    </form>
 
                     <Card className="p-5 md:p-6">
                         <div className="flex flex-wrap items-start justify-between gap-2">
                             <div>
                                 <div className="flex items-center gap-2">
-                                    <KeyRound className="h-4 w-4 text-primary" strokeWidth={1.75} />
+                                    <KeyRound className="h-4 w-4 text-primary" strokeWidth={1.75} aria-hidden="true" />
                                     <h2 className="text-[15px] font-semibold text-ink">
                                         {profile.hasPassword ? "Change Password" : "Set Password"}
                                     </h2>
@@ -601,13 +521,13 @@ export default function ProfilePage() {
 
                         {passwordError && (
                             <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-xs text-danger-ink">
-                                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" strokeWidth={1.75} />
+                                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" strokeWidth={1.75} aria-hidden="true" />
                                 <span>{passwordError}</span>
                             </div>
                         )}
                         {passwordSuccess && (
                             <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-success/25 bg-success-soft px-3.5 py-2.5 text-xs text-success">
-                                <Check className="h-4 w-4 shrink-0" strokeWidth={2} />
+                                <Check className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
                                 <span>{passwordSuccess}</span>
                             </div>
                         )}
@@ -615,10 +535,14 @@ export default function ProfilePage() {
                         <form onSubmit={handlePasswordSubmit} className="mt-4 space-y-3.5">
                             {profile.hasPassword && (
                                 <div>
-                                    <label className="block text-sm font-medium text-ink-secondary">
+                                    <label
+                                        htmlFor="current-password-input"
+                                        className="block text-sm font-medium text-ink-secondary"
+                                    >
                                         Current Password
                                     </label>
                                     <Input
+                                        id="current-password-input"
                                         type="password"
                                         required
                                         value={currentPassword}
@@ -632,10 +556,14 @@ export default function ProfilePage() {
 
                             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                                 <div>
-                                    <label className="block text-sm font-medium text-ink-secondary">
+                                    <label
+                                        htmlFor="new-password-input"
+                                        className="block text-sm font-medium text-ink-secondary"
+                                    >
                                         New Password
                                     </label>
                                     <Input
+                                        id="new-password-input"
                                         type="password"
                                         required
                                         minLength={8}
@@ -647,10 +575,14 @@ export default function ProfilePage() {
                                     />
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-medium text-ink-secondary">
+                                    <label
+                                        htmlFor="confirm-password-input"
+                                        className="block text-sm font-medium text-ink-secondary"
+                                    >
                                         Confirm Password
                                     </label>
                                     <Input
+                                        id="confirm-password-input"
                                         type="password"
                                         required
                                         minLength={8}
@@ -670,6 +602,7 @@ export default function ProfilePage() {
                                     size="md"
                                     loading={isUpdatingPassword}
                                     disabled={isUpdatingPassword || !newPassword || !confirmPassword}
+                                    className="w-full sm:w-auto"
                                 >
                                     {isUpdatingPassword
                                         ? "Saving…"
@@ -679,6 +612,138 @@ export default function ProfilePage() {
                                 </Button>
                             </div>
                         </form>
+                    </Card>
+                </div>
+
+                {/* Right Column: Billing & Usage */}
+                <div className="lg:col-span-6">
+                    <Card className="p-5 md:p-6 space-y-5">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                                <div className="flex items-center gap-2">
+                                    <h2 className="text-[15px] font-semibold text-ink">
+                                        Billing &amp; Usage
+                                    </h2>
+                                    {billingSummary && (
+                                        <Badge
+                                            variant={
+                                                billingSummary.tier === "pro" ? "pro" : "primary"
+                                            }
+                                        >
+                                            {formatPlanLabel(billingSummary)}
+                                        </Badge>
+                                    )}
+                                </div>
+                                <p className="mt-0.5 text-[13px] text-ink-muted">
+                                    {billingSummary?.tier === "pro" &&
+                                    formatExpiryDate(billingSummary.expiresAt)
+                                        ? `Valid until ${formatExpiryDate(billingSummary.expiresAt)}`
+                                        : "Monthly quotas reset on the 1st of each month."}
+                                </p>
+                            </div>
+
+                            <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                onClick={() =>
+                                    window.dispatchEvent(new CustomEvent("open-upgrade-modal"))
+                                }
+                            >
+                                <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                {billingSummary?.tier === "pro"
+                                    ? "Renew / Extend Pro"
+                                    : "Upgrade to Pro"}
+                            </Button>
+                        </div>
+
+                        {billingSummary ? (
+                            <div className="divide-y divide-border rounded-xl border border-border bg-canvas/60">
+                                {[
+                                    {
+                                        label: "Photos this month",
+                                        valueLabel: `${billingSummary.photosUsed} / ${billingSummary.photosLimit}`,
+                                        rawPercent: calcRawPercent(
+                                            billingSummary.photosUsed,
+                                            billingSummary.photosLimit
+                                        ),
+                                    },
+                                    {
+                                        label: "Documents this month",
+                                        valueLabel: `${billingSummary.documentsUsed ?? 0} / ${billingSummary.documentsLimit ?? 5}`,
+                                        rawPercent: calcRawPercent(
+                                            billingSummary.documentsUsed ?? 0,
+                                            billingSummary.documentsLimit ?? 5
+                                        ),
+                                    },
+                                    {
+                                        label: "AI questions this month",
+                                        valueLabel: `${billingSummary.questionsUsed} / ${billingSummary.questionsLimit}`,
+                                        rawPercent: calcRawPercent(
+                                            billingSummary.questionsUsed,
+                                            billingSummary.questionsLimit
+                                        ),
+                                    },
+                                    {
+                                        label: "Storage",
+                                        valueLabel: `${formatStorage(
+                                            billingSummary.storageUsedBytes
+                                        )} / ${formatStorage(billingSummary.storageQuotaBytes)}`,
+                                        rawPercent: calcRawPercent(
+                                            billingSummary.storageUsedBytes,
+                                            billingSummary.storageQuotaBytes
+                                        ),
+                                    },
+                                ].map((item) => {
+                                    const barWidth = Math.min(100, Math.round(item.rawPercent));
+                                    const barColor = getUsageBarColor(item.rawPercent);
+                                    const textColor = getUsageTextColor(item.rawPercent);
+                                    return (
+                                        <div key={item.label} className="space-y-2 p-4">
+                                            <div className="flex items-center justify-between gap-3 text-[13px]">
+                                                <span className="font-medium text-ink-secondary">
+                                                    {item.label}
+                                                </span>
+                                                <span className={`font-mono text-xs font-semibold tabular-nums ${textColor}`}>
+                                                    {item.valueLabel}
+                                                </span>
+                                            </div>
+                                            <div
+                                                role="progressbar"
+                                                aria-label={item.label}
+                                                aria-valuenow={barWidth}
+                                                aria-valuemin={0}
+                                                aria-valuemax={100}
+                                                className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle"
+                                            >
+                                                <div
+                                                    className={`h-full rounded-full transition-all duration-300 ${barColor}`}
+                                                    style={{ width: `${barWidth}%` }}
+                                                />
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        ) : (
+                            <div className="divide-y divide-border rounded-xl border border-border bg-canvas/60">
+                                {[...Array(4)].map((_, i) => (
+                                    <div key={i} className="space-y-2 p-4">
+                                        <div className="flex items-center justify-between">
+                                            <div className="h-3.5 w-32 animate-pulse rounded bg-surface-subtle" />
+                                            <div className="h-3.5 w-16 animate-pulse rounded bg-surface-subtle" />
+                                        </div>
+                                        <div className="h-2 w-full animate-pulse rounded-full bg-surface-subtle" />
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
+                        <p className="text-xs leading-relaxed text-ink-muted">
+                            {billingSummary?.tier === "pro"
+                                ? "Pro unlocks higher monthly photo, document, and AI question limits with instant PayOS VietQR renewals."
+                                : "Upgrade to Pro anytime via PayOS VietQR for higher monthly limits and full document indexing."}
+                        </p>
                     </Card>
                 </div>
             </div>

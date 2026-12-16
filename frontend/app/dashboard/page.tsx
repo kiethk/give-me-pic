@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
     ArrowRight,
+    Folder,
     FolderOpen,
     Inbox,
     MoreHorizontal,
@@ -12,6 +13,7 @@ import {
     Plus,
     Search,
     Trash2,
+    X,
 } from "lucide-react";
 import { BottomSheet } from "@/components/BottomSheet";
 import { Badge } from "@/components/ui/Badge";
@@ -29,11 +31,7 @@ import {
     updateSubject,
 } from "@/lib/api-client";
 
-// ── Subject colour options ────────────────────────────────────────────────────
-const SUBJECT_COLORS = [
-    "#0050cb", "#0891b2", "#059669", "#7c3aed",
-    "#db2777", "#ea580c", "#ca8a04", "#374151",
-];
+const DEFAULT_SUBJECT_COLOR = "#0050cb";
 
 // ── Relative time ─────────────────────────────────────────────────────────────
 function relativeTime(iso: string): string {
@@ -61,7 +59,7 @@ function SubjectModal({
     const [form, setForm] = useState<CreateSubjectInput>({
         name: subjectToEdit?.name || "",
         description: subjectToEdit?.description || "",
-        colorHex: subjectToEdit?.colorHex || SUBJECT_COLORS[0],
+        colorHex: subjectToEdit?.colorHex || DEFAULT_SUBJECT_COLOR,
         semester: subjectToEdit?.semester || "",
     });
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -102,18 +100,23 @@ function SubjectModal({
     return (
         <BottomSheet open={true} onClose={onClose} title={subjectToEdit ? "Edit subject" : "New subject"}>
             <div className="px-5 py-2">
-                <p className="text-sm text-ink-muted">Organise your lecture photos by subject.</p>
+                <p className="text-sm text-ink-secondary">
+                    Organize your lecture photos and study documents by subject.
+                </p>
 
                 {error && (
-                    <div className="mt-4 rounded-lg bg-danger-soft px-4 py-2.5 text-sm text-danger-ink">
+                    <div className="mt-4 rounded-lg border border-danger/30 bg-danger-soft px-4 py-2.5 text-sm text-danger-ink">
                         {error}
                     </div>
                 )}
 
                 <form onSubmit={handleSubmit} className="mt-5 space-y-4 pb-4">
                     <div>
-                        <label className="block text-sm font-medium text-ink-secondary">Subject name *</label>
+                        <label htmlFor="subject-name-input" className="block text-sm font-medium text-ink-secondary">
+                            Subject name *
+                        </label>
                         <Input
+                            id="subject-name-input"
                             required
                             value={form.name}
                             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
@@ -123,8 +126,11 @@ function SubjectModal({
                     </div>
 
                     <div>
-                        <label className="block text-sm font-medium text-ink-secondary">Description</label>
+                        <label htmlFor="subject-description-input" className="block text-sm font-medium text-ink-secondary">
+                            Description
+                        </label>
                         <Textarea
+                            id="subject-description-input"
                             value={form.description}
                             onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
                             rows={2}
@@ -134,8 +140,11 @@ function SubjectModal({
                     </div>
 
                     <div>
-                        <label className="block text-sm font-medium text-ink-secondary">Semester</label>
+                        <label htmlFor="subject-semester-input" className="block text-sm font-medium text-ink-secondary">
+                            Semester
+                        </label>
                         <Input
+                            id="subject-semester-input"
                             value={form.semester}
                             onChange={(e) => setForm((f) => ({ ...f, semester: e.target.value }))}
                             placeholder="e.g. 2025-1"
@@ -143,25 +152,7 @@ function SubjectModal({
                         />
                     </div>
 
-                    <div>
-                        <label className="block text-sm font-medium text-ink-secondary">Colour</label>
-                        <div className="mt-2 flex flex-wrap gap-3">
-                            {SUBJECT_COLORS.map((c) => (
-                                <button
-                                    key={c}
-                                    type="button"
-                                    aria-label={`Select color ${c}`}
-                                    onClick={() => setForm((f) => ({ ...f, colorHex: c }))}
-                                    className={`h-8 w-8 rounded-full cursor-pointer transition-transform hover:scale-110 active:scale-95 ${
-                                        form.colorHex === c ? "ring-2 ring-primary ring-offset-2 scale-110" : ""
-                                    }`}
-                                    style={{ backgroundColor: c }}
-                                />
-                            ))}
-                        </div>
-                    </div>
-
-                    <div className="pt-3">
+                    <div className="pt-2">
                         <Button
                             type="submit"
                             size="lg"
@@ -252,72 +243,104 @@ export default function SubjectsPage() {
     }
 
     return (
-        <div className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8">
+        <div className="mx-auto max-w-5xl px-4 py-6 md:px-8 md:py-8">
             {/* Header */}
             <div className="flex items-start justify-between gap-4">
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight text-ink md:text-3xl">Subjects</h1>
+                <div className="min-w-0">
+                    <h1 className="text-2xl font-bold tracking-tight text-ink">Subjects</h1>
                     <p className="mt-1 text-sm text-ink-secondary">
-                        Organize lecture photos and study spaces
+                        Organize lecture photos, slides, and study spaces
                     </p>
                 </div>
-                <Button
-                    onClick={() => { setEditingSubject(null); setShowSubjectModal(true); }}
-                    aria-label="New subject"
-                    className="h-10 w-10 rounded-full p-0 md:h-9 md:w-auto md:rounded-lg md:px-4 shrink-0"
-                >
-                    <Plus className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                    <span className="hidden md:inline">New subject</span>
-                </Button>
+                <div className="flex shrink-0 items-center gap-2">
+                    <Link
+                        href="/dashboard/unsorted"
+                        aria-label={unassignedMedia.length > 0 ? `Unsorted (${unassignedMedia.length})` : "Unsorted"}
+                        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-ink-secondary transition-colors duration-150 hover:border-border-strong hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                    >
+                        <Inbox className="h-3.5 w-3.5 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                        <span>Unsorted</span>
+                        {unassignedMedia.length > 0 && (
+                            <Badge variant="primary" className="font-mono tabular-nums">
+                                {unassignedMedia.length}
+                            </Badge>
+                        )}
+                    </Link>
+                    <Button
+                        onClick={() => { setEditingSubject(null); setShowSubjectModal(true); }}
+                        aria-label="New subject"
+                        className="h-9 w-9 shrink-0 rounded-full p-0 md:w-auto md:rounded-lg md:px-4"
+                    >
+                        <Plus className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                        <span className="hidden md:inline">New subject</span>
+                    </Button>
+                </div>
             </div>
 
-            {/* Unsorted photos banner */}
+            {/* Unsorted inbox banner */}
             {!isLoading && unassignedMedia.length > 0 && (
                 <Link
                     href="/dashboard/unsorted"
-                    className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary-soft/60 px-4 py-3.5 transition-colors hover:bg-primary-soft"
+                    className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary-soft/60 px-4 py-3 transition-colors duration-150 hover:border-primary/40 hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                 >
                     <div className="flex min-w-0 items-center gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-surface text-primary border border-primary/20">
-                            <Inbox className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-surface text-primary">
+                            <Inbox className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                         </div>
                         <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-sm font-semibold text-ink">Unsorted photos</span>
+                            <div className="flex items-center gap-2">
+                                <span className="text-sm font-semibold text-ink">Unsorted</span>
                                 <Badge variant="primary" className="font-mono tabular-nums">
                                     {unassignedMedia.length}
                                 </Badge>
                             </div>
-                            <p className="mt-0.5 text-xs text-ink-secondary">
+                            <p className="mt-0.5 truncate text-xs text-ink-secondary">
                                 {unassignedMedia.some((m) => m.classificationStatus === "pending")
-                                    ? "AI is sorting some slides in the background — or assign them manually anytime."
-                                    : "Photos that need a subject assigned."}
+                                    ? "AI is sorting items in the background — or assign manually."
+                                    : "Items waiting for a subject assignment."}
                             </p>
                         </div>
                     </div>
-                    <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-primary">
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-primary/20 bg-surface px-2.5 py-1.5 text-xs font-semibold text-primary">
                         <span>Review</span>
-                        <ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                        <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                     </span>
                 </Link>
             )}
 
             {/* Search toolbar */}
             {!isLoading && subjects.length > 0 && (
-                <div className="mt-5 relative max-w-md">
-                    <Search
-                        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-                        strokeWidth={1.75}
-                        aria-hidden="true"
-                    />
-                    <Input
-                        type="search"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Search subjects by name or semester…"
-                        aria-label="Search subjects"
-                        className="pl-9 bg-surface"
-                    />
+                <div className="mt-5 flex items-center justify-between gap-4">
+                    <div className="relative w-full max-w-md">
+                        <Search
+                            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                        />
+                        <Input
+                            type="search"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder="Search subjects by name or semester…"
+                            aria-label="Search subjects"
+                            className="bg-surface pl-9 pr-9 [&::-webkit-search-cancel-button]:appearance-none"
+                        />
+                        {searchQuery && (
+                            <button
+                                type="button"
+                                onClick={() => setSearchQuery("")}
+                                aria-label="Clear search"
+                                className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
+                            >
+                                <X className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                            </button>
+                        )}
+                    </div>
+                    <span className="hidden shrink-0 font-mono text-xs tabular-nums text-ink-muted sm:inline">
+                        {searchQuery.trim()
+                            ? `${filteredSubjects.length} / ${subjects.length} shown`
+                            : `${subjects.length} ${subjects.length === 1 ? "subject" : "subjects"}`}
+                    </span>
                 </div>
             )}
 
@@ -325,65 +348,62 @@ export default function SubjectsPage() {
             {isLoading ? (
                 <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {[...Array(6)].map((_, i) => (
-                        <div key={i} className="h-36 animate-pulse rounded-xl border border-border bg-surface-tint/60" />
+                        <div key={i} className="h-[156px] animate-pulse rounded-xl border border-border bg-surface-subtle" />
                     ))}
                 </div>
             ) : filteredSubjects.length > 0 ? (
                 <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {filteredSubjects.map((subject) => {
-                        const accentColor = subject.colorHex || SUBJECT_COLORS[0];
                         return (
                             <Card
                                 key={subject.id}
-                                className={`relative flex flex-col p-5 pt-6 transition-colors hover:border-border-strong ${
+                                className={`relative flex h-full flex-col p-5 transition-colors duration-150 hover:border-border-strong focus-within:border-primary/50 ${
                                     openMenuId === subject.id ? "z-30" : "z-0"
                                 }`}
                             >
-                                {/* Top 3px color accent bar */}
-                                <div
-                                    className="pointer-events-none absolute inset-x-0 top-0 h-[3px] rounded-t-xl"
-                                    style={{ backgroundColor: accentColor }}
-                                    aria-hidden="true"
-                                />
-
                                 {/* Three-dot menu */}
                                 <div className="absolute right-3 top-3.5 z-30">
                                     <button
                                         type="button"
                                         aria-label="Subject options"
+                                        aria-expanded={openMenuId === subject.id}
+                                        aria-haspopup="menu"
                                         onClick={(e) => {
                                             e.stopPropagation();
                                             setOpenMenuId(openMenuId === subject.id ? null : subject.id);
                                         }}
-                                        className="rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink cursor-pointer"
+                                        className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted transition-colors duration-150 hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
                                     >
                                         <MoreHorizontal className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                                     </button>
                                     {openMenuId === subject.id && (
                                         <div
+                                            role="menu"
                                             onClick={(e) => e.stopPropagation()}
-                                            className="absolute right-0 top-8 z-30 w-40 rounded-xl border border-border bg-surface py-1 shadow-md"
+                                            className="absolute right-0 top-9 z-30 w-40 rounded-xl border border-border bg-surface py-1 shadow-md"
                                         >
                                             <button
                                                 type="button"
+                                                role="menuitem"
                                                 onClick={(e) => {
                                                     e.stopPropagation();
                                                     setOpenMenuId(null);
                                                     setEditingSubject(subject);
                                                     setShowSubjectModal(true);
                                                 }}
-                                                className="flex w-full items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink cursor-pointer"
+                                                className="flex w-full items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:bg-surface-hover focus-visible:outline-none cursor-pointer"
                                             >
                                                 <Pencil className="h-3.5 w-3.5 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
                                                 Edit
                                             </button>
                                             <button
                                                 type="button"
+                                                role="menuitem"
                                                 onClick={(e) => {
                                                     e.stopPropagation();
                                                     handleDelete(subject.id, subject.name);
                                                 }}
-                                                className="flex w-full items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-danger transition-colors hover:bg-danger-soft cursor-pointer"
+                                                className="flex w-full items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-danger transition-colors hover:bg-danger-soft focus-visible:bg-danger-soft focus-visible:outline-none cursor-pointer"
                                             >
                                                 <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                                                 Delete
@@ -395,13 +415,13 @@ export default function SubjectsPage() {
                                 {/* Card body */}
                                 <button
                                     type="button"
-                                    className="flex flex-col gap-2 text-left pr-8 cursor-pointer"
+                                    className="flex flex-1 flex-col items-stretch justify-start gap-2 rounded-lg pr-8 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
                                     onClick={() => router.push(`/dashboard/subjects/${subject.id}`)}
                                 >
-                                    <div className="flex items-center gap-2.5 min-w-0">
-                                        <span
-                                            className="h-2.5 w-2.5 shrink-0 rounded-full"
-                                            style={{ backgroundColor: accentColor }}
+                                    <div className="flex min-w-0 items-center gap-2">
+                                        <Folder
+                                            className="h-4 w-4 shrink-0 text-ink-muted"
+                                            strokeWidth={1.75}
                                             aria-hidden="true"
                                         />
                                         <h3 className="truncate text-[15px] font-semibold text-ink">
@@ -409,16 +429,16 @@ export default function SubjectsPage() {
                                         </h3>
                                     </div>
                                     {subject.description ? (
-                                        <p className="line-clamp-2 text-xs leading-relaxed text-ink-muted">
+                                        <p className="line-clamp-2 text-xs leading-relaxed text-ink-secondary">
                                             {subject.description}
                                         </p>
                                     ) : (
-                                        <p className="text-xs text-ink-muted/70">No description</p>
+                                        <p className="text-xs text-ink-muted">No description</p>
                                     )}
                                 </button>
 
                                 {/* Footer */}
-                                <div className="mt-4 pt-3 flex items-center justify-between gap-2 border-t border-border">
+                                <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-3">
                                     {subject.semester ? (
                                         <Badge variant="neutral" className="text-[11px]">
                                             {subject.semester}
@@ -435,8 +455,10 @@ export default function SubjectsPage() {
                     })}
                 </div>
             ) : subjects.length > 0 ? (
-                <div className="mt-14 flex flex-col items-center justify-center rounded-xl border border-border bg-surface py-12 px-6 text-center">
-                    <Search className="h-8 w-8 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                <div className="mt-10 flex flex-col items-center justify-center rounded-xl border border-border bg-surface px-6 py-12 text-center">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-surface-subtle text-ink-muted">
+                        <Search className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                    </div>
                     <h3 className="mt-3 text-base font-semibold text-ink">No matching subjects</h3>
                     <p className="mt-1 text-sm text-ink-secondary">
                         No subjects matched &ldquo;{searchQuery.trim()}&rdquo;.
@@ -451,18 +473,19 @@ export default function SubjectsPage() {
                     </Button>
                 </div>
             ) : (
-                <div className="mt-16 flex flex-col items-center justify-center text-center">
-                    <div className="flex h-14 w-14 items-center justify-center rounded-xl border border-border bg-primary-soft text-primary">
-                        <FolderOpen className="h-6 w-6" strokeWidth={1.75} aria-hidden="true" />
+                <div className="mt-10 flex flex-col items-center justify-center rounded-xl border border-border bg-surface px-6 py-14 text-center">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-primary/15 bg-primary-soft text-primary">
+                        <FolderOpen className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
                     </div>
-                    <h3 className="mt-4 text-lg font-semibold text-ink">No subjects yet</h3>
-                    <p className="mt-1 text-sm text-ink-secondary">
-                        Create your first subject to start organising your notes.
+                    <h3 className="mt-4 text-base font-semibold text-ink">No subjects yet</h3>
+                    <p className="mt-1 max-w-sm text-sm text-ink-secondary">
+                        Create your first subject to start organizing your lecture photos and notes.
                     </p>
                     <Button
                         onClick={() => { setEditingSubject(null); setShowSubjectModal(true); }}
                         className="mt-5"
                     >
+                        <Plus className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                         Create subject
                     </Button>
                 </div>

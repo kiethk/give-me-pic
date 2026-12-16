@@ -7,7 +7,6 @@ import {
     ChevronDown,
     ChevronLeft,
     FileText,
-    Inbox,
     Loader2,
     Plus,
     Presentation,
@@ -22,6 +21,7 @@ import {
     getUnassignedMedia,
     inferSourceType,
     MediaItem,
+    MediaSourceType,
     Subject,
     updateMediaSubject,
 } from "@/lib/api-client";
@@ -32,10 +32,20 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input, Select } from "@/components/ui/Input";
 
+type UnsortedTypeFilter = "all" | "photos" | "docs";
+
+function getFriendlyMediaTitle(item: MediaItem, sourceType: MediaSourceType): string {
+    const trimmed = item.caption?.trim();
+    if (trimmed) return trimmed;
+    if (sourceType === "image") return "Lecture photo";
+    return item.fileName;
+}
+
 export default function UnsortedMediaPage() {
     const [items, setItems] = useState<MediaItem[]>([]);
     const [subjects, setSubjects] = useState<Subject[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [typeFilter, setTypeFilter] = useState<UnsortedTypeFilter>("all");
     const [busyIds, setBusyIds] = useState<Record<string, boolean>>({});
     const [newSubjectName, setNewSubjectName] = useState("");
     const [isCreatingSubject, setIsCreatingSubject] = useState(false);
@@ -74,6 +84,7 @@ export default function UnsortedMediaPage() {
         try {
             await updateMediaSubject(mediaId, subjectId);
             setItems((prev) => prev.filter((m) => m.id !== mediaId));
+            window.dispatchEvent(new Event("media-updated"));
         } catch (err) {
             alert(err instanceof Error ? err.message : "Could not assign subject.");
         } finally {
@@ -81,14 +92,15 @@ export default function UnsortedMediaPage() {
         }
     }
 
-    async function handleDelete(mediaId: string) {
-        if (!confirm("Delete this photo permanently?")) return;
+    async function handleDelete(mediaId: string, isDocument = false) {
+        if (!confirm(isDocument ? "Delete this document permanently?" : "Delete this photo permanently?")) return;
         setBusyIds((p) => ({ ...p, [mediaId]: true }));
         try {
             await deleteMedia(mediaId);
             setItems((prev) => prev.filter((m) => m.id !== mediaId));
+            window.dispatchEvent(new Event("media-updated"));
         } catch (err) {
-            alert(err instanceof Error ? err.message : "Could not delete photo.");
+            alert(err instanceof Error ? err.message : isDocument ? "Could not delete document." : "Could not delete photo.");
         } finally {
             setBusyIds((p) => ({ ...p, [mediaId]: false }));
         }
@@ -110,48 +122,63 @@ export default function UnsortedMediaPage() {
         }
     }
 
+    const photoCount = items.filter(
+        (m) => (m.sourceType ?? inferSourceType(m.fileName, m.contentType)) === "image",
+    ).length;
+    const docCount = items.length - photoCount;
+    const hasBothTypes = photoCount > 0 && docCount > 0;
+    const filteredItems = items.filter((m) => {
+        if (typeFilter === "all" || !hasBothTypes) return true;
+        const isImg = (m.sourceType ?? inferSourceType(m.fileName, m.contentType)) === "image";
+        return typeFilter === "photos" ? isImg : !isImg;
+    });
+
     return (
-        <div className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                    <Link
-                        href="/dashboard"
-                        className="inline-flex items-center gap-1 text-xs font-medium text-ink-secondary hover:text-ink"
-                    >
-                        <ChevronLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                        Back to Subjects
-                    </Link>
-                    <div className="mt-2 flex items-center gap-2.5">
-                        <h1 className="text-2xl font-bold tracking-tight text-ink md:text-3xl">
-                            Unsorted photos
+        <div className="mx-auto max-w-5xl px-4 py-6 md:px-8 md:py-8">
+            <Link
+                href="/dashboard"
+                className="inline-flex items-center gap-1 rounded-md text-xs font-medium text-ink-secondary transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+            >
+                <ChevronLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                Subjects
+            </Link>
+
+            <div className="mt-2 flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                    <div className="flex items-center gap-2.5">
+                        <h1 className="text-2xl font-bold tracking-tight text-ink">
+                            Unsorted
                         </h1>
                         <Badge variant="primary" className="font-mono tabular-nums">
                             {items.length}
                         </Badge>
                     </div>
                     <p className="mt-1 text-sm text-ink-secondary">
-                        Photos waiting for background AI sorting or needing a quick manual subject pick.
+                        Items waiting for background AI sorting or a quick manual subject pick.
                     </p>
                 </div>
 
-                <Link href="/dashboard/upload">
-                    <Button variant="primary" size="md" className="min-h-[44px]">
-                        <Upload className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                        Quick Capture
-                    </Button>
+                <Link
+                    href="/dashboard/upload"
+                    aria-label="Upload"
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-2 rounded-full bg-primary text-sm font-medium text-white transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 md:w-auto md:rounded-lg md:px-4"
+                >
+                    <Upload className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                    <span className="hidden md:inline">Upload</span>
                 </Link>
             </div>
 
             {/* Quick create subject inline bar */}
             <form
                 onSubmit={handleQuickCreateSubject}
-                className="mt-5 flex flex-col gap-2 sm:flex-row sm:items-center sm:max-w-md"
+                className="mt-5 flex flex-col gap-2 sm:max-w-md sm:flex-row sm:items-center"
             >
                 <Input
                     value={newSubjectName}
                     onChange={(e) => setNewSubjectName(e.target.value)}
                     placeholder="Quick-create a new subject…"
-                    className="h-11 bg-surface"
+                    aria-label="New subject name"
+                    className="h-11 bg-surface sm:h-10"
                 />
                 <Button
                     type="submit"
@@ -159,38 +186,83 @@ export default function UnsortedMediaPage() {
                     size="md"
                     loading={isCreatingSubject}
                     disabled={!newSubjectName.trim() || isCreatingSubject}
-                    className="h-11 shrink-0"
+                    className="h-11 shrink-0 sm:h-10"
                 >
                     <Plus className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                     Add subject
                 </Button>
             </form>
 
+            {/* Type filter chips (only when both photos and docs are present) */}
+            {!isLoading && hasBothTypes && (
+                <div className="mt-4 flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                    <button
+                        type="button"
+                        onClick={() => setTypeFilter("all")}
+                        className={`flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
+                            typeFilter === "all"
+                                ? "bg-primary text-white"
+                                : "border border-border bg-surface text-ink-secondary hover:border-border-strong hover:bg-surface-hover"
+                        }`}
+                    >
+                        All (<span className="font-mono tabular-nums">{items.length}</span>)
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setTypeFilter("photos")}
+                        className={`flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
+                            typeFilter === "photos"
+                                ? "border border-primary bg-primary-soft text-primary"
+                                : "border border-border bg-surface text-ink-secondary hover:border-border-strong hover:bg-surface-hover"
+                        }`}
+                    >
+                        Photos (<span className="font-mono tabular-nums">{photoCount}</span>)
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setTypeFilter("docs")}
+                        className={`flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
+                            typeFilter === "docs"
+                                ? "border border-primary bg-primary-soft text-primary"
+                                : "border border-border bg-surface text-ink-secondary hover:border-border-strong hover:bg-surface-hover"
+                        }`}
+                    >
+                        Docs (<span className="font-mono tabular-nums">{docCount}</span>)
+                    </button>
+                </div>
+            )}
+
             {isLoading ? (
                 <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {[...Array(3)].map((_, i) => (
-                        <div
-                            key={i}
-                            className="h-64 animate-pulse rounded-xl border border-border bg-surface-tint/60"
-                        />
+                        <div key={i} className="overflow-hidden rounded-xl border border-border bg-surface">
+                            <div className="aspect-[4/3] w-full animate-pulse bg-surface-subtle" />
+                            <div className="space-y-3 p-4">
+                                <div className="space-y-1.5">
+                                    <div className="h-4 w-2/3 animate-pulse rounded bg-surface-subtle" />
+                                    <div className="h-3 w-1/2 animate-pulse rounded bg-surface-subtle" />
+                                </div>
+                                <div className="h-11 w-full animate-pulse rounded-lg bg-surface-subtle" />
+                            </div>
+                        </div>
                     ))}
                 </div>
             ) : items.length === 0 ? (
-                <Card className="mt-8 flex flex-col items-center p-10 text-center">
-                    <div className="flex h-14 w-14 items-center justify-center rounded-xl border border-border bg-success-soft text-success">
-                        <CheckCircle2 className="h-6 w-6" strokeWidth={1.75} aria-hidden="true" />
+                <Card className="mt-8 flex flex-col items-center px-6 py-12 text-center">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-success/20 bg-success-soft text-success">
+                        <CheckCircle2 className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
                     </div>
                     <h2 className="mt-4 text-base font-semibold text-ink">All caught up!</h2>
                     <p className="mt-1 max-w-sm text-sm text-ink-secondary">
-                        Every uploaded photo is already organized into a subject.
+                        Every uploaded item is already organized into a subject.
                     </p>
                     <Link href="/dashboard/upload" className="mt-5">
                         <Button variant="primary">Capture new slides</Button>
                     </Link>
                 </Card>
             ) : (
-                <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    {items.map((item) => {
+                <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {filteredItems.map((item) => {
                         const isSorting = item.classificationStatus === "pending";
                         const isBusy = !!busyIds[item.id];
                         const sourceType = item.sourceType ?? inferSourceType(item.fileName, item.contentType);
@@ -198,13 +270,17 @@ export default function UnsortedMediaPage() {
                         const DocIcon = sourceType === "pptx" ? Presentation : FileText;
                         const totalPages = item.totalPageCount ?? 1;
                         const processedPages = item.processedPageCount ?? totalPages;
+                        const friendlyTitle = getFriendlyMediaTitle(item, sourceType);
 
                         return (
-                            <Card key={item.id} className="overflow-hidden flex flex-col">
+                            <Card
+                                key={item.id}
+                                className="flex flex-col overflow-hidden transition-colors duration-150 hover:border-border-strong focus-within:border-primary/50"
+                            >
                                 <button
                                     type="button"
                                     onClick={() => setPreviewMedia(item)}
-                                    className="relative aspect-[4/3] w-full bg-surface-subtle text-left cursor-pointer"
+                                    className="relative aspect-[4/3] w-full border-b border-border bg-surface-subtle text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
                                 >
                                     {sourceType === "pdf" ? (
                                         <div className="relative h-full w-full">
@@ -212,15 +288,15 @@ export default function UnsortedMediaPage() {
                                                 cacheKey={item.id}
                                                 src={getMediaFileUrl(item.id, item.fileUrl, false)}
                                             />
-                                            <span className="absolute bottom-2 right-2 rounded-md bg-ink/80 px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-white">
+                                            <span className="absolute bottom-2 right-2 rounded-md bg-ink/85 px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-white">
                                                 {item.truncated
                                                     ? `${processedPages}/${totalPages} pages`
                                                     : `${totalPages} ${totalPages === 1 ? "page" : "pages"}`}
                                             </span>
                                         </div>
                                     ) : isDocument ? (
-                                        <div className="flex h-full w-full flex-col items-center justify-center bg-surface-subtle/60 p-4 text-center">
-                                            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary-soft text-primary">
+                                        <div className="flex h-full w-full flex-col items-center justify-center bg-surface-subtle/70 p-4 text-center">
+                                            <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-primary/15 bg-primary-soft text-primary">
                                                 <DocIcon className="h-6 w-6" strokeWidth={1.75} aria-hidden="true" />
                                             </div>
                                             <span className="mt-2 font-mono text-xs tabular-nums text-ink-secondary">
@@ -233,34 +309,32 @@ export default function UnsortedMediaPage() {
                                         /* eslint-disable-next-line @next/next/no-img-element */
                                         <img
                                             src={item.url}
-                                            alt={item.caption || item.fileName}
+                                            alt={friendlyTitle}
                                             className="h-full w-full object-cover"
                                         />
                                     )}
-                                    <div className="absolute left-2.5 top-2.5 flex flex-wrap items-center gap-1.5">
-                                        {isDocument && (
-                                            <Badge variant="primary" className="uppercase shadow-sm">
-                                                {sourceType}
-                                            </Badge>
-                                        )}
-                                        {isSorting ? (
-                                            <Badge variant="warning" dot className="shadow-sm backdrop-blur-md">
-                                                AI sorting…
-                                            </Badge>
-                                        ) : (
-                                            <Badge variant="neutral" className="shadow-sm backdrop-blur-md">
-                                                <Inbox className="h-3 w-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                                                Needs subject
-                                            </Badge>
-                                        )}
-                                    </div>
+
+                                    {(isDocument || isSorting) && (
+                                        <div className="absolute left-2.5 top-2.5 flex flex-wrap items-center gap-1.5">
+                                            {isDocument && (
+                                                <Badge variant="primary" className="border border-primary/20 uppercase">
+                                                    {sourceType}
+                                                </Badge>
+                                            )}
+                                            {isSorting && (
+                                                <Badge variant="warning" className="border border-border/60">
+                                                    AI sorting…
+                                                </Badge>
+                                            )}
+                                        </div>
+                                    )}
                                 </button>
 
                                 {isDocument && item.truncated && (
-                                    <div className="border-t border-warning/30 bg-warning-soft px-3.5 py-2 text-xs text-warning">
+                                    <div className="border-b border-warning/30 bg-warning-soft px-3.5 py-2 text-xs leading-snug text-warning">
                                         <span>
                                             Indexed{" "}
-                                            <span className="font-mono tabular-nums font-semibold">
+                                            <span className="font-mono font-semibold tabular-nums">
                                                 {processedPages}/{totalPages}
                                             </span>{" "}
                                             pages —{" "}
@@ -277,7 +351,7 @@ export default function UnsortedMediaPage() {
                                                     }),
                                                 )
                                             }
-                                            className="font-semibold underline hover:text-ink cursor-pointer"
+                                            className="font-semibold underline hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 rounded cursor-pointer"
                                         >
                                             Upgrade to Pro to index the rest
                                         </button>
@@ -287,7 +361,7 @@ export default function UnsortedMediaPage() {
                                 <div className="flex flex-1 flex-col justify-between gap-3 p-4">
                                     <div className="min-w-0">
                                         <p className="truncate text-sm font-semibold text-ink">
-                                            {item.caption?.trim() || item.fileName}
+                                            {friendlyTitle}
                                         </p>
                                         <p className="mt-0.5 text-xs text-ink-muted">
                                             {isSorting
@@ -298,10 +372,10 @@ export default function UnsortedMediaPage() {
                                         </p>
                                     </div>
 
-                                    <div className="flex items-center gap-2">
-                                        <div className="relative flex-1">
+                                    <div className="flex min-w-0 items-center gap-2">
+                                        <div className="relative min-w-0 flex-1">
                                             <Select
-                                                aria-label={`Move ${item.fileName} to subject`}
+                                                aria-label={`Move ${friendlyTitle} to subject`}
                                                 disabled={isBusy || subjects.length === 0}
                                                 defaultValue=""
                                                 onChange={(e) => void handleAssign(item.id, e.target.value)}
@@ -330,9 +404,9 @@ export default function UnsortedMediaPage() {
                                         <button
                                             type="button"
                                             disabled={isBusy}
-                                            onClick={() => void handleDelete(item.id)}
+                                            onClick={() => void handleDelete(item.id, isDocument)}
                                             aria-label={isDocument ? "Delete document" : "Delete photo"}
-                                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border text-danger transition-colors hover:bg-danger-soft disabled:opacity-50 cursor-pointer"
+                                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border text-danger transition-colors hover:bg-danger-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/30 disabled:opacity-50 cursor-pointer"
                                         >
                                             <Trash2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                                         </button>

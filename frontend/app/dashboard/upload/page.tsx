@@ -679,20 +679,16 @@ export default function UploadPage() {
     const failedDocs = docUploads.filter((d) => d.status === "failed");
     const activeQuotaMessage = docQuotaError || quotaExceededMessage;
     const unassignedCount = recentUploads.filter((m) => !m.subjectId).length;
-    const selectedSubjectColor =
-        selectedSubjectId !== AUTO_SORT_VALUE && selectedSubjectId !== NEW_SUBJECT_VALUE
-            ? subjectMap.get(selectedSubjectId)?.colorHex
-            : undefined;
 
     return (
-        <div className="mx-auto max-w-3xl px-4 py-6 md:px-8 md:py-8">
+        <div className="mx-auto max-w-5xl px-4 py-6 md:px-8 md:py-8">
             {/* Header */}
-            <div className="flex items-center justify-between gap-3">
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight text-ink md:text-3xl">
+            <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                    <h1 className="text-2xl font-bold tracking-tight text-ink">
                         Upload
                     </h1>
-                    <p className="mt-0.5 text-sm text-ink-secondary">
+                    <p className="mt-1 text-sm text-ink-secondary">
                         Add lecture photos or study documents.
                     </p>
                 </div>
@@ -816,20 +812,11 @@ export default function UploadPage() {
                                 Destination
                             </label>
                             <div className="relative min-w-0 flex-1 sm:max-w-xs">
-                                {selectedSubjectColor && (
-                                    <span
-                                        className="pointer-events-none absolute left-3 top-1/2 h-2 w-2 -translate-y-1/2 rounded-full"
-                                        style={{ backgroundColor: selectedSubjectColor }}
-                                        aria-hidden="true"
-                                    />
-                                )}
                                 <Select
                                     id="upload-destination-select"
                                     value={selectedSubjectId}
                                     onChange={(e) => setSelectedSubjectId(e.target.value)}
-                                    className={`h-9 appearance-none bg-canvas/70 pr-8 text-xs font-medium ${
-                                        selectedSubjectColor ? "pl-7" : "pl-3"
-                                    }`}
+                                    className="h-9 appearance-none bg-canvas/70 pl-3 pr-8 text-xs font-medium"
                                 >
                                     <option value={AUTO_SORT_VALUE}>Auto-sort by AI</option>
                                     {subjects.map((s) => (
@@ -1350,7 +1337,7 @@ export default function UploadPage() {
                         <div className="flex items-center justify-between gap-2">
                             <h2 className="text-sm font-semibold text-ink">Recent uploads</h2>
                             {hasPendingBackgroundWork && (
-                                <Badge variant="warning" dot className="whitespace-nowrap">
+                                <Badge variant="warning" className="whitespace-nowrap">
                                     Processing…
                                 </Badge>
                             )}
@@ -1358,9 +1345,6 @@ export default function UploadPage() {
 
                         <div className="divide-y divide-border">
                             {recentUploads.map((item) => {
-                                const assignedSubject = item.subjectId
-                                    ? subjectMap.get(item.subjectId)
-                                    : undefined;
                                 const isSorting =
                                     !item.subjectId && item.classificationStatus === "pending";
                                 const sourceType =
@@ -1439,16 +1423,8 @@ export default function UploadPage() {
                                             </div>
                                         </button>
 
-                                        {/* Single compact subject select with subtle color dot */}
+                                        {/* Single compact subject select */}
                                         <div className="relative w-full shrink-0 sm:w-44">
-                                            <span
-                                                className="pointer-events-none absolute left-2.5 top-1/2 h-2 w-2 -translate-y-1/2 rounded-full"
-                                                style={{
-                                                    backgroundColor:
-                                                        assignedSubject?.colorHex || "#c2c6d8",
-                                                }}
-                                                aria-hidden="true"
-                                            />
                                             <Select
                                                 aria-label={`Assign subject for ${friendlyTitle}`}
                                                 disabled={movingMediaId === item.id}
@@ -1456,7 +1432,7 @@ export default function UploadPage() {
                                                 onChange={(e) =>
                                                     void handleMoveRecentMedia(item.id, e.target.value)
                                                 }
-                                                className="h-9 appearance-none bg-surface pl-6 pr-8 text-xs font-medium"
+                                                className="h-9 appearance-none bg-surface pl-3 pr-8 text-xs font-medium"
                                             >
                                                 <option value={AUTO_SORT_VALUE}>Unsorted</option>
                                                 {subjects.map((s) => (

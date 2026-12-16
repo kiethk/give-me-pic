@@ -153,15 +153,21 @@ function UpgradeProContent({
     return (
         <div className="px-5 py-4 space-y-4">
             {initialNotice && step === "select" && (
-                <div className="flex items-start gap-2.5 rounded-xl border border-warning/30 bg-warning-soft px-3.5 py-2.5 text-[13px] text-warning">
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
+                <div
+                    role="status"
+                    className="flex items-start gap-2.5 rounded-xl border border-warning/30 bg-warning-soft px-3.5 py-2.5 text-[13px] leading-relaxed text-warning"
+                >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                     <span>{initialNotice}</span>
                 </div>
             )}
 
             {errorMessage && (
-                <div className="flex items-start gap-2.5 rounded-xl border border-danger/20 bg-danger-soft px-3.5 py-2.5 text-[13px] text-danger-ink">
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
+                <div
+                    role="alert"
+                    className="flex items-start gap-2.5 rounded-xl border border-danger/25 bg-danger-soft px-3.5 py-2.5 text-[13px] leading-relaxed text-danger-ink"
+                >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" strokeWidth={1.75} aria-hidden="true" />
                     <span>{errorMessage}</span>
                 </div>
             )}
@@ -169,12 +175,12 @@ function UpgradeProContent({
             {step === "select" && (
                 <div className="space-y-4">
                     {isPro && (
-                        <div className="flex items-center justify-between rounded-xl border border-primary/20 bg-surface-subtle px-3.5 py-2.5">
+                        <div className="flex items-center justify-between gap-3 rounded-xl border border-primary/20 bg-surface-subtle px-3.5 py-2.5">
                             <div>
                                 <p className="text-[13px] font-semibold text-primary">
                                     Pro plan active
                                 </p>
-                                <p className="text-[12px] text-ink-secondary">
+                                <p className="text-xs text-ink-secondary">
                                     {proExpiresLabel
                                         ? `Valid until ${proExpiresLabel}`
                                         : "Your Pro subscription is currently active."}
@@ -192,14 +198,15 @@ function UpgradeProContent({
                                 <button
                                     key={plan.code}
                                     type="button"
+                                    aria-pressed={selected}
                                     onClick={() => setSelectedPlan(plan.code)}
-                                    className={`relative flex flex-col items-start rounded-xl border p-3.5 text-left transition-colors duration-150 cursor-pointer ${
+                                    className={`relative flex flex-col items-start rounded-xl border p-3.5 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
                                         selected
                                             ? "border-primary bg-surface-subtle ring-2 ring-primary/15"
-                                            : "border-border bg-canvas/60 hover:border-border-strong"
+                                            : "border-border bg-canvas hover:border-border-strong hover:bg-surface-hover/50"
                                     }`}
                                 >
-                                    <div className="flex w-full items-center justify-between gap-1">
+                                    <div className="flex w-full items-center justify-between gap-1.5">
                                         <span className="text-[13px] font-semibold text-ink">
                                             {plan.label}
                                         </span>
@@ -218,25 +225,25 @@ function UpgradeProContent({
                     </div>
 
                     {/* Free vs Pro comparison */}
-                    <div className="rounded-xl border border-border bg-canvas/60 p-3.5 space-y-2.5">
+                    <div className="rounded-xl border border-border bg-canvas p-3 space-y-2.5">
                         <div className="rounded-lg border border-border bg-surface px-3 py-2.5">
-                            <p className="text-[12px] font-semibold uppercase tracking-wide text-ink-muted">
+                            <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
                                 Free
                             </p>
-                            <p className="mt-1 text-[13px] text-ink-secondary">
+                            <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">
                                 20 photos/mo · 5 docs/mo (30p) · 30 AI questions/mo · 500 MB
                             </p>
                         </div>
                         <div className="rounded-lg border border-primary/30 bg-surface px-3 py-2.5">
-                            <div className="flex items-center justify-between">
-                                <p className="text-[12px] font-semibold uppercase tracking-wide text-primary">
+                            <div className="flex items-center justify-between gap-2">
+                                <p className="text-xs font-semibold uppercase tracking-wide text-primary">
                                     Pro
                                 </p>
-                                <span className="text-[11px] font-medium text-primary">
+                                <span className="text-[11px] font-semibold text-primary">
                                     Recommended
                                 </span>
                             </div>
-                            <p className="mt-1 text-[13px] font-medium text-ink">
+                            <p className="mt-1 text-[13px] font-medium leading-relaxed text-ink">
                                 500 photos/mo · 100 docs/mo (200p) · 500 AI questions/mo · 10 GB
                             </p>
                         </div>
@@ -247,7 +254,7 @@ function UpgradeProContent({
                         onClick={() => handleCreateOrder()}
                         loading={isCreating}
                         size="lg"
-                        className="w-full"
+                        className="w-full font-semibold"
                     >
                         {isCreating ? "Creating VietQR order…" : "Pay with VietQR"}
                     </Button>
@@ -256,7 +263,7 @@ function UpgradeProContent({
 
             {step === "qr" && order && (
                 <div className="space-y-4">
-                    <div className="flex flex-col items-center rounded-xl border border-border bg-canvas/60 p-5 text-center">
+                    <div className="flex flex-col items-center rounded-xl border border-border bg-canvas p-5 text-center">
                         <div className="rounded-xl border border-border bg-surface p-3.5">
                             {order.qrCode ? (
                                 <QRCodeSVG
@@ -282,13 +289,13 @@ function UpgradeProContent({
                                 #{order.orderCode}
                             </span>
                         </p>
-                        <p className="mt-1.5 text-[12px] text-ink-muted">
+                        <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
                             Scan with any Vietnamese banking app. QR code expires in 15 minutes.
                         </p>
 
                         {!isOrderTerminalFailure && (
-                            <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-primary-soft px-3 py-1 text-[12px] font-medium text-primary">
-                                <span className="h-2 w-2 animate-pulse rounded-full bg-primary" />
+                            <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-primary/15 bg-primary-soft px-3 py-1 text-xs font-medium text-primary">
+                                <span className="h-2 w-2 animate-pulse rounded-full bg-primary" aria-hidden="true" />
                                 Waiting for payment confirmation…
                             </div>
                         )}
@@ -301,7 +308,7 @@ function UpgradeProContent({
                                 onClick={() => handleCreateOrder(order.plan)}
                                 loading={isCreating}
                                 size="lg"
-                                className="w-full"
+                                className="w-full font-semibold"
                             >
                                 {isCreating ? "Creating new QR…" : "Generate new VietQR"}
                             </Button>
@@ -322,10 +329,10 @@ function UpgradeProContent({
                                     href={order.checkoutUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-primary bg-surface px-4 text-[13px] font-semibold text-primary transition-colors duration-150 hover:bg-surface-subtle cursor-pointer"
+                                    className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-primary bg-surface px-4 text-[13px] font-semibold text-primary transition-colors duration-150 hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
                                 >
                                     Open PayOS checkout page
-                                    <ExternalLink className="h-3.5 w-3.5" strokeWidth={2} />
+                                    <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                                 </a>
                             )}
                             <Button
@@ -343,21 +350,21 @@ function UpgradeProContent({
             )}
 
             {step === "success" && (
-                <div className="flex flex-col items-center rounded-xl border border-border bg-canvas/60 px-5 py-6 text-center">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-success-soft text-success">
-                        <Check className="h-6 w-6" strokeWidth={2.25} />
+                <div className="flex flex-col items-center rounded-xl border border-border bg-canvas px-5 py-6 text-center">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-full border border-success/20 bg-success-soft text-success">
+                        <Check className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
                     </div>
-                    <h3 className="mt-3 text-lg font-bold text-ink">
+                    <h3 className="mt-3 text-lg font-bold tracking-tight text-ink">
                         Pro unlocked!
                     </h3>
-                    <p className="mt-1 text-[13px] text-ink-secondary">
+                    <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">
                         Your account now has 500 photos/mo, 100 docs/mo, 500 AI questions/mo, and 10 GB storage.
                     </p>
                     <Button
                         type="button"
                         onClick={onClose}
                         size="lg"
-                        className="mt-5 w-full"
+                        className="mt-5 w-full font-semibold"
                     >
                         Done
                     </Button>

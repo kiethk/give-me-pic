@@ -88,11 +88,16 @@ function DocumentDetailContent({
     const [localImageUrl, setLocalImageUrl] = useState<string | null>(null);
 
     useEffect(() => {
+        const prevOverflow = document.body.style.overflow;
+        document.body.style.overflow = "hidden";
         function handleKeyDown(e: KeyboardEvent) {
             if (e.key === "Escape") onClose();
         }
         document.addEventListener("keydown", handleKeyDown);
-        return () => document.removeEventListener("keydown", handleKeyDown);
+        return () => {
+            document.body.style.overflow = prevOverflow;
+            document.removeEventListener("keydown", handleKeyDown);
+        };
     }, [onClose]);
 
     // Object URL for local staged image preview with cleanup
@@ -183,21 +188,21 @@ function DocumentDetailContent({
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4 md:p-6 backdrop-blur-sm"
+            className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-ink/40 p-0 md:p-6 backdrop-blur-sm"
             role="dialog"
             aria-modal="true"
             aria-label={displayTitle}
             onClick={onClose}
         >
             <div
-                className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-xl"
+                className="flex h-[92dvh] md:h-auto md:max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-t-3xl md:rounded-2xl border border-border bg-surface shadow-xl"
                 onClick={(e) => e.stopPropagation()}
             >
                 {/* Header */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
+                <div className="flex min-h-[60px] flex-wrap items-center justify-between gap-3 border-b border-border bg-surface px-4 md:px-5 py-3">
                     <div className="flex min-w-0 flex-1 items-center gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
-                            <HeaderIcon className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/15 bg-primary-soft text-primary">
+                            <HeaderIcon className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
                         </div>
                         <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-semibold text-ink">
@@ -230,18 +235,18 @@ function DocumentDetailContent({
                                     href={openUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-hover"
+                                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                                 >
                                     <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                                    <span>Open</span>
+                                    <span className="hidden sm:inline">Open</span>
                                 </a>
                                 <a
                                     href={downloadUrl}
                                     download={media.fileName}
-                                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-white transition-colors hover:bg-primary-hover"
+                                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-white transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                                 >
                                     <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                                    <span>Download</span>
+                                    <span className="hidden sm:inline">Download</span>
                                 </a>
                             </>
                         )}
@@ -249,7 +254,7 @@ function DocumentDetailContent({
                             type="button"
                             onClick={onClose}
                             aria-label="Close document preview"
-                            className="ml-1 rounded-full p-1.5 text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink cursor-pointer"
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
                         >
                             <X className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
                         </button>
@@ -298,11 +303,15 @@ function DocumentDetailContent({
 
                 {/* Tabs (hidden only when viewing a local staged file before upload) */}
                 {!isLocal && (
-                    <div className="flex items-center gap-1 border-b border-border bg-canvas/60 px-5 pt-2">
+                    <div
+                        aria-label="Document view tabs"
+                        className="flex items-center gap-1 border-b border-border bg-canvas px-4 md:px-5 pt-1.5"
+                    >
                         <button
                             type="button"
+                            aria-pressed={activeTab === "preview"}
                             onClick={() => setActiveTab("preview")}
-                            className={`border-b-2 px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                            className={`border-b-2 px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
                                 activeTab === "preview"
                                     ? "border-primary text-primary"
                                     : "border-transparent text-ink-secondary hover:text-ink"
@@ -312,8 +321,9 @@ function DocumentDetailContent({
                         </button>
                         <button
                             type="button"
+                            aria-pressed={activeTab === "markdown"}
                             onClick={() => setActiveTab("markdown")}
-                            className={`border-b-2 px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                            className={`border-b-2 px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
                                 activeTab === "markdown"
                                     ? "border-primary text-primary"
                                     : "border-transparent text-ink-secondary hover:text-ink"
@@ -324,8 +334,9 @@ function DocumentDetailContent({
                         {isDocument && (
                             <button
                                 type="button"
+                                aria-pressed={activeTab === "figures"}
                                 onClick={() => setActiveTab("figures")}
-                                className={`flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                                className={`flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
                                     activeTab === "figures"
                                         ? "border-primary text-primary"
                                         : "border-transparent text-ink-secondary hover:text-ink"
@@ -341,7 +352,7 @@ function DocumentDetailContent({
                 )}
 
                 {/* Body */}
-                <div className="flex-1 min-h-0 overflow-y-auto bg-canvas/40 p-5">
+                <div className="flex-1 min-h-0 overflow-y-auto bg-canvas/50 p-4 md:p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
                     {activeTab === "preview" ? (
                         sourceType === "image" ? (
                             isLocal ? (
@@ -380,7 +391,7 @@ function DocumentDetailContent({
                         </div>
                     ) : activeTab === "markdown" ? (
                         assembledMarkdown ? (
-                            <div className="prose prose-sm max-w-none rounded-xl border border-border bg-surface p-5 text-ink leading-relaxed prose-pre:border prose-pre:border-border prose-pre:bg-canvas prose-pre:text-ink">
+                            <div className="prose prose-sm max-w-none rounded-xl border border-border bg-surface p-5 text-ink leading-relaxed prose-headings:font-semibold prose-headings:text-ink prose-strong:text-ink prose-code:text-ink prose-a:text-primary prose-pre:border prose-pre:border-border prose-pre:bg-canvas prose-pre:text-ink">
                                 <ReactMarkdown
                                     remarkPlugins={[remarkGfm, remarkMath]}
                                     rehypePlugins={[rehypeKatex]}

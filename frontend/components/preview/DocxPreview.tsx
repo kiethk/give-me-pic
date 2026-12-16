@@ -102,7 +102,7 @@ export function DocxPreview({ src, className = "" }: DocxPreviewProps) {
     return (
         <div className={`rounded-xl border border-border bg-surface p-5 md:p-6 ${className}`}>
             <div
-                className="prose prose-sm max-w-none text-ink leading-relaxed prose-headings:text-ink prose-table:border-collapse prose-th:border prose-th:border-border prose-th:bg-canvas prose-th:px-3 prose-th:py-1.5 prose-td:border prose-td:border-border prose-td:px-3 prose-td:py-1.5"
+                className="prose prose-sm max-w-none text-ink leading-relaxed prose-headings:font-semibold prose-headings:text-ink prose-strong:text-ink prose-code:text-ink prose-a:text-primary prose-table:border-collapse prose-th:border prose-th:border-border prose-th:bg-canvas prose-th:px-3 prose-th:py-1.5 prose-td:border prose-td:border-border prose-td:px-3 prose-td:py-1.5"
                 dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
             />
         </div>

@@ -15,11 +15,13 @@ import {
     ChevronDown,
     Copy,
     FileText,
+    Folder,
+    FolderOpen,
     History,
     ImageIcon,
+    Layers,
     Loader2,
     Menu,
-    MessageSquare,
     Pencil,
     Plus,
     Presentation,
@@ -42,12 +44,29 @@ import {
 import { BottomSheet } from "@/components/BottomSheet";
 import { CitationPreviewModal } from "@/components/CitationPreviewModal";
 import { useDashboardShell } from "@/components/DashboardShellContext";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Select } from "@/components/ui/Input";
 
 function generateTempId(prefix: string): string {
     return `${prefix}-${Date.now()}`;
+}
+
+const ALL_SUBJECTS_FOLDER_KEY = "__all__";
+const MAX_VISIBLE_FOLDER_SESSIONS = 5;
+
+function formatCompactRelativeAge(iso: string): string {
+    const timestamp = new Date(iso).getTime();
+    if (Number.isNaN(timestamp)) return "";
+    const diffMs = Math.max(0, Date.now() - timestamp);
+    const minutes = Math.floor(diffMs / 60000);
+    if (minutes < 1) return "now";
+    if (minutes < 60) return `${minutes}m`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours}h`;
+    const days = Math.floor(hours / 24);
+    if (days < 7) return `${days}d`;
+    if (days < 30) return `${Math.floor(days / 7)}w`;
+    if (days < 365) return `${Math.max(1, Math.floor(days / 30))}mo`;
+    return `${Math.floor(days / 365)}y`;
 }
 
 interface ChatSidebarContentProps {
@@ -58,9 +77,9 @@ interface ChatSidebarContentProps {
     editingSessionId: string | null;
     editingTitle: string;
     isRenaming: boolean;
-    onStartNewChat: () => void;
-    onChangeSubjectFilter: (value: string) => void;
-    onSelectSession: (sessionId: string) => void;
+    inBottomSheet?: boolean;
+    onStartNewChat: (targetSubjectId?: string) => void;
+    onSelectSession: (session: ChatSession) => void;
     onStartRename: (session: ChatSession) => void;
     onChangeEditingTitle: (value: string) => void;
     onCancelRename: () => void;
@@ -75,109 +94,282 @@ function ChatSidebarContent({
     editingSessionId,
     editingTitle,
     isRenaming,
+    inBottomSheet = false,
     onStartNewChat,
-    onChangeSubjectFilter,
     onSelectSession,
     onStartRename,
     onChangeEditingTitle,
     onCancelRename,
     onSubmitRename,
 }: ChatSidebarContentProps) {
+    const [expandedOverrides, setExpandedOverrides] = useState<Record<string, boolean>>({});
+    const [showAllMap, setShowAllMap] = useState<Record<string, boolean>>({});
+
+    const activeSubjectIds = new Set(subjects.map((s) => s.id));
+    const currentSession = currentSessionId
+        ? sessions.find((s) => s.sessionId === currentSessionId) ?? null
+        : null;
+
+    const activeFolderKey = currentSession
+        ? currentSession.subjectId && activeSubjectIds.has(currentSession.subjectId)
+            ? currentSession.subjectId
+            : ALL_SUBJECTS_FOLDER_KEY
+        : subjectFilter && activeSubjectIds.has(subjectFilter)
+          ? subjectFilter
+          : ALL_SUBJECTS_FOLDER_KEY;
+
+    const sortedSessions = [...sessions].sort(
+        (a, b) =>
+            new Date(b.updatedAt || b.createdAt).getTime() -
+            new Date(a.updatedAt || a.createdAt).getTime(),
+    );
+
+    const folders: Array<{
+        key: string;
+        subjectId: string;
+        name: string;
+        isAllSubjects: boolean;
+        items: ChatSession[];
+    }> = [
+        ...subjects.map((subject) => ({
+            key: subject.id,
+            subjectId: subject.id,
+            name: subject.name,
+            isAllSubjects: false,
+            items: sortedSessions.filter((s) => s.subjectId === subject.id),
+        })),
+        {
+            key: ALL_SUBJECTS_FOLDER_KEY,
+            subjectId: "",
+            name: "All subjects",
+            isAllSubjects: true,
+            items: sortedSessions.filter(
+                (s) => !s.subjectId || !activeSubjectIds.has(s.subjectId),
+            ),
+        },
+    ];
+
     return (
-        <div className="flex flex-1 min-h-0 flex-col border-t border-border">
-            <div className="p-3 pb-2">
-                <Button
+        <div
+            className={`flex flex-1 min-h-0 flex-col ${
+                inBottomSheet ? "px-4 pb-5 pt-1" : "border-t border-border"
+            }`}
+        >
+            {/* Top header row */}
+            <div
+                className={`flex items-center justify-between gap-2 ${
+                    inBottomSheet ? "pb-2" : "px-3 pb-1.5 pt-2.5"
+                }`}
+            >
+                <span className="px-1 text-xs font-medium text-ink-muted">
+                    Subjects
+                </span>
+                <button
                     type="button"
-                    variant="primary"
-                    size="md"
-                    onClick={onStartNewChat}
-                    className="w-full"
+                    onClick={() => onStartNewChat()}
+                    aria-label="New chat"
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
                 >
-                    <Plus className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-                    New chat
-                </Button>
+                    <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                    <span>New chat</span>
+                </button>
             </div>
 
-            <div className="px-3 py-2">
-                <label className="block px-1 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                    Search scope
-                </label>
-                <Select
-                    value={subjectFilter}
-                    onChange={(e) => onChangeSubjectFilter(e.target.value)}
-                    className="mt-1.5 h-9 px-2.5 py-1 text-xs"
-                >
-                    <option value="">All subjects</option>
-                    {subjects.map((s) => (
-                        <option key={s.id} value={s.id}>
-                            {s.name}
-                        </option>
-                    ))}
-                </Select>
-            </div>
+            {/* Collapsible Subject folder tree */}
+            <div
+                className={`flex-1 min-h-0 overflow-y-auto space-y-1 ${
+                    inBottomSheet ? "" : "px-2 pb-3"
+                }`}
+            >
+                {folders.map((folder) => {
+                    const defaultExpanded =
+                        folder.key === activeFolderKey || folder.items.length > 0;
+                    const isExpanded = expandedOverrides[folder.key] ?? defaultExpanded;
+                    const isActiveFolder = folder.key === activeFolderKey;
+                    const isShowingAll = !!showAllMap[folder.key];
+                    const hasMore = folder.items.length > MAX_VISIBLE_FOLDER_SESSIONS;
+                    const visibleSessions =
+                        hasMore && !isShowingAll
+                            ? folder.items.slice(0, MAX_VISIBLE_FOLDER_SESSIONS)
+                            : folder.items;
 
-            <div className="flex-1 min-h-0 overflow-y-auto px-3 pb-3 pt-1">
-                <p className="px-1 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                    History
-                </p>
-                <div className="mt-1.5 space-y-0.5">
-                    {sessions.length === 0 ? (
-                        <p className="px-1 py-2 text-xs text-ink-muted">No conversations yet.</p>
-                    ) : (
-                        sessions.map((session) => (
-                            <div key={session.sessionId} className="group relative flex items-center">
-                                {editingSessionId === session.sessionId ? (
-                                    <form
-                                        onSubmit={(e) => onSubmitRename(e, session.sessionId)}
-                                        className="flex w-full items-center gap-1.5 py-1"
-                                    >
-                                        <input
-                                            autoFocus
-                                            value={editingTitle}
-                                            onChange={(e) => onChangeEditingTitle(e.target.value)}
-                                            className="h-8 flex-1 rounded-lg border border-primary bg-surface px-2.5 text-xs text-ink outline-none focus:ring-2 focus:ring-primary/15"
-                                            disabled={isRenaming}
-                                            onBlur={onCancelRename}
+                    return (
+                        <div key={folder.key} className="space-y-0.5">
+                            {/* Folder row */}
+                            <div className="group/folder relative flex items-center">
+                                <button
+                                    type="button"
+                                    aria-expanded={isExpanded}
+                                    onClick={() =>
+                                        setExpandedOverrides((prev) => ({
+                                            ...prev,
+                                            [folder.key]: !isExpanded,
+                                        }))
+                                    }
+                                    className={`flex flex-1 min-w-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
+                                        isActiveFolder
+                                            ? "font-semibold text-ink hover:bg-surface-hover"
+                                            : "font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink"
+                                    }`}
+                                >
+                                    {folder.isAllSubjects ? (
+                                        <Layers
+                                            className="h-3.5 w-3.5 shrink-0 text-ink-muted"
+                                            strokeWidth={1.75}
+                                            aria-hidden="true"
                                         />
-                                    </form>
-                                ) : (
-                                    <>
-                                        <button
-                                            type="button"
-                                            onClick={() => onSelectSession(session.sessionId)}
-                                            className={`flex flex-1 min-w-0 items-center rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors cursor-pointer ${
-                                                currentSessionId === session.sessionId
-                                                    ? "bg-primary-soft font-medium text-primary"
-                                                    : "text-ink-secondary hover:bg-surface-hover hover:text-ink"
-                                            }`}
-                                        >
-                                            <MessageSquare
-                                                className="mr-2 h-3.5 w-3.5 shrink-0 opacity-70"
-                                                strokeWidth={1.75}
-                                            />
-                                            <span className="truncate pr-6">
-                                                {session.title || "New conversation"}
-                                            </span>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => onStartRename(session)}
-                                            className="absolute right-1.5 opacity-0 group-hover:opacity-100 rounded-md border border-border bg-surface p-1 text-ink-muted hover:text-primary transition-opacity cursor-pointer"
-                                            title="Rename"
-                                            aria-label="Rename"
-                                        >
-                                            <Pencil className="h-3 w-3" strokeWidth={1.75} />
-                                        </button>
-                                    </>
-                                )}
+                                    ) : isExpanded ? (
+                                        <FolderOpen
+                                            className="h-3.5 w-3.5 shrink-0 text-ink-muted"
+                                            strokeWidth={1.75}
+                                            aria-hidden="true"
+                                        />
+                                    ) : (
+                                        <Folder
+                                            className="h-3.5 w-3.5 shrink-0 text-ink-muted"
+                                            strokeWidth={1.75}
+                                            aria-hidden="true"
+                                        />
+                                    )}
+                                    <span className="min-w-0 flex-1 truncate pr-6">
+                                        {folder.name}
+                                    </span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setExpandedOverrides((prev) => ({
+                                            ...prev,
+                                            [folder.key]: true,
+                                        }));
+                                        onStartNewChat(folder.subjectId);
+                                    }}
+                                    aria-label={`New chat in ${folder.name}`}
+                                    title={`New chat in ${folder.name}`}
+                                    className="absolute right-1 flex h-6 w-6 items-center justify-center rounded-md text-ink-muted opacity-100 md:opacity-0 md:group-hover/folder:opacity-100 md:group-focus-within/folder:opacity-100 focus-visible:opacity-100 hover:bg-primary-soft hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 transition-opacity cursor-pointer"
+                                >
+                                    <Plus className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                </button>
                             </div>
-                        ))
-                    )}
-                </div>
+
+                            {/* Nested session rows */}
+                            {isExpanded && (
+                                <div className="ml-2 pl-4 space-y-0.5">
+                                    {folder.items.length === 0 ? (
+                                        <p className="px-2 py-1 text-[11px] text-ink-muted">
+                                            No chats yet
+                                        </p>
+                                    ) : (
+                                        <>
+                                            {visibleSessions.map((session) => {
+                                                const isActive = currentSessionId === session.sessionId;
+                                                const relativeAge = formatCompactRelativeAge(
+                                                    session.updatedAt || session.createdAt,
+                                                );
+
+                                                return (
+                                                    <div
+                                                        key={session.sessionId}
+                                                        className="group/session relative flex items-center"
+                                                    >
+                                                        {editingSessionId === session.sessionId ? (
+                                                            <form
+                                                                onSubmit={(e) =>
+                                                                    onSubmitRename(e, session.sessionId)
+                                                                }
+                                                                className="flex w-full items-center gap-1.5 py-0.5"
+                                                            >
+                                                                <input
+                                                                    autoFocus
+                                                                    aria-label="Rename conversation"
+                                                                    value={editingTitle}
+                                                                    onChange={(e) =>
+                                                                        onChangeEditingTitle(e.target.value)
+                                                                    }
+                                                                    onKeyDown={(e) => {
+                                                                        if (e.key === "Escape") {
+                                                                            e.preventDefault();
+                                                                            onCancelRename();
+                                                                        }
+                                                                    }}
+                                                                    className="h-8 flex-1 rounded-lg border border-primary bg-surface px-2.5 text-base md:text-xs text-ink outline-none focus:ring-2 focus:ring-primary/15"
+                                                                    disabled={isRenaming}
+                                                                    onBlur={onCancelRename}
+                                                                />
+                                                            </form>
+                                                        ) : (
+                                                            <>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => onSelectSession(session)}
+                                                                    aria-current={isActive ? "page" : undefined}
+                                                                    className={`flex flex-1 min-w-0 items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
+                                                                        isActive
+                                                                            ? "bg-surface-tint font-medium text-ink"
+                                                                            : "text-ink-secondary hover:bg-surface-hover hover:text-ink"
+                                                                    }`}
+                                                                >
+                                                                    <span className="min-w-0 flex-1 truncate">
+                                                                        {session.title || "New conversation"}
+                                                                    </span>
+                                                                    {relativeAge && (
+                                                                        <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-muted md:group-hover/session:hidden md:group-focus-within/session:hidden">
+                                                                            {relativeAge}
+                                                                        </span>
+                                                                    )}
+                                                                </button>
+
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => onStartRename(session)}
+                                                                    className="ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-ink-muted hover:bg-surface-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 transition-opacity cursor-pointer md:hidden md:absolute md:right-1.5 md:ml-0 md:border md:border-border md:bg-surface md:group-hover/session:flex md:group-focus-within/session:flex focus-visible:flex"
+                                                                    title="Rename conversation"
+                                                                    aria-label="Rename conversation"
+                                                                >
+                                                                    <Pencil
+                                                                        className="h-3 w-3"
+                                                                        strokeWidth={1.75}
+                                                                        aria-hidden="true"
+                                                                    />
+                                                                </button>
+                                                            </>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })}
+
+                                            {hasMore && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setShowAllMap((prev) => ({
+                                                            ...prev,
+                                                            [folder.key]: !isShowingAll,
+                                                        }))
+                                                    }
+                                                    className="w-full rounded-md px-2 py-1 text-left text-[11px] font-medium text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
+                                                >
+                                                    {isShowingAll ? "Show Less" : "Show More"}
+                                                </button>
+                                            )}
+                                        </>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    );
+                })}
             </div>
         </div>
     );
 }
+
+const STARTER_PROMPTS = [
+    "Summarize key formulas from my notes",
+    "Explain the main concepts step by step",
+    "Create 5 quick exam review questions",
+];
 
 export default function ChatPage() {
     const { sidebarSlotEl, isSidebarCollapsed, expandSidebar } = useDashboardShell();
@@ -209,6 +401,17 @@ export default function ChatPage() {
     const [editingTitle, setEditingTitle] = useState("");
     const [isRenaming, setIsRenaming] = useState(false);
 
+    // Header inline rename state
+    const [draftTitle, setDraftTitle] = useState<string | null>(null);
+    const [isEditingHeaderTitle, setIsEditingHeaderTitle] = useState(false);
+    const [headerTitleDraft, setHeaderTitleDraft] = useState("");
+    const [isRenamingHeader, setIsRenamingHeader] = useState(false);
+    const [headerRenameError, setHeaderRenameError] = useState("");
+    const draftTitleRef = useRef<string | null>(null);
+    const pendingDraftRenameRef = useRef<Promise<void> | null>(null);
+    const headerTitleInputRef = useRef<HTMLInputElement>(null);
+    const headerEditActionRef = useRef<"idle" | "committing" | "cancelling">("idle");
+
     // Stores the last failed send payload so it can be retried inline
     const [failedPayload, setFailedPayload] = useState<{
         question: string;
@@ -217,6 +420,7 @@ export default function ChatPage() {
     } | null>(null);
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const chatContainerRef = useRef<HTMLDivElement>(null);
+    const questionInputRef = useRef<HTMLInputElement>(null);
     const abortControllerRef = useRef<AbortController | null>(null);
     const shouldAutoScrollRef = useRef(true);
 
@@ -321,23 +525,67 @@ export default function ChatPage() {
         }
     }
 
-    function handleSelectSession(sessionId: string) {
+    function handleSelectSession(session: ChatSession) {
         if (isStreaming) {
             handleStopGenerating();
         }
-        setCurrentSessionId(sessionId);
-        loadSessionMessages(sessionId);
+        draftTitleRef.current = null;
+        setDraftTitle(null);
+        setIsEditingHeaderTitle(false);
+        setHeaderTitleDraft("");
+        setHeaderRenameError("");
+        setCurrentSessionId(session.sessionId);
+        setSubjectFilter(session.subjectId ?? "");
+        loadSessionMessages(session.sessionId);
     }
 
-    function startNewChat() {
+    function startNewChat(targetSubjectId?: string) {
         if (isStreaming) {
             handleStopGenerating();
         }
+        if (targetSubjectId !== undefined) {
+            setSubjectFilter(targetSubjectId);
+        }
+        draftTitleRef.current = null;
+        setDraftTitle(null);
+        setIsEditingHeaderTitle(false);
+        setHeaderTitleDraft("");
+        setHeaderRenameError("");
         setCurrentSessionId(null);
         setMessages([]);
         setFailedPayload(null);
         setError("");
         typewriterQueueRef.current = "";
+        questionInputRef.current?.focus();
+    }
+
+    function applyCreatedSessionMetadata(createdSessionId: string) {
+        setCurrentSessionId(createdSessionId);
+        const pendingDraft = draftTitleRef.current?.trim();
+        if (pendingDraft) {
+            draftTitleRef.current = null;
+            setDraftTitle(null);
+            const renamePromise = (async () => {
+                try {
+                    await renameChatSession(createdSessionId, pendingDraft);
+                    await loadSessions();
+                    setSessions((prev) =>
+                        prev.map((s) =>
+                            s.sessionId === createdSessionId ? { ...s, title: pendingDraft } : s
+                        )
+                    );
+                } catch (err) {
+                    setHeaderRenameError(
+                        err instanceof Error ? err.message : "Could not rename conversation."
+                    );
+                } finally {
+                    pendingDraftRenameRef.current = null;
+                }
+            })();
+            pendingDraftRenameRef.current = renamePromise;
+            return;
+        }
+        loadSessions();
     }
 
     async function handleSend(event: FormEvent<HTMLFormElement>) {
@@ -388,8 +636,7 @@ export default function ChatPage() {
                 {
                     onMetadata: (data) => {
                         if (!currentSessionId && data.sessionId) {
-                            setCurrentSessionId(data.sessionId);
-                            loadSessions();
+                            applyCreatedSessionMetadata(data.sessionId);
                         }
                         setMessages((current) =>
                             current.map((m) =>
@@ -404,7 +651,11 @@ export default function ChatPage() {
                     },
                     onDone: () => {
                         isStreamCompletedRef.current = true;
-                        loadSessions();
+                        if (pendingDraftRenameRef.current) {
+                            void pendingDraftRenameRef.current.then(() => loadSessions());
+                        } else {
+                            loadSessions();
+                        }
                     },
                     onError: (streamErr) => {
                         stopTypewriter();
@@ -502,8 +753,7 @@ export default function ChatPage() {
                 {
                     onMetadata: (data) => {
                         if (!currentSessionId && data.sessionId) {
-                            setCurrentSessionId(data.sessionId);
-                            loadSessions();
+                            applyCreatedSessionMetadata(data.sessionId);
                         }
                         setMessages((current) =>
                             current.map((m) =>
@@ -518,7 +768,11 @@ export default function ChatPage() {
                     },
                     onDone: () => {
                         isStreamCompletedRef.current = true;
-                        loadSessions();
+                        if (pendingDraftRenameRef.current) {
+                            void pendingDraftRenameRef.current.then(() => loadSessions());
+                        } else {
+                            loadSessions();
+                        }
                     },
                     onError: (streamErr) => {
                         stopTypewriter();
@@ -582,7 +836,7 @@ export default function ChatPage() {
     useEffect(() => {
         Promise.all([
             getChatSessions().then(setSessions),
-            getSubjects().then(setSubjects),
+            getSubjects().then((list) => setSubjects(list.filter((s) => !s.archived))),
         ]).catch(() => {
             // Handled gracefully: layout redirects to login if unauthenticated
         });
@@ -591,17 +845,28 @@ export default function ChatPage() {
     async function handleRenameSubmit(e: FormEvent, sessionId: string) {
         e.preventDefault();
         const trimmed = editingTitle.trim();
+        if (!trimmed) {
+            setEditingSessionId(null);
+            return;
+        }
         setIsRenaming(true);
         try {
             await renameChatSession(sessionId, trimmed);
             await loadSessions();
             setEditingSessionId(null);
         } catch (err) {
-            alert(err instanceof Error ? err.message : "Cannot rename session");
+            setError(err instanceof Error ? err.message : "Could not rename conversation.");
         } finally {
             setIsRenaming(false);
         }
     }
+
+    useEffect(() => {
+        if (isEditingHeaderTitle && headerTitleInputRef.current) {
+            headerTitleInputRef.current.focus();
+            headerTitleInputRef.current.select();
+        }
+    }, [isEditingHeaderTitle]);
 
     useEffect(() => {
         if (shouldAutoScrollRef.current) {
@@ -611,8 +876,67 @@ export default function ChatPage() {
 
     const activeSessionTitle = currentSessionId
         ? sessions.find((s) => s.sessionId === currentSessionId)?.title || "Chat"
-        : "New conversation";
+        : draftTitle || "New conversation";
     const activeSubject = subjectFilter ? subjects.find((s) => s.id === subjectFilter) : null;
+    const isScopeLocked = currentSessionId !== null || messages.length > 0;
+
+    function startHeaderRename() {
+        if (isRenamingHeader) return;
+        headerEditActionRef.current = "idle";
+        setHeaderRenameError("");
+        setHeaderTitleDraft(activeSessionTitle);
+        setIsEditingHeaderTitle(true);
+    }
+
+    function cancelHeaderRename() {
+        headerEditActionRef.current = "cancelling";
+        setIsEditingHeaderTitle(false);
+        setHeaderTitleDraft("");
+    }
+
+    async function commitHeaderRename() {
+        if (headerEditActionRef.current !== "idle") return;
+        headerEditActionRef.current = "committing";
+
+        const trimmed = headerTitleDraft.trim();
+        if (!trimmed || trimmed === activeSessionTitle) {
+            setIsEditingHeaderTitle(false);
+            setHeaderTitleDraft("");
+            return;
+        }
+
+        if (!currentSessionId) {
+            draftTitleRef.current = trimmed;
+            setDraftTitle(trimmed);
+            setIsEditingHeaderTitle(false);
+            setHeaderTitleDraft("");
+            setHeaderRenameError("");
+            return;
+        }
+
+        const targetSessionId = currentSessionId;
+        const previousSessions = sessions;
+        setSessions((prev) =>
+            prev.map((s) =>
+                s.sessionId === targetSessionId ? { ...s, title: trimmed } : s
+            )
+        );
+        setIsEditingHeaderTitle(false);
+        setHeaderTitleDraft("");
+        setIsRenamingHeader(true);
+        setHeaderRenameError("");
+
+        try {
+            await renameChatSession(targetSessionId, trimmed);
+        } catch (err) {
+            setSessions(previousSessions);
+            setHeaderRenameError(
+                err instanceof Error ? err.message : "Could not rename conversation."
+            );
+        } finally {
+            setIsRenamingHeader(false);
+        }
+    }
 
     return (
         <div className="flex h-full flex-col">
@@ -629,7 +953,6 @@ export default function ChatPage() {
                         editingTitle={editingTitle}
                         isRenaming={isRenaming}
                         onStartNewChat={startNewChat}
-                        onChangeSubjectFilter={setSubjectFilter}
                         onSelectSession={handleSelectSession}
                         onStartRename={(session) => {
                             setEditingSessionId(session.sessionId);
@@ -647,13 +970,42 @@ export default function ChatPage() {
                 {/* Slim Desktop Chat Header */}
                 <div className="hidden md:flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border bg-surface px-6">
                     <div className="flex min-w-0 items-center gap-2.5">
-                        <h2 className="truncate text-base font-semibold text-ink tracking-tight">
-                            {activeSessionTitle}
-                        </h2>
-                        {activeSubject && (
-                            <Badge variant="primary" dot className="shrink-0">
-                                {activeSubject.name}
-                            </Badge>
+                        {isEditingHeaderTitle ? (
+                            <input
+                                ref={headerTitleInputRef}
+                                type="text"
+                                value={headerTitleDraft}
+                                onChange={(e) => setHeaderTitleDraft(e.target.value)}
+                                onKeyDown={(e) => {
+                                    if (e.key === "Enter") {
+                                        e.preventDefault();
+                                        void commitHeaderRename();
+                                    } else if (e.key === "Escape") {
+                                        e.preventDefault();
+                                        cancelHeaderRename();
+                                    }
+                                }}
+                                onBlur={() => {
+                                    if (headerEditActionRef.current !== "idle") return;
+                                    void commitHeaderRename();
+                                }}
+                                aria-label="Rename conversation title"
+                                disabled={isRenamingHeader}
+                                className="h-8 min-w-[180px] max-w-[360px] rounded-lg border border-primary bg-surface px-2.5 text-base font-semibold tracking-tight text-ink outline-none focus:ring-2 focus:ring-primary/20"
+                            />
+                        ) : (
+                            <h2
+                                onDoubleClick={startHeaderRename}
+                                title="Double-click to rename"
+                                className="cursor-text truncate rounded-md px-1 -mx-1 py-0.5 text-base font-semibold text-ink tracking-tight transition-colors hover:bg-surface-hover/70"
+                            >
+                                {activeSessionTitle}
+                            </h2>
+                        )}
+                        {headerRenameError && (
+                            <span role="alert" className="truncate text-xs text-danger-ink">
+                                {headerRenameError}
+                            </span>
                         )}
                     </div>
                     {isSidebarCollapsed && (
@@ -664,74 +1016,47 @@ export default function ChatPage() {
                             onClick={expandSidebar}
                             className="shrink-0"
                         >
-                            <History className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            <History className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                             Show history
                         </Button>
                     )}
                 </div>
 
-                {/* Mobile controls (Subject filter + New Chat + History) */}
-                <div className="md:hidden flex flex-col border-b border-border bg-surface shrink-0">
-                    <div className="flex items-center gap-2 px-3 pt-2.5 pb-1">
-                        <button
-                            type="button"
-                            onClick={() => setShowHistorySheet(true)}
-                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-secondary active:bg-surface-subtle transition-colors cursor-pointer"
-                            aria-label="History"
-                        >
-                            <Menu className="h-5 w-5" strokeWidth={1.75} />
-                        </button>
+                {/* Mobile controls (History + Title + New Chat) */}
+                <div className="md:hidden flex items-center gap-2 border-b border-border bg-surface px-3 py-2 shrink-0">
+                    <button
+                        type="button"
+                        onClick={() => setShowHistorySheet(true)}
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink-secondary active:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 transition-colors cursor-pointer"
+                        aria-label="History"
+                    >
+                        <Menu className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                    </button>
 
-                        <h2 className="flex-1 truncate text-center text-[15px] font-semibold text-ink">
-                            {currentSessionId
-                                ? sessions.find((s) => s.sessionId === currentSessionId)?.title ||
-                                  "Chat"
-                                : "New chat"}
-                        </h2>
+                    <h2 className="flex-1 truncate text-center text-[15px] font-semibold text-ink">
+                        {currentSessionId
+                            ? sessions.find((s) => s.sessionId === currentSessionId)?.title ||
+                              "Chat"
+                            : draftTitle || "New chat"}
+                    </h2>
 
-                        <button
-                            type="button"
-                            onClick={startNewChat}
-                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-primary active:bg-primary-soft transition-colors cursor-pointer"
-                            aria-label="New chat"
-                        >
-                            <Plus className="h-5 w-5" strokeWidth={1.75} />
-                        </button>
-                    </div>
-
-                    <div className="flex gap-1.5 overflow-x-auto no-scrollbar px-3 pb-2.5 pt-0.5">
-                        <button
-                            type="button"
-                            onClick={() => setSubjectFilter("")}
-                            className={`shrink-0 h-7 rounded-full px-3 text-[11px] font-semibold transition-colors active:scale-95 cursor-pointer ${
-                                subjectFilter === ""
-                                    ? "bg-primary text-white"
-                                    : "bg-surface-subtle text-ink-secondary"
-                            }`}
-                        >
-                            All
-                        </button>
-                        {subjects.map((s) => (
-                            <button
-                                key={s.id}
-                                type="button"
-                                onClick={() => setSubjectFilter(s.id)}
-                                className={`shrink-0 h-7 rounded-full px-3 text-[11px] font-semibold transition-colors active:scale-95 cursor-pointer ${
-                                    subjectFilter === s.id
-                                        ? "bg-primary text-white"
-                                        : "bg-surface-subtle text-ink-secondary"
-                                }`}
-                            >
-                                {s.name}
-                            </button>
-                        ))}
-                    </div>
+                    <button
+                        type="button"
+                        onClick={() => startNewChat()}
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-primary active:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 transition-colors cursor-pointer"
+                        aria-label="New chat"
+                    >
+                        <Plus className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                    </button>
                 </div>
 
                 {/* Error banner */}
                 {error && (
-                    <div className="mx-4 md:mx-6 mt-4 flex items-center gap-2.5 rounded-xl border border-danger/30 bg-danger-soft/50 px-4 py-3 text-sm text-danger-ink">
-                        <AlertTriangle className="h-4 w-4 shrink-0 text-danger" strokeWidth={1.75} />
+                    <div
+                        role="alert"
+                        className="mx-4 md:mx-6 mt-4 flex items-center gap-2.5 rounded-xl border border-danger/30 bg-danger-soft/50 px-4 py-3 text-sm text-danger-ink"
+                    >
+                        <AlertTriangle className="h-4 w-4 shrink-0 text-danger" strokeWidth={1.75} aria-hidden="true" />
                         <span>{error}</span>
                     </div>
                 )}
@@ -744,19 +1069,37 @@ export default function ChatPage() {
                 >
                     {isLoadingHistory ? (
                         <div className="flex h-full items-center justify-center">
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin text-primary" strokeWidth={1.75} aria-hidden="true" />
                             <p className="text-sm text-ink-muted">Loading conversation…</p>
                         </div>
                     ) : messages.length === 0 ? (
-                        <div className="flex h-full flex-col items-center justify-center px-4 text-center">
-                            <div className="flex h-14 w-14 items-center justify-center rounded-xl border border-border bg-primary-soft text-primary">
-                                <Sparkles className="h-6 w-6" strokeWidth={1.75} />
+                        <div className="mx-auto flex h-full w-full max-w-xl flex-col items-center justify-center px-2 text-center">
+                            <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-primary/15 bg-primary-soft text-primary">
+                                <Sparkles className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
                             </div>
-                            <p className="mt-4 text-base font-semibold text-ink">
-                                What do you want to ask about your notes?
+                            <h1 className="mt-4 text-lg font-semibold tracking-tight text-ink">
+                                Ask about your notes
+                            </h1>
+                            <p className="mt-1 text-sm text-ink-secondary">
+                                Get answers grounded in your uploaded photos and documents.
                             </p>
-                            <p className="mt-1 max-w-sm text-sm text-ink-muted">
-                                Answers will cite the exact photos you uploaded.
-                            </p>
+
+                            <div className="mt-6 grid w-full gap-2">
+                                {STARTER_PROMPTS.map((prompt) => (
+                                    <button
+                                        key={prompt}
+                                        type="button"
+                                        onClick={() => {
+                                            setQuestion(prompt);
+                                            questionInputRef.current?.focus();
+                                        }}
+                                        className="flex items-center justify-between gap-3 rounded-xl border border-border bg-canvas/70 px-4 py-2.5 text-left text-sm font-medium text-ink transition-colors hover:border-border-strong hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
+                                    >
+                                        <span>{prompt}</span>
+                                        <ArrowUp className="h-3.5 w-3.5 shrink-0 rotate-45 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                                    </button>
+                                ))}
+                            </div>
                         </div>
                     ) : (
                         <div className="mx-auto w-full max-w-3xl space-y-6">
@@ -772,7 +1115,7 @@ export default function ChatPage() {
                                 if (message.role === "user") {
                                     return (
                                         <div key={message.messageId} className="flex justify-end">
-                                            <div className="max-w-[85%] md:max-w-xl rounded-2xl rounded-tr-sm bg-surface-subtle px-4 py-2.5 text-sm text-ink leading-relaxed">
+                                            <div className="max-w-[85%] md:max-w-xl whitespace-pre-wrap break-words rounded-2xl rounded-tr-sm bg-surface-subtle px-4 py-2.5 text-sm text-ink leading-relaxed">
                                                 {displayContent}
                                             </div>
                                         </div>
@@ -785,11 +1128,15 @@ export default function ChatPage() {
                                         className="group flex w-full flex-col"
                                     >
                                         {isError ? (
-                                            <div className="flex items-center justify-between gap-3 rounded-xl border border-danger/30 bg-danger-soft/50 px-4 py-3 text-sm text-danger-ink">
+                                            <div
+                                                role="alert"
+                                                className="flex items-center justify-between gap-3 rounded-xl border border-danger/30 bg-danger-soft/50 px-4 py-3 text-sm text-danger-ink"
+                                            >
                                                 <div className="flex items-center gap-2.5 min-w-0">
                                                     <AlertTriangle
                                                         className="h-4 w-4 shrink-0 text-danger"
                                                         strokeWidth={1.75}
+                                                        aria-hidden="true"
                                                     />
                                                     <span>{displayContent}</span>
                                                 </div>
@@ -807,7 +1154,7 @@ export default function ChatPage() {
                                             </div>
                                         ) : (
                                             <>
-                                                <div className="prose prose-slate max-w-none text-sm text-ink leading-relaxed prose-p:my-2 prose-pre:my-2 prose-pre:border prose-pre:border-border prose-pre:bg-canvas prose-pre:text-ink">
+                                                <div className="prose prose-sm max-w-none text-ink leading-relaxed prose-headings:font-semibold prose-headings:text-ink prose-strong:text-ink prose-code:text-ink prose-a:text-primary prose-p:my-2 prose-pre:my-2 prose-pre:rounded-lg prose-pre:border prose-pre:border-border prose-pre:bg-canvas prose-pre:text-ink">
                                                     {displayContent ? (
                                                         <ReactMarkdown
                                                             remarkPlugins={[remarkGfm, remarkMath]}
@@ -831,17 +1178,23 @@ export default function ChatPage() {
                                                         <div className="mt-3">
                                                             <button
                                                                 type="button"
+                                                                aria-expanded={isSourcesOpen}
                                                                 onClick={() =>
                                                                     toggleSources(message.messageId)
                                                                 }
-                                                                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-canvas px-2.5 py-1 text-xs font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink transition-colors cursor-pointer"
+                                                                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-canvas px-2.5 py-1 text-xs font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 transition-colors cursor-pointer"
                                                             >
                                                                 <ImageIcon
                                                                     className="h-3.5 w-3.5 text-ink-muted"
                                                                     strokeWidth={1.75}
+                                                                    aria-hidden="true"
                                                                 />
                                                                 <span>
-                                                                    Sources ({message.citations.length})
+                                                                    Sources (
+                                                                    <span className="font-mono tabular-nums">
+                                                                        {message.citations.length}
+                                                                    </span>
+                                                                    )
                                                                 </span>
                                                                 <ChevronDown
                                                                     className={`h-3.5 w-3.5 transition-transform duration-200 ${
@@ -850,6 +1203,7 @@ export default function ChatPage() {
                                                                             : ""
                                                                     }`}
                                                                     strokeWidth={1.75}
+                                                                    aria-hidden="true"
                                                                 />
                                                             </button>
 
@@ -874,7 +1228,7 @@ export default function ChatPage() {
                                                                                         onClick={() =>
                                                                                             setPreviewCitation(citation)
                                                                                         }
-                                                                                        className="group relative h-20 w-24 overflow-hidden rounded-xl border border-border bg-surface transition-colors hover:border-primary cursor-pointer"
+                                                                                        className="group relative h-20 w-24 overflow-hidden rounded-xl border border-border bg-surface transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
                                                                                         title={`View ${citation.fileName}${citation.pageNumber ? ` (Page ${citation.pageNumber})` : ""}`}
                                                                                     >
                                                                                         <Image
@@ -884,9 +1238,10 @@ export default function ChatPage() {
                                                                                             unoptimized
                                                                                             className="object-cover transition-transform group-hover:scale-105"
                                                                                         />
-                                                                                        <span className="absolute bottom-1 left-1 rounded bg-ink/80 px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-white">
+                                                                                        <span className="absolute bottom-1 left-1 inline-flex items-center gap-1 rounded bg-ink/80 px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-white">
+                                                                                            <DocIcon className="h-2.5 w-2.5" strokeWidth={1.75} aria-hidden="true" />
                                                                                             {citation.pageNumber != null
-                                                                                                ? `p.${citation.pageNumber}`
+                                                                                                ? `Page ${citation.pageNumber}`
                                                                                                 : sourceType.toUpperCase()}
                                                                                         </span>
                                                                                     </button>
@@ -901,7 +1256,7 @@ export default function ChatPage() {
                                                                                         onClick={() =>
                                                                                             setPreviewCitation(citation)
                                                                                         }
-                                                                                        className="flex h-20 min-w-[128px] max-w-[176px] flex-col justify-between rounded-xl border border-border bg-surface p-2.5 text-left transition-colors hover:border-primary cursor-pointer"
+                                                                                        className="flex h-20 min-w-[136px] max-w-[188px] flex-col justify-between rounded-xl border border-border bg-surface p-2.5 text-left transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
                                                                                         title={`View ${citation.fileName}${citation.pageNumber ? ` (Page ${citation.pageNumber})` : ""}`}
                                                                                     >
                                                                                         <div className="flex items-center justify-between gap-1.5">
@@ -911,8 +1266,8 @@ export default function ChatPage() {
                                                                                                 aria-hidden="true"
                                                                                             />
                                                                                             <span className="rounded bg-primary-soft px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tabular-nums text-primary">
-                                                                {citation.pageNumber != null
-                                                                                                    ? `p.${citation.pageNumber}`
+                                                                                                {citation.pageNumber != null
+                                                                                                    ? `Page ${citation.pageNumber}`
                                                                                                     : sourceType}
                                                                                             </span>
                                                                                         </div>
@@ -930,7 +1285,7 @@ export default function ChatPage() {
                                                                                     onClick={() =>
                                                                                         setPreviewCitation(citation)
                                                                                     }
-                                                                                    className="group relative h-20 w-20 overflow-hidden rounded-xl border border-border bg-surface transition-colors hover:border-primary cursor-pointer"
+                                                                                    className="group relative h-20 w-20 overflow-hidden rounded-xl border border-border bg-surface transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
                                                                                     title={`View source citation ${
                                                                                         idx + 1
                                                                                     }`}
@@ -944,6 +1299,10 @@ export default function ChatPage() {
                                                                                         unoptimized
                                                                                         className="object-cover transition-transform group-hover:scale-105"
                                                                                     />
+                                                                                    <span className="absolute bottom-1 left-1 inline-flex items-center gap-1 rounded bg-ink/80 px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-white">
+                                                                                        <ImageIcon className="h-2.5 w-2.5" strokeWidth={1.75} aria-hidden="true" />
+                                                                                        {`#${idx + 1}`}
+                                                                                    </span>
                                                                                 </button>
                                                                             );
                                                                         }
@@ -955,7 +1314,7 @@ export default function ChatPage() {
 
                                                 {/* Action buttons (copy response) */}
                                                 {!isStreamingThis && displayContent && (
-                                                    <div className="mt-2 flex items-center gap-2 text-ink-muted opacity-80 group-hover:opacity-100 transition-opacity">
+                                                    <div className="mt-2 flex items-center gap-2 text-ink-muted opacity-100 md:opacity-75 md:group-hover:opacity-100 md:group-focus-within:opacity-100 transition-opacity">
                                                         <button
                                                             type="button"
                                                             onClick={() =>
@@ -964,7 +1323,7 @@ export default function ChatPage() {
                                                                     message.messageId
                                                                 )
                                                             }
-                                                            className="flex items-center gap-1 rounded-md p-1 hover:bg-surface-hover hover:text-ink transition-colors cursor-pointer"
+                                                            className="flex items-center gap-1 rounded-md px-1.5 py-1 hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 transition-colors cursor-pointer"
                                                             title="Copy response"
                                                             aria-label="Copy response"
                                                         >
@@ -974,6 +1333,7 @@ export default function ChatPage() {
                                                                     <Check
                                                                         className="h-3.5 w-3.5 text-success"
                                                                         strokeWidth={1.75}
+                                                                        aria-hidden="true"
                                                                     />
                                                                     <span className="text-[11px] font-medium text-success">
                                                                         Copied
@@ -983,6 +1343,7 @@ export default function ChatPage() {
                                                                 <Copy
                                                                     className="h-3.5 w-3.5"
                                                                     strokeWidth={1.75}
+                                                                    aria-hidden="true"
                                                                 />
                                                             )}
                                                         </button>
@@ -999,43 +1360,114 @@ export default function ChatPage() {
                 </div>
 
                 {/* Input bar */}
-                <form
-                    onSubmit={handleSend}
-                    className="shrink-0 border-t border-border bg-surface px-4 md:px-6 py-3 md:py-4"
-                >
-                    <div className="mx-auto flex w-full max-w-3xl items-center gap-3 rounded-xl border border-border-strong bg-canvas/60 px-4 py-2 transition-colors focus-within:border-primary focus-within:bg-surface focus-within:ring-2 focus-within:ring-primary/15">
-                        <input
-                            value={question}
-                            onChange={(e) => setQuestion(e.target.value)}
-                            placeholder="Ask anything about your notes…"
-                            disabled={isSending || isStreaming}
-                            className="flex-1 bg-transparent text-sm text-ink placeholder:text-ink-muted outline-none disabled:opacity-60"
-                        />
-                        {isStreaming && (
-                            <button
-                                type="button"
-                                onClick={handleStopGenerating}
-                                className="flex items-center gap-1.5 rounded-lg border border-danger bg-surface px-2.5 py-1 text-xs font-semibold text-danger hover:bg-danger-soft/40 active:scale-95 transition-colors cursor-pointer"
-                                title="Stop generating"
-                            >
-                                <Square className="h-2.5 w-2.5 fill-current" strokeWidth={1.75} />
-                                <span>Stop</span>
-                            </button>
-                        )}
-                        <button
-                            type="submit"
-                            disabled={isSending || isStreaming || !question.trim()}
-                            aria-label="Send message"
-                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-white hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                        >
-                            {isSending && !isStreaming ? (
-                                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+                <div className="shrink-0 border-t border-border bg-surface px-4 md:px-6 pt-3 pb-7 md:py-3">
+                    <div className="mx-auto w-full max-w-3xl">
+                        <div className="mb-2 flex items-center">
+                            {isScopeLocked ? (
+                                <span
+                                    data-testid="composer-subject-readonly"
+                                    title="Start a new chat to switch subject"
+                                    className="inline-flex h-8 max-w-full cursor-default items-center gap-1.5 rounded-lg border border-border bg-canvas px-2.5 text-xs font-medium text-ink-secondary"
+                                >
+                                    {activeSubject ? (
+                                        <Folder
+                                            className="h-3.5 w-3.5 shrink-0 text-ink-muted"
+                                            strokeWidth={1.75}
+                                            aria-hidden="true"
+                                        />
+                                    ) : (
+                                        <Layers
+                                            className="h-3.5 w-3.5 shrink-0 text-ink-muted"
+                                            strokeWidth={1.75}
+                                            aria-hidden="true"
+                                        />
+                                    )}
+                                    <span className="truncate">
+                                        {activeSubject ? activeSubject.name : "All subjects"}
+                                    </span>
+                                </span>
                             ) : (
-                                <ArrowUp className="h-4 w-4" strokeWidth={2} />
+                                <div className="relative inline-flex h-8 max-w-full items-center rounded-lg border border-border bg-surface text-ink transition-colors hover:border-border-strong focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
+                                    {activeSubject ? (
+                                        <Folder
+                                            className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 shrink-0 text-ink-muted"
+                                            strokeWidth={1.75}
+                                            aria-hidden="true"
+                                        />
+                                    ) : (
+                                        <Layers
+                                            className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 shrink-0 text-ink-muted"
+                                            strokeWidth={1.75}
+                                            aria-hidden="true"
+                                        />
+                                    )}
+                                    <select
+                                        aria-label="Chat subject scope"
+                                        data-testid="composer-subject-select"
+                                        value={subjectFilter}
+                                        onChange={(e) => setSubjectFilter(e.target.value)}
+                                        disabled={isSending || isStreaming}
+                                        className="h-full max-w-full appearance-none bg-transparent pl-7 pr-7 text-xs font-medium text-ink outline-none cursor-pointer disabled:opacity-60"
+                                    >
+                                        <option value="">All subjects</option>
+                                        {subjects.map((subject) => (
+                                            <option key={subject.id} value={subject.id}>
+                                                {subject.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <ChevronDown
+                                        className="pointer-events-none absolute right-2 h-3.5 w-3.5 shrink-0 text-ink-muted"
+                                        strokeWidth={1.75}
+                                        aria-hidden="true"
+                                    />
+                                </div>
                             )}
-                        </button>
+                        </div>
+
+                        <form onSubmit={handleSend} className="w-full">
+                            <div className="flex w-full items-center gap-2.5 rounded-xl border border-border-strong bg-canvas/60 px-3.5 py-2 transition-colors focus-within:border-primary focus-within:bg-surface focus-within:ring-2 focus-within:ring-primary/15">
+                            <input
+                                ref={questionInputRef}
+                                value={question}
+                                onChange={(e) => setQuestion(e.target.value)}
+                                placeholder="Ask anything about your notes…"
+                                aria-label="Ask anything about your notes"
+                                disabled={isSending || isStreaming}
+                                className="flex-1 bg-transparent text-base md:text-sm text-ink placeholder:text-ink-muted outline-none disabled:opacity-60"
+                            />
+                            {isStreaming ? (
+                                <button
+                                    type="button"
+                                    onClick={handleStopGenerating}
+                                    aria-label="Stop generating"
+                                    className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-danger/30 bg-danger-soft/50 px-2.5 text-xs font-semibold text-danger-ink hover:bg-danger-soft active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/30 transition-colors cursor-pointer"
+                                    title="Stop generating"
+                                >
+                                    <Square className="h-2.5 w-2.5 fill-current" strokeWidth={1.75} aria-hidden="true" />
+                                    <span>Stop</span>
+                                </button>
+                            ) : (
+                                <button
+                                    type="submit"
+                                    disabled={isSending || !question.trim()}
+                                    aria-label="Send message"
+                                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-white hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                >
+                                    {isSending ? (
+                                        <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+                                    ) : (
+                                        <ArrowUp className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                                    )}
+                                </button>
+                            )}
+                        </div>
+                        </form>
+                        <p className="mt-2 text-center text-[11px] text-ink-muted">
+                            Give Me Pic AI can make mistakes. Verify important details against the cited sources.
+                        </p>
                     </div>
-                </form>
+                </div>
             </div>
 
             {/* Citation preview modal */}
@@ -1050,69 +1482,32 @@ export default function ChatPage() {
                 onClose={() => setShowHistorySheet(false)}
                 title="Chat History"
             >
-                <div className="px-5 py-2">
-                    <div className="space-y-1 pb-4">
-                        {sessions.length === 0 ? (
-                            <p className="py-4 text-center text-sm text-ink-muted">
-                                No conversations yet.
-                            </p>
-                        ) : (
-                            sessions.map((session) => (
-                                <div key={session.sessionId} className="relative flex items-center">
-                                    {editingSessionId === session.sessionId ? (
-                                        <form
-                                            onSubmit={(e) => handleRenameSubmit(e, session.sessionId)}
-                                            className="flex w-full items-center gap-2 py-2"
-                                        >
-                                            <input
-                                                autoFocus
-                                                value={editingTitle}
-                                                onChange={(e) => setEditingTitle(e.target.value)}
-                                                className="h-10 flex-1 rounded-lg border border-primary bg-surface px-3 text-sm text-ink outline-none"
-                                                disabled={isRenaming}
-                                                onBlur={() => setEditingSessionId(null)}
-                                            />
-                                        </form>
-                                    ) : (
-                                        <>
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    handleSelectSession(session.sessionId);
-                                                    setShowHistorySheet(false);
-                                                }}
-                                                className={`flex flex-1 items-center rounded-xl px-4 py-3.5 text-left text-[15px] transition-colors cursor-pointer ${
-                                                    currentSessionId === session.sessionId
-                                                        ? "bg-primary-soft font-medium text-primary"
-                                                        : "text-ink hover:bg-surface-hover"
-                                                }`}
-                                            >
-                                                <MessageSquare
-                                                    className="mr-3 h-4 w-4 shrink-0 opacity-60"
-                                                    strokeWidth={1.75}
-                                                />
-                                                <span className="truncate pr-8">
-                                                    {session.title || "New conversation"}
-                                                </span>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setEditingSessionId(session.sessionId);
-                                                    setEditingTitle(session.title || "");
-                                                }}
-                                                className="absolute right-3 p-2 text-ink-muted hover:text-primary cursor-pointer"
-                                                title="Rename"
-                                                aria-label="Rename"
-                                            >
-                                                <Pencil className="h-4 w-4" strokeWidth={1.75} />
-                                            </button>
-                                        </>
-                                    )}
-                                </div>
-                            ))
-                        )}
-                    </div>
+                <div className="max-h-[65vh] overflow-y-auto">
+                    <ChatSidebarContent
+                        subjects={subjects}
+                        sessions={sessions}
+                        currentSessionId={currentSessionId}
+                        subjectFilter={subjectFilter}
+                        editingSessionId={editingSessionId}
+                        editingTitle={editingTitle}
+                        isRenaming={isRenaming}
+                        inBottomSheet
+                        onStartNewChat={(targetSubjectId) => {
+                            startNewChat(targetSubjectId);
+                            setShowHistorySheet(false);
+                        }}
+                        onSelectSession={(session) => {
+                            handleSelectSession(session);
+                            setShowHistorySheet(false);
+                        }}
+                        onStartRename={(session) => {
+                            setEditingSessionId(session.sessionId);
+                            setEditingTitle(session.title || "");
+                        }}
+                        onChangeEditingTitle={setEditingTitle}
+                        onCancelRename={() => setEditingSessionId(null)}
+                        onSubmitRename={handleRenameSubmit}
+                    />
                 </div>
             </BottomSheet>
         </div>

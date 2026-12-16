@@ -25,45 +25,56 @@ export function ImageZoomViewer({ src, alt, bbox, className = "" }: ImageZoomVie
     return (
         <div className={`flex flex-col overflow-hidden rounded-xl border border-border bg-surface ${className}`}>
             {/* Zoom controls toolbar */}
-            <div className="flex items-center justify-end gap-1 border-b border-border bg-canvas/70 px-3 py-2">
-                <button
-                    type="button"
-                    onClick={() => {
-                        setIsFit(false);
-                        setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))));
-                    }}
-                    disabled={!isFit && zoom <= 0.5}
-                    aria-label="Zoom out"
-                    className="flex h-7 w-7 items-center justify-center rounded-md border border-border bg-surface text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+            <div className="flex items-center justify-between gap-2 border-b border-border bg-canvas px-3 py-2">
+                <span className="text-xs font-medium text-ink-muted">Image view</span>
+                <div
+                    role="group"
+                    aria-label="Zoom controls"
+                    className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-surface p-0.5"
                 >
-                    <ZoomOut className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                </button>
-                <button
-                    type="button"
-                    onClick={() => {
-                        setIsFit(true);
-                        setZoom(1);
-                    }}
-                    className={`h-7 rounded-md border px-2 font-mono text-[11px] font-medium tabular-nums transition-colors cursor-pointer ${
-                        isFit
-                            ? "border-primary bg-primary-soft text-primary"
-                            : "border-border bg-surface text-ink-secondary hover:bg-surface-hover"
-                    }`}
-                >
-                    {isFit ? "Fit" : `${zoomPercent}%`}
-                </button>
-                <button
-                    type="button"
-                    onClick={() => {
-                        setIsFit(false);
-                        setZoom((z) => Math.min(3, Number((z + 0.25).toFixed(2))));
-                    }}
-                    disabled={!isFit && zoom >= 3}
-                    aria-label="Zoom in"
-                    className="flex h-7 w-7 items-center justify-center rounded-md border border-border bg-surface text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-                >
-                    <ZoomIn className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                </button>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setIsFit(false);
+                            setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))));
+                        }}
+                        disabled={!isFit && zoom <= 0.5}
+                        aria-label="Zoom out"
+                        title="Zoom out"
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                        <ZoomOut className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setIsFit(true);
+                            setZoom(1);
+                        }}
+                        aria-label={isFit ? "Fit to view" : `Zoom ${zoomPercent}%, reset to fit view`}
+                        title="Reset zoom to fit"
+                        className={`h-7 min-w-[44px] rounded-md px-2 font-mono text-[11px] font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
+                            isFit
+                                ? "bg-primary-soft text-primary"
+                                : "text-ink-secondary hover:bg-surface-hover hover:text-ink"
+                        }`}
+                    >
+                        {isFit ? "Fit" : `${zoomPercent}%`}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setIsFit(false);
+                            setZoom((z) => Math.min(3, Number((z + 0.25).toFixed(2))));
+                        }}
+                        disabled={!isFit && zoom >= 3}
+                        aria-label="Zoom in"
+                        title="Zoom in"
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                        <ZoomIn className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    </button>
+                </div>
             </div>
 
             {/* Image viewport */}

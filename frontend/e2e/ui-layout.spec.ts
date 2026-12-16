@@ -172,6 +172,7 @@ const MOCK_SESSIONS = [
 
 async function mockApi(page: Page) {
   let profile = { ...MOCK_USER };
+  let sessions = MOCK_SESSIONS.map((s) => ({ ...s }));
 
   await page.route('**/api/**', async (route) => {
     const req = route.request();
@@ -325,8 +326,21 @@ async function mockApi(page: Page) {
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify(MOCK_SESSIONS),
+        body: JSON.stringify(sessions),
       });
+    }
+
+    const patchSessionMatch = path.match(/^\/api\/chat\/sessions\/([^/]+)$/);
+    if (patchSessionMatch && method === 'PATCH') {
+      const sessionId = patchSessionMatch[1];
+      const body = req.postDataJSON() as { title?: string };
+      const nextTitle = body?.title?.trim();
+      if (nextTitle) {
+        sessions = sessions.map((s) =>
+          s.sessionId === sessionId ? { ...s, title: nextTitle } : s
+        );
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
     }
 
     if (/^\/api\/chat\/sessions\/[^/]+\/messages$/.test(path) && method === 'GET') {
@@ -418,9 +432,16 @@ test.describe('Clean Workspace Canvas — Desktop (1280x800)', () => {
     const bodyFont = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
     expect(bodyFont).toMatch(/Plus.?Jakarta.?Sans/i);
 
-    // Task 2: Single expanded desktop sidebar (~248px)
+    // Task 2: Single expanded desktop sidebar (~248px) with 3 top-level nav links (no Unsorted in sidebar)
     const sidebar = page.locator('aside').first();
     await expect(sidebar).toBeVisible();
+    const sidebarNav = sidebar.getByRole('navigation', { name: 'Main navigation' });
+    await expect(sidebarNav.getByRole('link', { name: 'Ask AI' })).toBeVisible();
+    await expect(sidebarNav.getByRole('link', { name: 'Subjects' })).toBeVisible();
+    await expect(sidebarNav.getByRole('link', { name: 'Upload' })).toBeVisible();
+    await expect(sidebarNav.getByRole('link', { name: /unsorted/i })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /unsorted/i }).first()).toBeVisible();
+
     const expandedBox = await sidebar.boundingBox();
     expect(expandedBox).not.toBeNull();
     expect(expandedBox!.width).toBeGreaterThanOrEqual(220);
@@ -495,7 +516,7 @@ test.describe('Clean Workspace Canvas — Desktop (1280x800)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Ask AI renders history inside unified sidebar portal and unmounts on navigation', async ({ page }) => {
+  test('Ask AI renders Antigravity-style Subject folder tree inside unified sidebar portal and unmounts on navigation', async ({ page }) => {
     const errors = attachConsoleErrorTracker(page);
     await mockApi(page);
 
@@ -503,26 +524,102 @@ test.describe('Clean Workspace Canvas — Desktop (1280x800)', () => {
     await expect(page.locator('aside:visible')).toHaveCount(1);
 
     const sidebar = page.locator('aside').first();
-    await expect(sidebar.getByRole('button', { name: /new chat/i })).toBeVisible();
+    await expect(sidebar.getByRole('button', { name: 'New chat', exact: true })).toBeVisible();
+    await expect(sidebar.getByRole('button', { name: 'Calculus 1', exact: true })).toBeVisible();
+    await expect(sidebar.getByRole('button', { name: 'Linear Algebra', exact: true })).toBeVisible();
+    await expect(sidebar.getByRole('button', { name: 'All subjects', exact: true })).toBeVisible();
     await expect(sidebar.getByText('Explain chain rule')).toBeVisible();
     await expect(sidebar.getByText('Matrix inverse steps')).toBeVisible();
+    await expect(sidebar.locator('button', { hasText: 'Explain chain rule' }).locator('span.font-mono')).toHaveText(/^(now|\d+(m|h|d|w|mo|y))$/);
+
+    // New chat renders interactive Subject select above composer with no duplicate header pill or readonly chip
+    const subjectSelect = page.getByTestId('composer-subject-select');
+    await expect(subjectSelect).toBeVisible();
+    await expect(subjectSelect).toHaveValue('');
+    await expect(page.getByTestId('composer-subject-readonly')).toHaveCount(0);
+    await expect(page.getByTestId('active-subject-pill')).toHaveCount(0);
+    await expect(page.getByText('Get answers grounded in your uploaded photos and documents.')).toBeVisible();
+
+    const composerInput = page.getByPlaceholder('Ask anything about your notes…');
+    const selectBox = await subjectSelect.boundingBox();
+    const inputBox = await composerInput.boundingBox();
+    expect(selectBox).not.toBeNull();
+    expect(inputBox).not.toBeNull();
+    expect(selectBox!.y).toBeLessThan(inputBox!.y);
+
+    await subjectSelect.selectOption('sub-1');
+    await expect(subjectSelect).toHaveValue('sub-1');
+
+    // Clicking a subject's new-chat action pre-selects that subject in the composer dropdown without duplicate header pills or repeated subject subtitle
+    await sidebar.getByRole('button', { name: 'New chat in Linear Algebra' }).click();
+    await expect(subjectSelect).toBeVisible();
+    await expect(subjectSelect).toHaveValue('sub-2');
+    await expect(page.getByTestId('composer-subject-readonly')).toHaveCount(0);
+    await expect(page.getByTestId('active-subject-pill')).toHaveCount(0);
+    await expect(page.getByText('Get answers grounded in your uploaded photos and documents.')).toBeVisible();
+    await expect(page.getByText(/Searching inside .* with verifiable source citations/i)).toHaveCount(0);
+    await expect(page.getByText('Asking in Linear Algebra')).toHaveCount(0);
+    await expect(page.getByText('Asking across all subjects')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Switch to all subjects' })).toHaveCount(0);
+
+    // ChatGPT-style AI disclaimer beneath the composer input
+    await expect(
+      page.getByText('Give Me Pic AI can make mistakes. Verify important details against the cited sources.')
+    ).toBeVisible();
+
+    // Double-click inline rename on draft "New conversation" header title
+    const headerTitle = page.locator('main h2').first();
+    await expect(headerTitle).toHaveText('New conversation');
+    await headerTitle.dblclick();
+    const headerRenameInput = page.getByRole('textbox', { name: 'Rename conversation title' });
+    await expect(headerRenameInput).toBeVisible();
+    await expect(headerRenameInput).toBeFocused();
+    await headerRenameInput.fill('Linear Algebra Exam Prep');
+    await headerRenameInput.press('Enter');
+    await expect(headerRenameInput).toBeHidden();
+    await expect(headerTitle).toHaveText('Linear Algebra Exam Prep');
+
+    // Clicking an existing session renders static read-only Subject pill and hides the select dropdown; double-click rename triggers PATCH
+    await sidebar.getByText('Explain chain rule').click();
+    await expect(headerTitle).toHaveText('Explain chain rule');
+    const readonlySubjectPill = page.getByTestId('composer-subject-readonly');
+    await expect(readonlySubjectPill).toBeVisible();
+    await expect(readonlySubjectPill).toContainText('Calculus 1');
+    await expect(page.getByTestId('composer-subject-select')).toHaveCount(0);
+    await headerTitle.dblclick();
+    await expect(headerRenameInput).toBeVisible();
+    await expect(headerRenameInput).toBeFocused();
+    const patchPromise = page.waitForRequest(
+      (req) => req.url().includes('/api/chat/sessions/sess-1') && req.method() === 'PATCH'
+    );
+    await headerRenameInput.fill('Chain rule mastery');
+    await headerRenameInput.press('Enter');
+    const patchReq = await patchPromise;
+    expect(patchReq.postDataJSON()).toEqual({ title: 'Chain rule mastery' });
+    await expect(headerTitle).toHaveText('Chain rule mastery');
+    await expect(sidebar.getByText('Chain rule mastery')).toBeVisible();
 
     // Review Focus 3 & Task 4.2: Collapsing sidebar shows "Show history" in chat header
     await page.getByRole('button', { name: /toggle sidebar/i }).click();
-    await expect(sidebar.getByRole('button', { name: /new chat/i })).not.toBeVisible();
+    await expect(sidebar.getByRole('button', { name: 'New chat', exact: true })).not.toBeVisible();
     const showHistoryBtn = page.locator('main').getByRole('button', { name: /show history/i });
     await expect(showHistoryBtn).toBeVisible();
 
     // Clicking "Show history" re-expands sidebar and reveals history
     await showHistoryBtn.click();
-    await expect(sidebar.getByRole('button', { name: /new chat/i })).toBeVisible();
-    await expect(sidebar.getByText('Explain chain rule')).toBeVisible();
+    await expect(sidebar.getByRole('button', { name: 'New chat', exact: true })).toBeVisible();
+    await expect(sidebar.getByText('Chain rule mastery')).toBeVisible();
 
     // Task 4.3: Navigating back to /dashboard unmounts chat history portal
     await sidebar.getByRole('link', { name: 'Subjects' }).click();
     await page.waitForURL(/\/dashboard$/);
-    await expect(sidebar.getByRole('button', { name: /new chat/i })).toHaveCount(0);
-    await expect(sidebar.getByText('Explain chain rule')).toHaveCount(0);
+    await expect(sidebar.getByRole('button', { name: 'New chat', exact: true })).toHaveCount(0);
+    await expect(sidebar.getByText('Chain rule mastery')).toHaveCount(0);
+
+    // Navigating to /dashboard/unsorted highlights Subjects in sidebar nav
+    await page.getByRole('link', { name: /unsorted/i }).first().click();
+    await page.waitForURL(/\/dashboard\/unsorted$/);
+    await expect(sidebar.getByRole('link', { name: 'Subjects' })).toHaveAttribute('aria-current', 'page');
 
     expect(errors).toEqual([]);
   });
@@ -737,7 +834,7 @@ test.describe('Clean Workspace Canvas — Mobile PWA (375x812)', () => {
     const errors = attachConsoleErrorTracker(page);
     await mockApi(page);
 
-    for (const route of ['/dashboard', '/dashboard/chat', '/dashboard/upload', '/dashboard/profile']) {
+    for (const route of ['/dashboard', '/dashboard/subjects/sub-1', '/dashboard/unsorted', '/dashboard/chat', '/dashboard/upload', '/dashboard/profile']) {
       await page.goto(route);
       await expect(page.locator('main')).toBeVisible();
       const noOverflow = await page.evaluate(

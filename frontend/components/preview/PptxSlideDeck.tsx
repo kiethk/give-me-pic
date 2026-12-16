@@ -215,28 +215,37 @@ function PptxSlideDeckInner({
     return (
         <div className={`flex flex-col gap-3 ${className}`}>
             {/* Slide navigation header */}
-            <div className="flex items-center justify-between rounded-xl border border-border bg-surface px-3 py-2">
-                <button
-                    type="button"
-                    onClick={() => setActiveIndex((i) => Math.max(0, i - 1))}
-                    disabled={safeIndex === 0}
-                    aria-label="Previous slide"
-                    className="flex h-7 w-7 items-center justify-center rounded-md border border-border bg-canvas text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+            <div className="flex items-center justify-between rounded-xl border border-border bg-canvas px-3 py-2">
+                <span className="text-xs font-medium text-ink-muted">Slides</span>
+                <div
+                    role="group"
+                    aria-label="Slide navigation"
+                    className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-surface p-0.5"
                 >
-                    <ChevronLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                </button>
-                <span className="font-mono text-xs font-medium tabular-nums text-ink">
-                    Slide {safeIndex + 1} / {totalSlides}
-                </span>
-                <button
-                    type="button"
-                    onClick={() => setActiveIndex((i) => Math.min(totalSlides - 1, i + 1))}
-                    disabled={safeIndex >= totalSlides - 1}
-                    aria-label="Next slide"
-                    className="flex h-7 w-7 items-center justify-center rounded-md border border-border bg-canvas text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-                >
-                    <ChevronRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                </button>
+                    <button
+                        type="button"
+                        onClick={() => setActiveIndex((i) => Math.max(0, i - 1))}
+                        disabled={safeIndex === 0}
+                        aria-label="Previous slide"
+                        title="Previous slide"
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                        <ChevronLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                    </button>
+                    <span className="px-2 font-mono text-xs font-medium tabular-nums text-ink">
+                        Slide {safeIndex + 1} / {totalSlides}
+                    </span>
+                    <button
+                        type="button"
+                        onClick={() => setActiveIndex((i) => Math.min(totalSlides - 1, i + 1))}
+                        disabled={safeIndex >= totalSlides - 1}
+                        aria-label="Next slide"
+                        title="Next slide"
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                        <ChevronRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                    </button>
+                </div>
             </div>
 
             {/* 16:9 Slide Card */}
@@ -275,7 +284,7 @@ function PptxSlideDeckInner({
                                         </div>
                                     )}
                                     {block.contentMarkdown && (
-                                        <div className="prose prose-sm max-w-none text-ink leading-relaxed">
+                                        <div className="prose prose-sm max-w-none text-ink leading-relaxed prose-headings:text-ink prose-strong:text-ink prose-code:text-ink prose-a:text-primary">
                                             <ReactMarkdown
                                                 remarkPlugins={[remarkGfm, remarkMath]}
                                                 rehypePlugins={[rehypeKatex]}
@@ -293,16 +302,18 @@ function PptxSlideDeckInner({
 
             {/* Slide jump strip */}
             {totalSlides > 1 && (
-                <div className="flex gap-1.5 overflow-x-auto pb-1">
+                <div className="flex gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Slide selector">
                     {Array.from({ length: totalSlides }, (_, idx) => (
                         <button
                             key={idx}
                             type="button"
                             onClick={() => setActiveIndex(idx)}
-                            className={`shrink-0 rounded-lg border px-2.5 py-1 font-mono text-xs tabular-nums transition-colors cursor-pointer ${
+                            aria-label={`Go to slide ${idx + 1}`}
+                            aria-current={idx === safeIndex ? "step" : undefined}
+                            className={`shrink-0 rounded-lg border px-2.5 py-1 font-mono text-xs tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
                                 idx === safeIndex
                                     ? "border-primary bg-primary-soft font-semibold text-primary"
-                                    : "border-border bg-surface text-ink-secondary hover:bg-surface-hover"
+                                    : "border-border bg-surface text-ink-secondary hover:bg-surface-hover hover:text-ink"
                             }`}
                         >
                             {idx + 1}

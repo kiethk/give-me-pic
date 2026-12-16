@@ -181,18 +181,23 @@ export function PdfCanvasViewer({
     return (
         <div className={`flex flex-col rounded-xl border border-border bg-surface overflow-hidden ${className}`}>
             {/* Toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-canvas/70 px-3 py-2">
-                <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-canvas px-3 py-2">
+                <div
+                    role="group"
+                    aria-label="Page navigation"
+                    className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-surface p-0.5"
+                >
                     <button
                         type="button"
                         onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                         disabled={currentPage <= 1 || numPages === 0}
                         aria-label="Previous page"
-                        className="flex h-7 w-7 items-center justify-center rounded-md border border-border bg-surface text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                        title="Previous page"
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                     >
                         <ChevronLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                     </button>
-                    <span className="px-1.5 font-mono text-xs font-medium tabular-nums text-ink">
+                    <span className="px-2 font-mono text-xs font-medium tabular-nums text-ink">
                         Page {numPages > 0 ? currentPage : 0} / {numPages}
                     </span>
                     <button
@@ -200,21 +205,28 @@ export function PdfCanvasViewer({
                         onClick={() => setCurrentPage((p) => Math.min(numPages, p + 1))}
                         disabled={currentPage >= numPages || numPages === 0}
                         aria-label="Next page"
-                        className="flex h-7 w-7 items-center justify-center rounded-md border border-border bg-surface text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                        title="Next page"
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                     >
                         <ChevronRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                     </button>
                 </div>
 
-                <div className="flex items-center gap-1">
+                <div
+                    role="group"
+                    aria-label="Zoom controls"
+                    className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-surface p-0.5"
+                >
                     <button
                         type="button"
                         onClick={() => {
                             setZoomMode("manual");
                             setManualScale((s) => Math.max(0.5, Number((s - 0.25).toFixed(2))));
                         }}
+                        disabled={zoomMode === "manual" && manualScale <= 0.5}
                         aria-label="Zoom out"
-                        className="flex h-7 w-7 items-center justify-center rounded-md border border-border bg-surface text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink cursor-pointer"
+                        title="Zoom out"
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                     >
                         <ZoomOut className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                     </button>
@@ -224,10 +236,12 @@ export function PdfCanvasViewer({
                             setZoomMode("fit");
                             setManualScale(1);
                         }}
-                        className={`h-7 rounded-md border px-2 font-mono text-[11px] font-medium tabular-nums transition-colors cursor-pointer ${
+                        aria-label={zoomMode === "fit" ? "Fit to width" : `Zoom ${zoomPercent}%, reset to fit width`}
+                        title="Reset to fit width"
+                        className={`h-7 min-w-[44px] rounded-md px-2 font-mono text-[11px] font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
                             zoomMode === "fit"
-                                ? "border-primary bg-primary-soft text-primary"
-                                : "border-border bg-surface text-ink-secondary hover:bg-surface-hover"
+                                ? "bg-primary-soft text-primary"
+                                : "text-ink-secondary hover:bg-surface-hover hover:text-ink"
                         }`}
                     >
                         {zoomMode === "fit" ? "Fit" : `${zoomPercent}%`}
@@ -238,8 +252,10 @@ export function PdfCanvasViewer({
                             setZoomMode("manual");
                             setManualScale((s) => Math.min(3, Number((s + 0.25).toFixed(2))));
                         }}
+                        disabled={zoomMode === "manual" && manualScale >= 3}
                         aria-label="Zoom in"
-                        className="flex h-7 w-7 items-center justify-center rounded-md border border-border bg-surface text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink cursor-pointer"
+                        title="Zoom in"
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                     >
                         <ZoomIn className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                     </button>
