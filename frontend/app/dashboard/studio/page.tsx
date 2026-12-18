@@ -1,0 +1,898 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import {
+    AlertCircle,
+    ArrowRight,
+    BookOpen,
+    Folder,
+    FolderOpen,
+    GraduationCap,
+    HelpCircle,
+    Layers,
+    Loader2,
+    Plus,
+    Trash2,
+} from "lucide-react";
+import {
+    deleteFlashcardDeck,
+    deleteQuiz,
+    deleteStudyGuide,
+    FlashcardDeckSummary,
+    getStudioOverview,
+    getSubjects,
+    QuizSummary,
+    StudioOverview,
+    StudyGuideSummary,
+    Subject,
+} from "@/lib/api-client";
+import { BottomSheet } from "@/components/BottomSheet";
+import { useDashboardShell } from "@/components/DashboardShellContext";
+import { GenerateStudioModal, StudioArtifactType } from "@/components/studio/GenerateStudioModal";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+
+type StudioTab = "guides" | "decks" | "quizzes";
+type SubjectFilterValue = "all" | "unassigned" | string;
+
+function formatCompactDate(iso: string): string {
+    try {
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return "";
+        return new Intl.DateTimeFormat("en-US", {
+            month: "short",
+            day: "numeric",
+        }).format(d);
+    } catch {
+        return "";
+    }
+}
+
+interface SubjectFilterTreeProps {
+    subjects: Subject[];
+    selectedFilter: SubjectFilterValue;
+    countsByKey: Record<string, number>;
+    totalCount: number;
+    unassignedCount: number;
+    inBottomSheet?: boolean;
+    onSelect: (value: SubjectFilterValue) => void;
+}
+
+function SubjectFilterTree({
+    subjects,
+    selectedFilter,
+    countsByKey,
+    totalCount,
+    unassignedCount,
+    inBottomSheet = false,
+    onSelect,
+}: SubjectFilterTreeProps) {
+    const showUnassigned = unassignedCount > 0 || selectedFilter === "unassigned";
+
+    return (
+        <div
+            className={`flex flex-1 min-h-0 flex-col ${
+                inBottomSheet ? "px-4 pb-5 pt-2" : "border-t border-border"
+            }`}
+        >
+            <div className={inBottomSheet ? "pb-2" : "px-3 pb-1.5 pt-2.5"}>
+                <span className="px-1 text-xs font-medium text-ink-muted">Subjects</span>
+            </div>
+
+            <div
+                className={`flex-1 min-h-0 overflow-y-auto space-y-0.5 ${
+                    inBottomSheet ? "" : "px-2 pb-3"
+                }`}
+            >
+                <button
+                    type="button"
+                    aria-pressed={selectedFilter === "all"}
+                    onClick={() => onSelect("all")}
+                    className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
+                        selectedFilter === "all"
+                            ? "bg-primary-soft font-semibold text-primary"
+                            : "font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink"
+                    }`}
+                >
+                    <Layers
+                        className={`h-3.5 w-3.5 shrink-0 ${
+                            selectedFilter === "all" ? "text-primary" : "text-ink-muted"
+                        }`}
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                    />
+                    <span className="min-w-0 flex-1 truncate">All subjects</span>
+                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-muted">
+                        {totalCount}
+                    </span>
+                </button>
+
+                {subjects.map((subject) => {
+                    const selected = selectedFilter === subject.id;
+                    const count = countsByKey[subject.id] ?? 0;
+                    return (
+                        <button
+                            key={subject.id}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => onSelect(subject.id)}
+                            className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
+                                selected
+                                    ? "bg-primary-soft font-semibold text-primary"
+                                    : "font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink"
+                            }`}
+                        >
+                            {selected ? (
+                                <FolderOpen
+                                    className="h-3.5 w-3.5 shrink-0 text-primary"
+                                    strokeWidth={1.75}
+                                    aria-hidden="true"
+                                />
+                            ) : (
+                                <Folder
+                                    className="h-3.5 w-3.5 shrink-0 text-ink-muted"
+                                    strokeWidth={1.75}
+                                    aria-hidden="true"
+                                />
+                            )}
+                            <span className="min-w-0 flex-1 truncate">{subject.name}</span>
+                            <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-muted">
+                                {count}
+                            </span>
+                        </button>
+                    );
+                })}
+
+                {showUnassigned && (
+                    <button
+                        type="button"
+                        aria-pressed={selectedFilter === "unassigned"}
+                        onClick={() => onSelect("unassigned")}
+                        className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
+                            selectedFilter === "unassigned"
+                                ? "bg-primary-soft font-semibold text-primary"
+                                : "font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink"
+                        }`}
+                    >
+                        {selectedFilter === "unassigned" ? (
+                            <FolderOpen
+                                className="h-3.5 w-3.5 shrink-0 text-primary"
+                                strokeWidth={1.75}
+                                aria-hidden="true"
+                            />
+                        ) : (
+                            <Folder
+                                className="h-3.5 w-3.5 shrink-0 text-ink-muted"
+                                strokeWidth={1.75}
+                                aria-hidden="true"
+                            />
+                        )}
+                        <span className="min-w-0 flex-1 truncate">Unassigned</span>
+                        <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-muted">
+                            {unassignedCount}
+                        </span>
+                    </button>
+                )}
+            </div>
+        </div>
+    );
+}
+
+export default function StudyStudioPage() {
+    const { sidebarSlotEl, isSidebarCollapsed, expandSidebar } = useDashboardShell();
+
+    const [subjects, setSubjects] = useState<Subject[]>([]);
+    const [overview, setOverview] = useState<StudioOverview | null>(null);
+    const [isLoading, setIsLoading] = useState(true);
+    const [error, setError] = useState("");
+
+    const [activeTab, setActiveTab] = useState<StudioTab>("guides");
+    const [selectedFilter, setSelectedFilter] = useState<SubjectFilterValue>("all");
+    const [showGenerateModal, setShowGenerateModal] = useState(false);
+    const [showMobileFilterSheet, setShowMobileFilterSheet] = useState(false);
+    const [deletingId, setDeletingId] = useState<string | null>(null);
+
+    const prevGeneratingCountRef = useRef<number>(0);
+
+    const refreshData = useCallback(async () => {
+        try {
+            const [overviewRes, subjectsRes] = await Promise.all([
+                getStudioOverview(),
+                getSubjects(),
+            ]);
+            setOverview(overviewRes);
+            setSubjects(subjectsRes);
+            setError("");
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Could not load Study Studio.");
+        } finally {
+            setIsLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        let cancelled = false;
+        Promise.all([getStudioOverview(), getSubjects()])
+            .then(([overviewRes, subjectsRes]) => {
+                if (cancelled) return;
+                setOverview(overviewRes);
+                setSubjects(subjectsRes);
+                setError("");
+            })
+            .catch((err) => {
+                if (!cancelled) {
+                    setError(err instanceof Error ? err.message : "Could not load Study Studio.");
+                }
+            })
+            .finally(() => {
+                if (!cancelled) {
+                    setIsLoading(false);
+                }
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    const generatingCount = useMemo(() => {
+        if (!overview) return 0;
+        const g = overview.guides.filter((x) => x.status === "generating").length;
+        const d = overview.decks.filter((x) => x.status === "generating").length;
+        const q = overview.quizzes.filter((x) => x.status === "generating").length;
+        return g + d + q;
+    }, [overview]);
+
+    useEffect(() => {
+        if (prevGeneratingCountRef.current > 0 && generatingCount < prevGeneratingCountRef.current) {
+            window.dispatchEvent(new Event("billing-updated"));
+        }
+        prevGeneratingCountRef.current = generatingCount;
+    }, [generatingCount]);
+
+    useEffect(() => {
+        if (generatingCount === 0) return;
+        const timer = setInterval(() => {
+            getStudioOverview()
+                .then((res) => setOverview(res))
+                .catch(() => {});
+        }, 2000);
+        return () => clearInterval(timer);
+    }, [generatingCount]);
+
+    const activeSubjects = useMemo(
+        () => subjects.filter((s) => !s.archived),
+        [subjects],
+    );
+
+    const activeSubjectIds = useMemo(
+        () => new Set(activeSubjects.map((s) => s.id)),
+        [activeSubjects],
+    );
+
+    const subjectNameById = useMemo(() => {
+        const map = new Map<string, string>();
+        for (const s of activeSubjects) {
+            map.set(s.id, s.name);
+        }
+        return map;
+    }, [activeSubjects]);
+
+    const { countsByKey, totalCount, unassignedCount } = useMemo(() => {
+        const counts: Record<string, number> = {};
+        let total = 0;
+        let unassigned = 0;
+        if (!overview) {
+            return { countsByKey: counts, totalCount: 0, unassignedCount: 0 };
+        }
+        const allItems: Array<{ subjectId: string | null }> = [
+            ...overview.guides,
+            ...overview.decks,
+            ...overview.quizzes,
+        ];
+        for (const item of allItems) {
+            total += 1;
+            if (item.subjectId && activeSubjectIds.has(item.subjectId)) {
+                counts[item.subjectId] = (counts[item.subjectId] ?? 0) + 1;
+            } else {
+                unassigned += 1;
+            }
+        }
+        return { countsByKey: counts, totalCount: total, unassignedCount: unassigned };
+    }, [overview, activeSubjectIds]);
+
+    const matchesFilter = useCallback(
+        (subjectId: string | null): boolean => {
+            if (selectedFilter === "all") return true;
+            if (selectedFilter === "unassigned") {
+                return subjectId === null || !activeSubjectIds.has(subjectId);
+            }
+            return subjectId === selectedFilter;
+        },
+        [selectedFilter, activeSubjectIds],
+    );
+
+    const filteredGuides = useMemo(
+        () => (overview?.guides ?? []).filter((g) => matchesFilter(g.subjectId)),
+        [overview, matchesFilter],
+    );
+
+    const filteredDecks = useMemo(
+        () => (overview?.decks ?? []).filter((d) => matchesFilter(d.subjectId)),
+        [overview, matchesFilter],
+    );
+
+    const filteredQuizzes = useMemo(
+        () => (overview?.quizzes ?? []).filter((q) => matchesFilter(q.subjectId)),
+        [overview, matchesFilter],
+    );
+
+    const dueCountForFilter = useMemo(() => {
+        if (!overview) return 0;
+        if (selectedFilter === "all") return overview.dueFlashcardsCount;
+        return filteredDecks.reduce((sum, d) => sum + d.dueCount, 0);
+    }, [overview, selectedFilter, filteredDecks]);
+
+    const activeFilterLabel = useMemo(() => {
+        if (selectedFilter === "all") return "All subjects";
+        if (selectedFilter === "unassigned") return "Unassigned";
+        return subjectNameById.get(selectedFilter) ?? "Subject";
+    }, [selectedFilter, subjectNameById]);
+
+    function getSubjectBadgeText(subjectId: string | null): string {
+        if (subjectId && activeSubjectIds.has(subjectId)) {
+            return subjectNameById.get(subjectId) ?? "Subject";
+        }
+        return "Unassigned";
+    }
+
+    async function handleDelete(type: StudioArtifactType, id: string, title: string) {
+        if (!confirm(`Delete "${title}" permanently?`)) return;
+        setDeletingId(id);
+        setError("");
+        try {
+            if (type === "guide") {
+                await deleteStudyGuide(id);
+            } else if (type === "deck") {
+                await deleteFlashcardDeck(id);
+            } else {
+                await deleteQuiz(id);
+            }
+            const refreshed = await getStudioOverview();
+            setOverview(refreshed);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Could not delete item.");
+        } finally {
+            setDeletingId(null);
+        }
+    }
+
+    function handleGenerated(type: StudioArtifactType) {
+        if (type === "guide") setActiveTab("guides");
+        else if (type === "deck") setActiveTab("decks");
+        else setActiveTab("quizzes");
+        void refreshData();
+    }
+
+    const defaultModalType: StudioArtifactType =
+        activeTab === "guides" ? "guide" : activeTab === "decks" ? "deck" : "quiz";
+
+    const reviewHref =
+        selectedFilter !== "all" && selectedFilter !== "unassigned"
+            ? `/dashboard/studio/review?subjectId=${encodeURIComponent(selectedFilter)}`
+            : "/dashboard/studio/review";
+
+    const sidebarTree = (
+        <SubjectFilterTree
+            subjects={activeSubjects}
+            selectedFilter={selectedFilter}
+            countsByKey={countsByKey}
+            totalCount={totalCount}
+            unassignedCount={unassignedCount}
+            onSelect={(val) => setSelectedFilter(val)}
+        />
+    );
+
+    return (
+        <>
+            {sidebarSlotEl && createPortal(sidebarTree, sidebarSlotEl)}
+
+            <div className="mx-auto w-full min-w-0 max-w-5xl px-4 py-6 md:px-8 md:py-8 space-y-6">
+                {/* Header */}
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="min-w-0">
+                        <h1 className="text-2xl font-bold tracking-tight text-ink">Study Studio</h1>
+                        <p className="mt-1 text-sm text-ink-secondary">
+                            Generate study guides, spaced-repetition flashcards, and practice quizzes from your notes.
+                        </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {isSidebarCollapsed && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={expandSidebar}
+                                className="hidden md:inline-flex"
+                            >
+                                <Folder className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                                Show subjects
+                            </Button>
+                        )}
+
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setShowMobileFilterSheet(true)}
+                            aria-label="Filter by subject"
+                            className="md:hidden"
+                        >
+                            <Folder className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                            <span className="max-w-[140px] truncate">{activeFilterLabel}</span>
+                        </Button>
+
+                        <Button
+                            type="button"
+                            variant="primary"
+                            size="md"
+                            onClick={() => setShowGenerateModal(true)}
+                        >
+                            <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                            Generate
+                        </Button>
+                    </div>
+                </div>
+
+                {error && (
+                    <div
+                        role="alert"
+                        className="flex items-start gap-2.5 rounded-xl border border-danger/25 bg-danger-soft px-4 py-3 text-sm text-danger-ink"
+                    >
+                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" strokeWidth={1.75} aria-hidden="true" />
+                        <span>{error}</span>
+                    </div>
+                )}
+
+                {/* Today's Review Banner */}
+                {dueCountForFilter > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary-soft/50 px-4 py-3.5">
+                        <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary text-white">
+                                <GraduationCap className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                            </div>
+                            <div className="min-w-0">
+                                <p className="text-sm font-semibold text-ink">
+                                    <span className="font-mono font-bold tabular-nums text-primary">
+                                        {dueCountForFilter}
+                                    </span>{" "}
+                                    {dueCountForFilter === 1
+                                        ? "card to review today"
+                                        : "cards to review today"}
+                                </p>
+                                <p className="mt-0.5 text-xs text-ink-secondary">
+                                    Cards you miss repeat soon; cards you know return right before you&apos;d forget.
+                                </p>
+                            </div>
+                        </div>
+                        <Link
+                            href={reviewHref}
+                            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-medium text-white transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                        >
+                            <span>Review today</span>
+                            <ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                        </Link>
+                    </div>
+                )}
+
+                {/* Tabs */}
+                <div
+                    role="tablist"
+                    aria-label="Study Studio artifact types"
+                    className="flex items-center gap-1 sm:gap-2 border-b border-border pb-3 overflow-x-auto"
+                >
+                    {[
+                        {
+                            key: "guides" as StudioTab,
+                            label: "Study Guides",
+                            count: filteredGuides.length,
+                            Icon: BookOpen,
+                        },
+                        {
+                            key: "decks" as StudioTab,
+                            label: "Flashcards",
+                            count: filteredDecks.length,
+                            Icon: Layers,
+                        },
+                        {
+                            key: "quizzes" as StudioTab,
+                            label: "Quizzes",
+                            count: filteredQuizzes.length,
+                            Icon: HelpCircle,
+                        },
+                    ].map(({ key, label, count, Icon }) => {
+                        const selected = activeTab === key;
+                        return (
+                            <button
+                                key={key}
+                                type="button"
+                                role="tab"
+                                aria-selected={selected}
+                                onClick={() => setActiveTab(key)}
+                                className={`inline-flex h-9 shrink-0 items-center gap-1.5 sm:gap-2 rounded-lg px-2.5 sm:px-3.5 text-xs sm:text-sm font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
+                                    selected
+                                        ? "bg-primary-soft font-semibold text-primary"
+                                        : "text-ink-secondary hover:bg-surface-hover hover:text-ink"
+                                }`}
+                            >
+                                <Icon className="hidden sm:block h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                <span>{label}</span>
+                                <span
+                                    className={`rounded-full px-1.5 py-0.5 font-mono text-[11px] tabular-nums ${
+                                        selected
+                                            ? "bg-surface text-primary"
+                                            : "bg-surface-subtle text-ink-muted"
+                                    }`}
+                                >
+                                    {count}
+                                </span>
+                            </button>
+                        );
+                    })}
+                </div>
+
+                {/* Content */}
+                {isLoading ? (
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                        {[...Array(4)].map((_, i) => (
+                            <Card key={i} className="p-5 space-y-3">
+                                <div className="h-4 w-2/3 animate-pulse rounded bg-surface-subtle" />
+                                <div className="h-3 w-1/3 animate-pulse rounded bg-surface-subtle" />
+                                <div className="h-8 w-24 animate-pulse rounded-lg bg-surface-subtle" />
+                            </Card>
+                        ))}
+                    </div>
+                ) : activeTab === "guides" ? (
+                    <ArtifactList<StudyGuideSummary>
+                        items={filteredGuides}
+                        emptyTitle="No study guides yet"
+                        emptyDescription="Generate a structured study guide with formulas and embedded lecture figures."
+                        onGenerate={() => setShowGenerateModal(true)}
+                        renderCard={(guide) => (
+                            <Card
+                                key={guide.id}
+                                data-testid="studio-artifact-card"
+                                className="min-w-0 flex flex-col justify-between gap-4 p-5 transition-colors hover:border-border-strong"
+                            >
+                                <div className="space-y-2.5">
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div className="min-w-0 flex-1">
+                                            {guide.status === "ready" ? (
+                                                <Link
+                                                    href={`/dashboard/studio/guides/${guide.id}`}
+                                                    className="block truncate text-[15px] font-semibold text-ink hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 rounded"
+                                                >
+                                                    {guide.title}
+                                                </Link>
+                                            ) : (
+                                                <p className="truncate text-[15px] font-semibold text-ink">
+                                                    {guide.title}
+                                                </p>
+                                            )}
+                                        </div>
+                                        <StatusPill status={guide.status} />
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                                        <Badge variant="neutral">
+                                            {getSubjectBadgeText(guide.subjectId)}
+                                        </Badge>
+                                        <span className="font-mono tabular-nums">
+                                            {formatCompactDate(guide.updatedAt || guide.createdAt || "")}
+                                        </span>
+                                    </div>
+
+                                    {guide.status === "failed" && (
+                                        <p className="text-xs text-danger-ink">
+                                            {guide.errorMessage || "Generation failed. Delete and try again."}
+                                        </p>
+                                    )}
+                                </div>
+
+                                <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+                                    {guide.status === "ready" ? (
+                                        <Link
+                                            href={`/dashboard/studio/guides/${guide.id}`}
+                                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                                        >
+                                            Open guide
+                                            <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                        </Link>
+                                    ) : (
+                                        <span className="text-xs text-ink-muted">
+                                            {guide.status === "generating" ? "Preparing guide…" : "Unavailable"}
+                                        </span>
+                                    )}
+
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        disabled={guide.status === "generating" || deletingId === guide.id}
+                                        loading={deletingId === guide.id}
+                                        aria-label={`Delete ${guide.title}`}
+                                        onClick={() => handleDelete("guide", guide.id, guide.title)}
+                                        className="text-ink-muted hover:text-danger"
+                                    >
+                                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                        Delete
+                                    </Button>
+                                </div>
+                            </Card>
+                        )}
+                    />
+                ) : activeTab === "decks" ? (
+                    <ArtifactList<FlashcardDeckSummary>
+                        items={filteredDecks}
+                        emptyTitle="No flashcard decks yet"
+                        emptyDescription="Create active-recall flashcards scheduled with SM-2 spaced repetition."
+                        onGenerate={() => setShowGenerateModal(true)}
+                        renderCard={(deck) => (
+                            <Card
+                                key={deck.id}
+                                data-testid="studio-artifact-card"
+                                className="min-w-0 flex flex-col justify-between gap-4 p-5 transition-colors hover:border-border-strong"
+                            >
+                                <div className="space-y-2.5">
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div className="min-w-0 flex-1">
+                                            {deck.status === "ready" ? (
+                                                <Link
+                                                    href={`/dashboard/studio/decks/${deck.id}`}
+                                                    className="block truncate text-[15px] font-semibold text-ink hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 rounded"
+                                                >
+                                                    {deck.title}
+                                                </Link>
+                                            ) : (
+                                                <p className="truncate text-[15px] font-semibold text-ink">
+                                                    {deck.title}
+                                                </p>
+                                            )}
+                                        </div>
+                                        <StatusPill status={deck.status} />
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                                        <Badge variant="neutral">
+                                            {getSubjectBadgeText(deck.subjectId)}
+                                        </Badge>
+                                        {deck.status === "ready" && (
+                                            <span className="font-mono tabular-nums">
+                                                {deck.cardCount} cards
+                                            </span>
+                                        )}
+                                        {deck.status === "ready" && deck.dueCount > 0 && (
+                                            <Badge variant="primary" className="font-mono tabular-nums">
+                                                {deck.dueCount} due
+                                            </Badge>
+                                        )}
+                                    </div>
+
+                                    {deck.status === "failed" && (
+                                        <p className="text-xs text-danger-ink">
+                                            {deck.errorMessage || "Generation failed. Delete and try again."}
+                                        </p>
+                                    )}
+                                </div>
+
+                                <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+                                    {deck.status === "ready" ? (
+                                        <Link
+                                            href={`/dashboard/studio/decks/${deck.id}`}
+                                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                                        >
+                                            Open deck
+                                            <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                        </Link>
+                                    ) : (
+                                        <span className="text-xs text-ink-muted">
+                                            {deck.status === "generating" ? "Preparing cards…" : "Unavailable"}
+                                        </span>
+                                    )}
+
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        disabled={deck.status === "generating" || deletingId === deck.id}
+                                        loading={deletingId === deck.id}
+                                        aria-label={`Delete ${deck.title}`}
+                                        onClick={() => handleDelete("deck", deck.id, deck.title)}
+                                        className="text-ink-muted hover:text-danger"
+                                    >
+                                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                        Delete
+                                    </Button>
+                                </div>
+                            </Card>
+                        )}
+                    />
+                ) : (
+                    <ArtifactList<QuizSummary>
+                        items={filteredQuizzes}
+                        emptyTitle="No quizzes yet"
+                        emptyDescription="Test your understanding with 4-option questions and source-linked explanations."
+                        onGenerate={() => setShowGenerateModal(true)}
+                        renderCard={(quiz) => (
+                            <Card
+                                key={quiz.id}
+                                data-testid="studio-artifact-card"
+                                className="min-w-0 flex flex-col justify-between gap-4 p-5 transition-colors hover:border-border-strong"
+                            >
+                                <div className="space-y-2.5">
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div className="min-w-0 flex-1">
+                                            {quiz.status === "ready" ? (
+                                                <Link
+                                                    href={`/dashboard/studio/quizzes/${quiz.id}`}
+                                                    className="block truncate text-[15px] font-semibold text-ink hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 rounded"
+                                                >
+                                                    {quiz.title}
+                                                </Link>
+                                            ) : (
+                                                <p className="truncate text-[15px] font-semibold text-ink">
+                                                    {quiz.title}
+                                                </p>
+                                            )}
+                                        </div>
+                                        <StatusPill status={quiz.status} />
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                                        <Badge variant="neutral">
+                                            {getSubjectBadgeText(quiz.subjectId)}
+                                        </Badge>
+                                        {quiz.status === "ready" && (
+                                            <span className="font-mono tabular-nums">
+                                                {quiz.questionCount} questions
+                                            </span>
+                                        )}
+                                        {quiz.status === "ready" &&
+                                            quiz.lastScore !== null &&
+                                            quiz.lastTotal !== null && (
+                                                <Badge variant="neutral" className="font-mono tabular-nums">
+                                                    Last {quiz.lastScore}/{quiz.lastTotal}
+                                                </Badge>
+                                            )}
+                                    </div>
+
+                                    {quiz.status === "failed" && (
+                                        <p className="text-xs text-danger-ink">
+                                            {quiz.errorMessage || "Generation failed. Delete and try again."}
+                                        </p>
+                                    )}
+                                </div>
+
+                                <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+                                    {quiz.status === "ready" ? (
+                                        <Link
+                                            href={`/dashboard/studio/quizzes/${quiz.id}`}
+                                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                                        >
+                                            Practice quiz
+                                            <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                        </Link>
+                                    ) : (
+                                        <span className="text-xs text-ink-muted">
+                                            {quiz.status === "generating" ? "Preparing quiz…" : "Unavailable"}
+                                        </span>
+                                    )}
+
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        disabled={quiz.status === "generating" || deletingId === quiz.id}
+                                        loading={deletingId === quiz.id}
+                                        aria-label={`Delete ${quiz.title}`}
+                                        onClick={() => handleDelete("quiz", quiz.id, quiz.title)}
+                                        className="text-ink-muted hover:text-danger"
+                                    >
+                                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                        Delete
+                                    </Button>
+                                </div>
+                            </Card>
+                        )}
+                    />
+                )}
+            </div>
+
+            <GenerateStudioModal
+                open={showGenerateModal}
+                onClose={() => setShowGenerateModal(false)}
+                subjects={subjects}
+                defaultSubjectId={
+                    selectedFilter !== "all" && selectedFilter !== "unassigned"
+                        ? selectedFilter
+                        : null
+                }
+                defaultType={defaultModalType}
+                onGenerated={handleGenerated}
+            />
+
+            <BottomSheet
+                open={showMobileFilterSheet}
+                onClose={() => setShowMobileFilterSheet(false)}
+                title="Filter by subject"
+            >
+                <SubjectFilterTree
+                    subjects={activeSubjects}
+                    selectedFilter={selectedFilter}
+                    countsByKey={countsByKey}
+                    totalCount={totalCount}
+                    unassignedCount={unassignedCount}
+                    inBottomSheet
+                    onSelect={(val) => {
+                        setSelectedFilter(val);
+                        setShowMobileFilterSheet(false);
+                    }}
+                />
+            </BottomSheet>
+        </>
+    );
+}
+
+function StatusPill({ status }: { status: "generating" | "ready" | "failed" }) {
+    if (status === "generating") {
+        return (
+            <Badge variant="primary" className="shrink-0">
+                <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+                Generating
+            </Badge>
+        );
+    }
+    if (status === "failed") {
+        return (
+            <Badge variant="danger" className="shrink-0">
+                Failed
+            </Badge>
+        );
+    }
+    return null;
+}
+
+function ArtifactList<T extends { id: string }>({
+    items,
+    emptyTitle,
+    emptyDescription,
+    onGenerate,
+    renderCard,
+}: {
+    items: T[];
+    emptyTitle: string;
+    emptyDescription: string;
+    onGenerate: () => void;
+    renderCard: (item: T) => React.ReactNode;
+}) {
+    if (items.length === 0) {
+        return (
+            <Card className="flex flex-col items-center justify-center px-6 py-12 text-center">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-surface-subtle text-ink-muted">
+                    <GraduationCap className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                </div>
+                <h2 className="mt-3 text-base font-semibold text-ink">{emptyTitle}</h2>
+                <p className="mt-1 max-w-md text-sm text-ink-muted">{emptyDescription}</p>
+                <Button type="button" variant="primary" size="md" onClick={onGenerate} className="mt-4">
+                    <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                    Generate
+                </Button>
+            </Card>
+        );
+    }
+
+    return <div className="grid grid-cols-1 gap-4 md:grid-cols-2">{items.map(renderCard)}</div>;
+}

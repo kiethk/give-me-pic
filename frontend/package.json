@@ -11,6 +11,12 @@
   "dependencies": {
     "@ducanh2912/next-pwa": "^10.2.9",
     "@tailwindcss/typography": "^0.5.20",
+    "@tiptap/extension-link": "^3.35.2",
+    "@tiptap/extension-table": "^3.35.2",
+    "@tiptap/markdown": "^3.35.2",
+    "@tiptap/pm": "^3.35.2",
+    "@tiptap/react": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.2",
     "@types/dompurify": "^3.0.5",
     "dompurify": "^3.5.1",
     "jszip": "^3.10.2",

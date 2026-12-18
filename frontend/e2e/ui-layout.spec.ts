@@ -51,9 +51,20 @@ const MOCK_BILLING_FREE = {
   documentsLimit: 5,
   questionsUsed: 8,
   questionsLimit: 30,
+  studioGenerationsUsed: 2,
+  studioGenerationsLimit: 5,
   storageUsedBytes: 52428800,
   storageQuotaBytes: 524288000,
 };
+
+const TINY_PNG_BUFFER = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  'base64',
+);
+
+const CROP_MEDIA_UUID = '11111111-1111-1111-1111-111111111111';
+const CROP_BLOCK_UUID = '22222222-2222-2222-2222-222222222222';
+const VALID_CROP_URL = `/api/media/${CROP_MEDIA_UUID}/blocks/${CROP_BLOCK_UUID}/crop`;
 
 const MOCK_SUBJECTS = [
   {
@@ -173,8 +184,132 @@ const MOCK_SESSIONS = [
 async function mockApi(page: Page) {
   let profile = { ...MOCK_USER };
   let sessions = MOCK_SESSIONS.map((s) => ({ ...s }));
+  let guideDetail = {
+    id: 'guide-1',
+    subjectId: 'sub-1',
+    title: 'Calculus Derivatives Guide',
+    contentMarkdown: `## Product & Chain Rules\n\nThe product rule is $(fg)' = f'g + fg'$.\n\n![Derivative diagram](${VALID_CROP_URL})`,
+    sourceMediaIds: ['med-1'],
+    citations: [
+      {
+        chunkId: null,
+        mediaId: 'med-1',
+        fileName: 'derivative_rules.png',
+        imageUrl: '/icons/icon-192x192.png',
+        similarityScore: null,
+        sourceType: 'image',
+        pageNumber: 1,
+        blockId: 'blk-img-1',
+        bbox: [0.1, 0.2, 0.8, 0.5],
+        croppedImageUrl: null,
+      },
+    ],
+    status: 'ready',
+    errorMessage: null,
+    createdAt: '2026-12-16T08:00:00Z',
+    updatedAt: '2026-12-16T08:00:00Z',
+  };
 
-  await page.route('**/api/**', async (route) => {
+  let studioCards: Array<{
+    id: string;
+    deckId: string;
+    cardIndex: number;
+    frontMarkdown: string;
+    backMarkdown: string;
+    easeFactor: number;
+    intervalDays: number;
+    repetitions: number;
+    nextReviewAt: string;
+    lastReviewedAt: string | null;
+    citation: (typeof guideDetail.citations)[number] | null;
+  }> = [
+    {
+      id: 'card-1',
+      deckId: 'deck-1',
+      cardIndex: 0,
+      frontMarkdown: 'State the **Chain Rule** for $f(g(x))$.',
+      backMarkdown: "$(f \\circ g)'(x) = f'(g(x)) \\cdot g'(x)$",
+      easeFactor: 2.5,
+      intervalDays: 0,
+      repetitions: 0,
+      nextReviewAt: '2026-01-01T00:00:00Z',
+      lastReviewedAt: null,
+      citation: {
+        chunkId: null,
+        mediaId: 'med-1',
+        fileName: 'derivative_rules.png',
+        imageUrl: '/icons/icon-192x192.png',
+        similarityScore: null,
+        sourceType: 'image',
+        pageNumber: 1,
+        blockId: 'blk-img-1',
+        bbox: [0.1, 0.2, 0.8, 0.5],
+        croppedImageUrl: null,
+      },
+    },
+    {
+      id: 'card-2',
+      deckId: 'deck-1',
+      cardIndex: 1,
+      frontMarkdown: 'What is $\\frac{d}{dx}[\\sin(x)]$?',
+      backMarkdown: '$\\cos(x)$',
+      easeFactor: 2.5,
+      intervalDays: 6,
+      repetitions: 2,
+      nextReviewAt: '2099-01-01T00:00:00Z',
+      lastReviewedAt: '2026-12-15T08:00:00Z',
+      citation: null,
+    },
+  ];
+
+  const quizQuestions = [
+    {
+      id: 'qq-1',
+      questionIndex: 0,
+      questionMarkdown: 'What is the derivative of $f(g(x))$?',
+      options: [
+        "f'(g(x))",
+        "f'(g(x)) * g'(x)",
+        "f(g'(x))",
+        "f'(x) + g'(x)",
+      ],
+      correctOptionIndex: 1,
+      explanationMarkdown: 'By the **chain rule**, multiply the outer derivative evaluated at $g(x)$ by $g\'(x)$.',
+      citation: {
+        chunkId: null,
+        mediaId: 'med-4',
+        fileName: 'calculus_textbook.pdf',
+        imageUrl: '/api/media/med-4/file',
+        similarityScore: null,
+        sourceType: 'pdf',
+        pageNumber: 3,
+        blockId: 'blk-pdf-3',
+        bbox: [0.1, 0.2, 0.9, 0.6],
+        croppedImageUrl: '/icons/icon-192x192.png',
+      },
+    },
+    {
+      id: 'qq-2',
+      questionIndex: 1,
+      questionMarkdown: 'What is $\\frac{d}{dx}(x^3)$?',
+      options: ['3x^2', 'x^2', '3x', 'x^3'],
+      correctOptionIndex: 0,
+      explanationMarkdown: 'Apply the power rule: $\\frac{d}{dx}(x^n) = n x^{n-1}$.',
+      citation: null,
+    },
+  ];
+
+  let quizAttempts = [
+    {
+      id: 'att-1',
+      quizId: 'quiz-1',
+      score: 1,
+      totalQuestions: 2,
+      completedAt: '2026-12-15T10:00:00Z',
+    },
+  ];
+
+  await page.context().route('**/api/**', async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     const path = url.pathname;
@@ -403,6 +538,238 @@ async function mockApi(page: Page) {
       });
     }
 
+    if (path === VALID_CROP_URL && method === 'GET') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'image/png',
+        body: TINY_PNG_BUFFER,
+      });
+    }
+
+    if (path === '/api/studio/overview' && method === 'GET') {
+      const dueCount = studioCards.filter(
+        (c) => new Date(c.nextReviewAt).getTime() <= Date.now(),
+      ).length;
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          dueFlashcardsCount: dueCount + 1,
+          guides: [
+            {
+              id: 'guide-1',
+              subjectId: 'sub-1',
+              title: guideDetail.title,
+              status: 'ready',
+              errorMessage: null,
+              createdAt: guideDetail.createdAt,
+              updatedAt: guideDetail.updatedAt,
+            },
+            {
+              id: 'guide-archived',
+              subjectId: 'sub-archived',
+              title: 'Archived Course Notes',
+              status: 'ready',
+              errorMessage: null,
+              createdAt: '2026-12-14T08:00:00Z',
+              updatedAt: '2026-12-14T08:00:00Z',
+            },
+            {
+              id: 'guide-orphan',
+              subjectId: null,
+              title: 'Orphaned Physics Summary',
+              status: 'ready',
+              errorMessage: null,
+              createdAt: '2026-12-13T08:00:00Z',
+              updatedAt: '2026-12-13T08:00:00Z',
+            },
+          ],
+          decks: [
+            {
+              id: 'deck-1',
+              subjectId: 'sub-1',
+              title: 'Chain Rule Flashcards',
+              status: 'ready',
+              errorMessage: null,
+              cardCount: studioCards.length,
+              dueCount,
+              createdAt: '2026-12-16T08:00:00Z',
+              updatedAt: '2026-12-16T08:00:00Z',
+            },
+          ],
+          quizzes: [
+            {
+              id: 'quiz-1',
+              subjectId: 'sub-1',
+              title: 'Derivatives Practice Quiz',
+              status: 'ready',
+              errorMessage: null,
+              questionCount: quizQuestions.length,
+              lastScore: quizAttempts[0]?.score ?? null,
+              lastTotal: quizAttempts[0]?.totalQuestions ?? null,
+              createdAt: '2026-12-16T08:00:00Z',
+              updatedAt: '2026-12-16T08:00:00Z',
+            },
+          ],
+        }),
+      });
+    }
+
+    if (
+      (path === '/api/studio/guides/generate' ||
+        path === '/api/studio/decks/generate' ||
+        path === '/api/studio/quizzes/generate') &&
+      method === 'POST'
+    ) {
+      const body = req.postDataJSON() as { title?: string };
+      if (body?.title === 'TRIGGER_402') {
+        return route.fulfill({
+          status: 402,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            code: 'QUOTA_EXCEEDED',
+            quotaType: 'studio',
+            message: 'Monthly Study Studio generation limit reached (5/5).',
+          }),
+        });
+      }
+      return route.fulfill({
+        status: 202,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: 'generated-1',
+          subjectId: 'sub-1',
+          title: body?.title || 'Generated Artifact',
+          status: 'generating',
+          errorMessage: null,
+          createdAt: '2026-12-16T09:00:00Z',
+          updatedAt: '2026-12-16T09:00:00Z',
+        }),
+      });
+    }
+
+    if (path === '/api/studio/guides/guide-1' && method === 'GET') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(guideDetail),
+      });
+    }
+
+    if (path === '/api/studio/guides/guide-1' && method === 'PATCH') {
+      const body = req.postDataJSON() as { title?: string; contentMarkdown?: string };
+      guideDetail = {
+        ...guideDetail,
+        title: body.title ?? guideDetail.title,
+        contentMarkdown: body.contentMarkdown ?? guideDetail.contentMarkdown,
+        updatedAt: '2026-12-16T09:30:00Z',
+      };
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(guideDetail),
+      });
+    }
+
+    if (path === '/api/studio/decks/deck-1' && method === 'GET') {
+      const dueCount = studioCards.filter(
+        (c) => new Date(c.nextReviewAt).getTime() <= Date.now(),
+      ).length;
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: 'deck-1',
+          subjectId: 'sub-1',
+          title: 'Chain Rule Flashcards',
+          sourceMediaIds: ['med-1'],
+          status: 'ready',
+          errorMessage: null,
+          cardCount: studioCards.length,
+          dueCount,
+          cards: studioCards,
+          createdAt: '2026-12-16T08:00:00Z',
+          updatedAt: '2026-12-16T08:00:00Z',
+        }),
+      });
+    }
+
+    if (path === '/api/studio/flashcards/due' && method === 'GET') {
+      const dueCards = studioCards.filter(
+        (c) => new Date(c.nextReviewAt).getTime() <= Date.now(),
+      );
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(dueCards),
+      });
+    }
+
+    const reviewMatch = path.match(/^\/api\/studio\/flashcards\/([^/]+)\/review$/);
+    if (reviewMatch && method === 'POST') {
+      const cardId = reviewMatch[1];
+      let updatedCard = studioCards.find((c) => c.id === cardId) ?? studioCards[0];
+      updatedCard = {
+        ...updatedCard,
+        repetitions: updatedCard.repetitions + 1,
+        intervalDays: 1,
+        nextReviewAt: '2099-01-01T00:00:00Z',
+        lastReviewedAt: '2026-12-16T09:30:00Z',
+      };
+      studioCards = studioCards.map((c) => (c.id === cardId ? updatedCard : c));
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(updatedCard),
+      });
+    }
+
+    if (path === '/api/studio/quizzes/quiz-1' && method === 'GET') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: 'quiz-1',
+          subjectId: 'sub-1',
+          title: 'Derivatives Practice Quiz',
+          sourceMediaIds: ['med-1', 'med-4'],
+          status: 'ready',
+          errorMessage: null,
+          questionCount: quizQuestions.length,
+          questions: quizQuestions,
+          attempts: quizAttempts,
+          createdAt: '2026-12-16T08:00:00Z',
+          updatedAt: '2026-12-16T08:00:00Z',
+        }),
+      });
+    }
+
+    if (path === '/api/studio/quizzes/quiz-1/attempts' && method === 'POST') {
+      const body = req.postDataJSON() as {
+        answers: Array<{ questionId: string; selectedOptionIndex: number }>;
+      };
+      let score = 0;
+      for (const ans of body.answers) {
+        const q = quizQuestions.find((item) => item.id === ans.questionId);
+        if (q && q.correctOptionIndex === ans.selectedOptionIndex) {
+          score += 1;
+        }
+      }
+      const attempt = {
+        id: `att-${quizAttempts.length + 1}`,
+        quizId: 'quiz-1',
+        score,
+        totalQuestions: quizQuestions.length,
+        completedAt: '2026-12-16T09:35:00Z',
+      };
+      quizAttempts = [attempt, ...quizAttempts];
+      return route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify(attempt),
+      });
+    }
+
     return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
   });
 }
@@ -432,11 +799,12 @@ test.describe('Clean Workspace Canvas — Desktop (1280x800)', () => {
     const bodyFont = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
     expect(bodyFont).toMatch(/Plus.?Jakarta.?Sans/i);
 
-    // Task 2: Single expanded desktop sidebar (~248px) with 3 top-level nav links (no Unsorted in sidebar)
+    // Task 2: Single expanded desktop sidebar (~248px) with 4 top-level nav links (no Unsorted in sidebar)
     const sidebar = page.locator('aside').first();
     await expect(sidebar).toBeVisible();
     const sidebarNav = sidebar.getByRole('navigation', { name: 'Main navigation' });
     await expect(sidebarNav.getByRole('link', { name: 'Ask AI' })).toBeVisible();
+    await expect(sidebarNav.getByRole('link', { name: 'Study Studio' })).toBeVisible();
     await expect(sidebarNav.getByRole('link', { name: 'Subjects' })).toBeVisible();
     await expect(sidebarNav.getByRole('link', { name: 'Upload' })).toBeVisible();
     await expect(sidebarNav.getByRole('link', { name: /unsorted/i })).toHaveCount(0);
@@ -668,10 +1036,16 @@ test.describe('Clean Workspace Canvas — Desktop (1280x800)', () => {
     expect(monoFont).toMatch(/JetBrains.?Mono/i);
 
     await expect(page.getByText('Documents this month')).toBeVisible();
-    const docQuotaValue = page.getByText('2 / 5', { exact: true });
+    const docQuotaValue = page.getByText('2 / 5', { exact: true }).first();
     await expect(docQuotaValue).toBeVisible();
     const docMonoFont = await docQuotaValue.evaluate((el) => getComputedStyle(el).fontFamily);
     expect(docMonoFont).toMatch(/JetBrains.?Mono/i);
+
+    await expect(page.getByText('Study Studio this month')).toBeVisible();
+    const studioQuotaValue = page.getByText('2 / 5', { exact: true }).nth(1);
+    await expect(studioQuotaValue).toBeVisible();
+    const studioMonoFont = await studioQuotaValue.evaluate((el) => getComputedStyle(el).fontFamily);
+    expect(studioMonoFont).toMatch(/JetBrains.?Mono/i);
 
     expect(errors).toEqual([]);
   });
@@ -825,31 +1199,416 @@ test.describe('Clean Workspace Canvas — Desktop (1280x800)', () => {
     await expect(page.getByPlaceholder('e.g. Alex Student')).toBeVisible();
     await expect(page.getByTestId('google-signin-btn')).toBeVisible();
   });
+
+  test('Milestone B: Study Studio Hub, Subject tree with Unassigned/archived, + Generate 402 -> UpgradeProModal', async ({ page }) => {
+    const errors = attachConsoleErrorTracker(page);
+    await mockApi(page);
+
+    await page.goto('/dashboard');
+    const sidebar = page.locator('aside').first();
+    await sidebar.getByRole('link', { name: 'Study Studio' }).click();
+    await page.waitForURL(/\/dashboard\/studio$/);
+
+    // Subject filter tree in sidebar portal + Unassigned grouping null & archived subjects
+    await expect(sidebar.getByRole('button', { name: /All subjects/i })).toBeVisible();
+    await expect(sidebar.getByRole('button', { name: /Calculus 1/i })).toBeVisible();
+    await expect(sidebar.getByRole('button', { name: /Unassigned/i })).toBeVisible();
+
+    // Today's review banner
+    await expect(page.getByText(/cards to review today/i)).toBeVisible();
+    await expect(page.getByRole('link', { name: /review today/i })).toBeVisible();
+
+    // Filter by Unassigned -> shows orphaned & archived items cleanly
+    await sidebar.getByRole('button', { name: /Unassigned/i }).click();
+    await expect(page.getByText('Archived Course Notes')).toBeVisible();
+    await expect(page.getByText('Orphaned Physics Summary')).toBeVisible();
+    await expect(page.getByText('Calculus Derivatives Guide')).toHaveCount(0);
+
+    // Back to All subjects and switch through the 3 tabs
+    await sidebar.getByRole('button', { name: /All subjects/i }).click();
+    await expect(page.getByText('Calculus Derivatives Guide')).toBeVisible();
+
+    await page.getByRole('tab', { name: /Flashcards/i }).click();
+    await expect(page.getByText('Chain Rule Flashcards')).toBeVisible();
+
+    await page.getByRole('tab', { name: /Quizzes/i }).click();
+    await expect(page.getByText('Derivatives Practice Quiz')).toBeVisible();
+
+    // Collapsed desktop sidebar shows "Show subjects" recovery button
+    await page.getByRole('button', { name: /toggle sidebar/i }).click();
+    const showSubjectsBtn = page.locator('main').getByRole('button', { name: /show subjects/i });
+    await expect(showSubjectsBtn).toBeVisible();
+    await showSubjectsBtn.click();
+    await expect(sidebar.getByRole('button', { name: /All subjects/i })).toBeVisible();
+
+    // + Generate modal & 402 -> UpgradeProModal
+    await page.getByRole('button', { name: /^Generate$/i }).click();
+    const genDialog = page.getByRole('dialog');
+    await expect(genDialog).toBeVisible();
+    await expect(genDialog.getByText('Derivative Rules')).toBeVisible();
+    await expect(genDialog.getByText('Calculus Textbook Ch.3')).toBeVisible();
+    await genDialog.getByLabel(/Title \(optional\)/i).fill('TRIGGER_402');
+    await genDialog.getByRole('button', { name: /^Generate$/i }).click();
+
+    // Expect UpgradeProModal to open after 402
+    const upgradeDialog = page.getByRole('dialog', { name: /Upgrade to Pro/i });
+    await expect(upgradeDialog).toBeVisible();
+    await expect(upgradeDialog.getByText(/Monthly Study Studio generation limit reached/i)).toBeVisible();
+
+    expect(errors.filter((e) => !e.includes('402 (Payment Required)'))).toEqual([]);
+  });
+
+  test('Milestone B: Focus Canvas + Google Docs Study Guide + Quizlet Flashcards + Quizlet Quiz (Learn & Test)', async ({ page }) => {
+    const errors = attachConsoleErrorTracker(page);
+    await mockApi(page);
+
+    const evilRequests: string[] = [];
+    let guidePatchCount = 0;
+    let reviewPostCount = 0;
+    let quizAttemptPostCount = 0;
+    page.on('request', (req) => {
+      const url = req.url();
+      if (url.includes('evil.example')) {
+        evilRequests.push(url);
+      }
+      if (url.includes('/api/studio/guides/guide-1') && req.method() === 'PATCH') {
+        guidePatchCount += 1;
+      }
+      if (url.includes('/api/studio/flashcards/') && url.endsWith('/review') && req.method() === 'POST') {
+        reviewPostCount += 1;
+      }
+      if (url.includes('/api/studio/quizzes/quiz-1/attempts') && req.method() === 'POST') {
+        quizAttemptPostCount += 1;
+      }
+    });
+
+    // Hub keeps main dashboard sidebar visible
+    await page.goto('/dashboard/studio');
+    await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
+
+    // 1. Google Docs Study Guide + Focus Canvas + Security + Auto-Save + Sources
+    await page.goto('/dashboard/studio/guides/guide-1');
+    await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1, name: 'Calculus Derivatives Guide' })).toBeVisible();
+
+    // Document Outline & full-width formatting toolbar
+    const outlineNav = page.getByRole('navigation', { name: 'Document outline' });
+    await expect(outlineNav.getByRole('button', { name: 'Product & Chain Rules' })).toBeVisible();
+    await expect(page.getByRole('toolbar', { name: 'Study guide formatting toolbar' })).toBeVisible();
+
+    // Embedded /crop figure loaded cleanly
+    const figureImg = page.getByAltText('Derivative diagram');
+    await expect(figureImg).toBeVisible();
+    const imgLoaded = await figureImg.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0);
+    expect(imgLoaded).toBe(true);
+
+    // Clear title & blur when document is clean -> reverts to last valid title without sending blank PATCH
+    const titleInput = page.getByLabel('Study guide title');
+    const patchCountBeforeBlankBlur = guidePatchCount;
+    await titleInput.fill('   ');
+    await titleInput.blur();
+    await expect(titleInput).toHaveValue('Calculus Derivatives Guide');
+    await page.waitForTimeout(150);
+    expect(guidePatchCount).toBe(patchCountBeforeBlankBlur);
+
+    // Paste untrusted <img> into TipTap -> DOMPurify strips it & emits 0 requests to evil.example
+    const editorEl = page.locator('.docs-paper-editor .ProseMirror');
+    await expect(editorEl).toBeVisible();
+    await editorEl.click();
+    await editorEl.evaluate((el) => {
+      const dt = new DataTransfer();
+      dt.setData('text/html', '<p>Pasted safe note</p><img src="https://evil.example/leak.png" />');
+      dt.setData('text/plain', 'Pasted safe note');
+      const evt = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+      el.dispatchEvent(evt);
+    });
+    await expect(editorEl).toContainText('Pasted safe note');
+    expect(evilRequests).toEqual([]);
+    await expect(page.locator('.docs-paper-editor img[src*="evil.example"]')).toHaveCount(0);
+
+    // Edit inline title and Ctrl+S -> sends PATCH with updated title and shows Saved
+    await titleInput.fill('Calculus Derivatives Guide v2');
+    const patchPromise = page.waitForRequest(
+      (req) => req.url().includes('/api/studio/guides/guide-1') && req.method() === 'PATCH',
+    );
+    await titleInput.press(process.platform === 'darwin' ? 'Meta+s' : 'Control+s');
+    const patchReq = await patchPromise;
+    expect(patchReq.postDataJSON().title).toBe('Calculus Derivatives Guide v2');
+    await expect(page.getByRole('heading', { level: 1, name: 'Calculus Derivatives Guide v2' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+
+    // Open Sources drawer -> click source -> opens CitationPreviewModal
+    await page.getByRole('button', { name: /Sources \(1\)/i }).click();
+    await page.getByRole('button', { name: /Source photo 1/i }).click();
+    const citationModal = page.getByRole('dialog');
+    await expect(citationModal).toBeVisible();
+    await expect(citationModal.getByTestId('citation-bbox-highlight')).toBeVisible();
+    await citationModal.getByRole('button', { name: /close source preview/i }).click();
+    await expect(citationModal).toBeHidden();
+
+    // 2. Quizlet Flashcards: 3D Flip + Unified Smart schedule switch + Practice Re-grade + "Cards in this set" Jump
+    await page.goto('/dashboard/studio/decks/deck-1');
+    await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1, name: 'Chain Rule Flashcards' })).toBeVisible();
+    const smartScheduleSwitch = page.getByRole('switch', { name: /Smart schedule/i });
+    await expect(smartScheduleSwitch).toBeVisible();
+    await expect(smartScheduleSwitch).toHaveAttribute('aria-checked', 'true');
+
+    // Only 1 active visible flip face at a time
+    const activeFlipFace = page.locator('[role="button"][aria-pressed][tabindex="0"]');
+    await expect(activeFlipFace).toHaveCount(1);
+    await expect(activeFlipFace).toHaveAttribute('aria-pressed', 'false');
+
+    // Space flips card & reveals 2 plain-English Quizlet buttons (Still learning / Know · Review in 1d) + View source
+    await page.keyboard.press('Space');
+    await expect(activeFlipFace).toHaveAttribute('aria-pressed', 'true');
+    const stageViewSourceBtn = page.getByRole('button', { name: 'View source', exact: true });
+    await expect(stageViewSourceBtn).toBeVisible();
+    await expect(page.getByText(/Reps\s+\d+/i)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Still learning.*Ask again soon/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Know.*Review in 1d/i })).toBeVisible();
+
+    // Open View source modal and verify Space does NOT flip card behind modal
+    await stageViewSourceBtn.click();
+    const cardCitationModal = page.getByRole('dialog');
+    await expect(cardCitationModal).toBeVisible();
+    await page.keyboard.press('Space');
+    await cardCitationModal.getByRole('button', { name: /close source preview/i }).click();
+    await expect(page.getByRole('button', { name: /Know.*Review in 1d/i })).toBeVisible();
+
+    // Mark "Know" -> 1 POST /review ({ rating: 'good' }) -> Session complete
+    const reviewPromise = page.waitForRequest(
+      (req) => req.url().includes('/api/studio/flashcards/card-1/review') && req.method() === 'POST',
+    );
+    await page.getByRole('button', { name: /Know.*Review in 1d/i }).click();
+    const reviewReq = await reviewPromise;
+    expect(reviewReq.postDataJSON()).toEqual({ rating: 'good' });
+    expect(reviewPostCount).toBe(1);
+    await expect(page.getByText('Session complete')).toBeVisible();
+
+    // Switch to Free practice -> all due cards done -> shows "Done for today" badge instead of disabled switch, 0 POST /review
+    await page.getByRole('button', { name: /^Practice all cards$/i }).click();
+    await expect(page.getByText(/Done for today/i)).toBeVisible();
+    await expect(smartScheduleSwitch).toHaveCount(0);
+    await expect(page.getByText(/1 \/ 2/)).toBeVisible();
+    await expect(page.getByText('Still learning: 0')).toBeVisible();
+    await expect(page.getByText('Know: 0')).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Shuffle$/i })).toBeVisible();
+
+    // Mark card 1 Still learning -> advances to card 2
+    await page.getByRole('button', { name: /Still learning/i }).click();
+    await expect(page.getByText(/2 \/ 2/)).toBeVisible();
+    await expect(page.getByText('Still learning: 1')).toBeVisible();
+    await expect(page.getByText('Know: 0')).toBeVisible();
+
+    // Step back <- and change card 1 to Know -> Still learning: 0, Know: 1 (no double count)
+    await page.getByRole('button', { name: /Previous card/i }).click();
+    await expect(page.getByText(/1 \/ 2/)).toBeVisible();
+    await page.getByRole('button', { name: /\bKnow\b/i }).click();
+    await expect(page.getByText('Still learning: 0')).toBeVisible();
+    await expect(page.getByText('Know: 1')).toBeVisible();
+
+    // Complete card 2 -> Session complete with 0 extra POST /review calls
+    await page.getByRole('button', { name: /\bKnow\b/i }).click();
+    await expect(page.getByText('Session complete')).toBeVisible();
+    expect(reviewPostCount).toBe(1);
+
+    // "Cards in this set" renders both cards; clicking Study on card 2 jumps to card 2
+    const cardsSection = page.locator('section', { hasText: 'Cards in this set' });
+    await expect(cardsSection).toContainText('Chain Rule');
+    await expect(cardsSection).toContainText('sin(x)');
+    await cardsSection.getByRole('button', { name: /^Study$/i }).nth(1).click();
+    await expect(page.getByText(/2 \/ 2/)).toBeVisible();
+    await expect(page.locator('[role="button"][aria-pressed][tabindex="0"]')).toContainText('sin');
+
+    // 3. Quizlet Quizzes: Default Learn Mode -> Keyboard 2 / Enter -> ResultsSummary -> Retry missed -> Test Mode
+    await page.goto('/dashboard/studio/quizzes/quiz-1');
+    await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1, name: 'Derivatives Practice Quiz' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Learn$/i })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText('Question 1 of 2')).toBeVisible();
+
+    // Press key '2' -> selects correct option -> instant Correct! feedback + explanation + View source PDF modal
+    await page.keyboard.press('2');
+    await expect(page.getByText('Correct!')).toBeVisible();
+    await expect(page.getByText(/multiply the outer derivative/i)).toBeVisible();
+
+    // Focusing View source & pressing Enter opens modal without advancing Q1 -> Q2; Enter inside modal also does not advance
+    const quizViewSourceBtn = page.getByRole('button', { name: /View source/i });
+    await quizViewSourceBtn.focus();
+    await page.keyboard.press('Enter');
+    const quizCitationModal = page.getByRole('dialog');
+    await expect(quizCitationModal).toBeVisible();
+    await expect(quizCitationModal.getByTestId('pdf-canvas')).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Question 1 of 2')).toBeVisible();
+    await quizCitationModal.getByRole('button', { name: /close source preview/i }).click();
+    await expect(quizCitationModal).toBeHidden();
+    await expect(page.getByText('Question 1 of 2')).toBeVisible();
+
+    // Press Enter with focus outside buttons -> advances to Question 2 of 2
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Question 2 of 2')).toBeVisible();
+
+    // Choose wrong option on Q2 -> Finish & Save Score -> 1 POST /attempts + ResultsSummary
+    await page.getByRole('button', { name: /\bx\^2\b/i }).click();
+    await expect(page.getByText(/Not quite/i)).toBeVisible();
+    const attemptPromise = page.waitForRequest(
+      (req) => req.url().includes('/api/studio/quizzes/quiz-1/attempts') && req.method() === 'POST',
+    );
+    await page.getByRole('button', { name: /Finish & Save Score/i }).click();
+    await attemptPromise;
+    expect(quizAttemptPostCount).toBe(1);
+
+    await expect(page.getByRole('heading', { name: 'Solid progress' })).toBeVisible();
+    await expect(page.getByText('50%', { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /Retry missed \(1\)/i })).toBeVisible();
+
+    // Click Retry missed (1) -> 1-question Learn drill completing with 0 extra POST /attempts
+    await page.getByRole('button', { name: /Retry missed \(1\)/i }).click();
+    await expect(page.getByText('Question 1 of 1')).toBeVisible();
+    await page.getByRole('button', { name: /\b3x\^2\b/i }).click();
+    await page.getByRole('button', { name: /Finish drill/i }).click();
+    await expect(page.getByRole('heading', { name: 'Great job!' })).toBeVisible();
+    await expect(page.getByText('100%', { exact: true }).first()).toBeVisible();
+    expect(quizAttemptPostCount).toBe(1);
+
+    // Switch to Test mode -> both questions visible, selecting option highlights without spoiling until Submit test
+    await page.getByRole('button', { name: /^Test$/i }).click();
+    await expect(page.getByText('Q1', { exact: true })).toBeVisible();
+    await expect(page.getByText('Q2', { exact: true })).toBeVisible();
+
+    const q1Option = page.locator('#quiz-q-0').getByRole('button', { name: /f'\(g\(x\)\) \* g'\(x\)/i });
+    await q1Option.click();
+    await expect(q1Option).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText('Correct!')).toHaveCount(0);
+    await expect(page.getByText('Incorrect')).toHaveCount(0);
+    await expect(page.getByText('Explanation')).toHaveCount(0);
+
+    // Submitting incomplete Test shows "1 question remaining" without calling POST /attempts
+    await page.getByRole('button', { name: /Submit test/i }).click();
+    await expect(page.getByText('1 question remaining')).toBeVisible();
+    expect(quizAttemptPostCount).toBe(1);
+
+    // Complete Q2 and submit -> 1 POST /attempts -> 100% Great job!
+    await page.locator('#quiz-q-1').getByRole('button', { name: /\b3x\^2\b/i }).click();
+    const testAttemptPromise = page.waitForRequest(
+      (req) => req.url().includes('/api/studio/quizzes/quiz-1/attempts') && req.method() === 'POST',
+    );
+    await page.getByRole('button', { name: /Submit test/i }).click();
+    await testAttemptPromise;
+    expect(quizAttemptPostCount).toBe(2);
+    await expect(page.getByRole('heading', { name: 'Great job!' })).toBeVisible();
+    await expect(page.getByText('2 / 2').first()).toBeVisible();
+
+    expect(errors).toEqual([]);
+  });
 });
 
 test.describe('Clean Workspace Canvas — Mobile PWA (375x812)', () => {
   test.use({ viewport: { width: 375, height: 812 } });
 
-  test('Zero horizontal overflow across all routes, Bottom Nav & Camera FAB clickable', async ({ page }) => {
+  test('Zero horizontal overflow across all routes, Focus Canvas hides Bottom Nav, and Study Guide Row 1 aligns', async ({ page }) => {
     const errors = attachConsoleErrorTracker(page);
     await mockApi(page);
 
-    for (const route of ['/dashboard', '/dashboard/subjects/sub-1', '/dashboard/unsorted', '/dashboard/chat', '/dashboard/upload', '/dashboard/profile']) {
+    for (const route of [
+      '/dashboard',
+      '/dashboard/subjects/sub-1',
+      '/dashboard/unsorted',
+      '/dashboard/chat',
+      '/dashboard/studio',
+      '/dashboard/studio/guides/guide-1',
+      '/dashboard/studio/decks/deck-1',
+      '/dashboard/studio/review',
+      '/dashboard/studio/quizzes/quiz-1',
+      '/dashboard/upload',
+      '/dashboard/profile',
+    ]) {
       await page.goto(route);
       await expect(page.locator('main')).toBeVisible();
       const noOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
       );
       expect(noOverflow, `Horizontal overflow detected on ${route}`).toBe(true);
+
+      const isFocusRoute =
+        route.startsWith('/dashboard/studio/guides/') ||
+        route.startsWith('/dashboard/studio/decks/') ||
+        route.startsWith('/dashboard/studio/quizzes/') ||
+        route.startsWith('/dashboard/studio/review');
+      if (isFocusRoute) {
+        await expect(page.getByRole('navigation', { name: 'Mobile navigation' })).toHaveCount(0);
+      } else {
+        await expect(page.getByRole('navigation', { name: 'Mobile navigation' })).toBeVisible();
+      }
     }
+
+    // Quiz Test mode on mobile 375x812 also has zero horizontal overflow
+    await page.goto('/dashboard/studio/quizzes/quiz-1');
+    await page.getByRole('button', { name: /^Test$/i }).click();
+    await expect(page.getByText('Q1', { exact: true })).toBeVisible();
+    const quizTestOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    );
+    expect(quizTestOverflow, 'Horizontal overflow detected on Quiz Test mode').toBe(true);
+
+    // Verify mobile bottom nav and Studio Subject filter BottomSheet at 375x812
+    await page.goto('/dashboard/studio');
+    await expect(page.getByText('Calculus Derivatives Guide')).toBeVisible();
+
+    // All 3 Studio tabs share the same single row at 375px
+    const tabBoxes = await page.getByRole('tab').evaluateAll((els) =>
+      els.map((el) => {
+        const rect = el.getBoundingClientRect();
+        return { y: rect.y, x: rect.x, width: rect.width };
+      }),
+    );
+    expect(tabBoxes).toHaveLength(3);
+    for (const tb of tabBoxes) {
+      expect(Math.abs(tb.y - tabBoxes[0].y)).toBeLessThanOrEqual(4);
+      expect(tb.x + tb.width).toBeLessThanOrEqual(375);
+    }
+
+    // Every visible studio card fits strictly within 375px viewport (no right-edge clipping)
+    const cardBoxes = await page.getByTestId('studio-artifact-card').evaluateAll((els) =>
+      els.map((el) => {
+        const rect = el.getBoundingClientRect();
+        return { x: rect.x, width: rect.width };
+      }),
+    );
+    expect(cardBoxes.length).toBeGreaterThan(0);
+    for (const cb of cardBoxes) {
+      expect(cb.x).toBeGreaterThanOrEqual(0);
+      expect(cb.x + cb.width).toBeLessThanOrEqual(375);
+    }
+
+    await page.getByRole('button', { name: /Filter by subject/i }).click();
+    const subjectSheet = page.getByRole('dialog');
+    await expect(subjectSheet).toBeVisible();
+    await subjectSheet.getByRole('button', { name: /Calculus 1/i }).click();
+    await expect(subjectSheet).toBeHidden();
+    await expect(page.getByText('Calculus Derivatives Guide')).toBeVisible();
+
+    // Verify Study Guide mobile toolbar places single Study Studio + Delete on top row without an orphan 3rd row
+    await page.goto('/dashboard/studio/guides/guide-1');
+    await expect(page.getByRole('heading', { level: 1, name: 'Calculus Derivatives Guide' })).toBeVisible();
+    const deleteButtons = page.locator('main').getByRole('button', { name: /^Delete$/i });
+    await expect(deleteButtons).toHaveCount(1);
+    const backBox = await page.locator('main').getByRole('link', { name: /Study Studio/i }).boundingBox();
+    const deleteBox = await deleteButtons.first().boundingBox();
+    expect(backBox).not.toBeNull();
+    expect(deleteBox).not.toBeNull();
+    expect(Math.abs(deleteBox!.y - backBox!.y)).toBeLessThanOrEqual(12);
 
     // Verify mobile bottom nav and Camera FAB -> BottomSheet on /dashboard
     await page.goto('/dashboard');
     await expect(page.locator('aside')).toBeHidden();
 
-    const bottomNav = page.locator('nav').last();
+    const bottomNav = page.getByRole('navigation', { name: 'Mobile navigation' });
     await expect(bottomNav).toBeVisible();
     await expect(bottomNav.getByRole('link', { name: /ask ai/i })).toBeVisible();
+    await expect(bottomNav.getByRole('link', { name: /studio/i })).toBeVisible();
     await expect(bottomNav.getByRole('link', { name: /subjects/i })).toBeVisible();
 
     const cameraFab = page.getByRole('button', { name: /take photo or upload/i });

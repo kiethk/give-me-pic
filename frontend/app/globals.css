@@ -59,3 +59,147 @@ html, body {
     font-size: 16px !important;
   }
 }
+
+/* Study Studio 3D Flashcard flip stage */
+.studio-flip-scene {
+  perspective: 1200px;
+}
+
+.studio-flip-card {
+  display: grid;
+  transform-style: preserve-3d;
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.studio-flip-card.is-flipped {
+  transform: rotateX(180deg);
+}
+
+.studio-flip-face {
+  grid-area: 1 / 1;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.studio-flip-back {
+  transform: rotateX(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-flip-card,
+  .studio-flip-card.is-flipped {
+    transform: none;
+    transition: none;
+  }
+
+  .studio-flip-face {
+    transition: opacity 150ms ease;
+  }
+
+  .studio-flip-back {
+    transform: none;
+    opacity: 0;
+  }
+
+  .studio-flip-card.is-flipped .studio-flip-face:not(.studio-flip-back) {
+    opacity: 0;
+  }
+
+  .studio-flip-card.is-flipped .studio-flip-back {
+    opacity: 1;
+  }
+}
+
+/* Study Guide TipTap paper editor styles */
+.docs-paper-editor .ProseMirror {
+  outline: none;
+  min-height: 420px;
+}
+
+.docs-paper-editor .ProseMirror table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 1.25rem 0;
+  table-layout: auto;
+}
+
+.docs-paper-editor .ProseMirror th,
+.docs-paper-editor .ProseMirror td {
+  border: 1px solid var(--color-border);
+  padding: 0.5rem 0.75rem;
+  vertical-align: top;
+  text-align: left;
+}
+
+.docs-paper-editor .ProseMirror th {
+  background-color: var(--color-surface-subtle);
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.docs-paper-editor .ProseMirror td > p,
+.docs-paper-editor .ProseMirror th > p {
+  margin: 0;
+}
+
+.docs-paper-editor .ProseMirror blockquote {
+  border-left: 3px solid var(--color-primary);
+  padding-left: 1rem;
+  color: var(--color-ink-secondary);
+  font-style: normal;
+}
+
+.docs-paper-editor .ProseMirror .is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: var(--color-ink-muted);
+  pointer-events: none;
+  height: 0;
+}
+
+.docs-paper-editor .tableWrapper,
+.docs-paper-editor pre,
+.docs-math-block {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+/* Multi-page Study Guide print support */
+@media print {
+  html,
+  body {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    display: block !important;
+    background-color: #ffffff !important;
+  }
+
+  .dashboard-shell,
+  .dashboard-main-column,
+  main,
+  .docs-workspace,
+  .docs-scroll-canvas,
+  .docs-paper-sheet {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+
+  .docs-paper-sheet {
+    max-width: none !important;
+    width: 100% !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  aside,
+  nav,
+  header,
+  .no-print {
+    display: none !important;
+  }
+}

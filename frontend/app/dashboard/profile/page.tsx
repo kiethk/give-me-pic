@@ -685,6 +685,14 @@ export default function ProfilePage() {
                                         ),
                                     },
                                     {
+                                        label: "Study Studio this month",
+                                        valueLabel: `${billingSummary.studioGenerationsUsed ?? 0} / ${billingSummary.studioGenerationsLimit ?? 5}`,
+                                        rawPercent: calcRawPercent(
+                                            billingSummary.studioGenerationsUsed ?? 0,
+                                            billingSummary.studioGenerationsLimit ?? 5
+                                        ),
+                                    },
+                                    {
                                         label: "Storage",
                                         valueLabel: `${formatStorage(
                                             billingSummary.storageUsedBytes
@@ -727,7 +735,7 @@ export default function ProfilePage() {
                             </div>
                         ) : (
                             <div className="divide-y divide-border rounded-xl border border-border bg-canvas/60">
-                                {[...Array(4)].map((_, i) => (
+                                {[...Array(5)].map((_, i) => (
                                     <div key={i} className="space-y-2 p-4">
                                         <div className="flex items-center justify-between">
                                             <div className="h-3.5 w-32 animate-pulse rounded bg-surface-subtle" />
@@ -741,8 +749,8 @@ export default function ProfilePage() {
 
                         <p className="text-xs leading-relaxed text-ink-muted">
                             {billingSummary?.tier === "pro"
-                                ? "Pro unlocks higher monthly photo, document, and AI question limits with instant PayOS VietQR renewals."
-                                : "Upgrade to Pro anytime via PayOS VietQR for higher monthly limits and full document indexing."}
+                                ? "Pro unlocks higher monthly photo, document, AI question, and Study Studio limits with instant PayOS VietQR renewals."
+                                : "Upgrade to Pro anytime via PayOS VietQR for higher monthly limits, Study Studio generations, and full document indexing."}
                         </p>
                     </Card>
                 </div>

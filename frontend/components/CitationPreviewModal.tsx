@@ -283,5 +283,7 @@ function CitationPreviewContent({
 
 export function CitationPreviewModal({ citation, onClose }: CitationPreviewModalProps) {
     if (!citation) return null;
-    return <CitationPreviewContent key={citation.chunkId} citation={citation} onClose={onClose} />;
+    const citationKey =
+        citation.chunkId ?? citation.blockId ?? `${citation.mediaId}:${citation.pageNumber ?? 0}`;
+    return <CitationPreviewContent key={citationKey} citation={citation} onClose={onClose} />;
 }

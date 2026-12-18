@@ -9,6 +9,8 @@ import {
     ChevronRight,
     ChevronUp,
     Crown,
+    Folder,
+    GraduationCap,
     History,
     LayoutGrid,
     LogOut,
@@ -46,6 +48,7 @@ function inferMimeType(fileName: string, currentType?: string): string {
 
 const navLinks = [
     { href: "/dashboard/chat", label: "Ask AI", Icon: MessageSquare },
+    { href: "/dashboard/studio", label: "Study Studio", Icon: GraduationCap },
     { href: "/dashboard", label: "Subjects", Icon: LayoutGrid },
     { href: "/dashboard/upload", label: "Upload", Icon: Upload },
 ];
@@ -179,15 +182,23 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     }
 
     const isOnChatRoute = pathname.startsWith("/dashboard/chat");
+    const isOnStudioRoute = pathname.startsWith("/dashboard/studio");
+    const isStudioFocusRoute =
+        pathname.startsWith("/dashboard/studio/guides/") ||
+        pathname.startsWith("/dashboard/studio/decks/") ||
+        pathname.startsWith("/dashboard/studio/quizzes/") ||
+        pathname.startsWith("/dashboard/studio/review");
+    const isStudioGuideRoute = pathname.startsWith("/dashboard/studio/guides/");
 
     return (
-        <div className="flex h-full flex-col md:flex-row bg-canvas">
+        <div className="dashboard-shell flex h-full flex-col md:flex-row bg-canvas">
             {/* ── Desktop Left Sidebar ── */}
-            <aside
-                className={`hidden md:flex shrink-0 flex-col border-r border-border bg-surface transition-[width] duration-200 z-30 ${
-                    isSidebarCollapsed ? "w-[64px]" : "w-[248px]"
-                }`}
-            >
+            {!isStudioFocusRoute && (
+                <aside
+                    className={`hidden md:flex shrink-0 flex-col border-r border-border bg-surface transition-[width] duration-200 z-30 ${
+                        isSidebarCollapsed ? "w-[64px]" : "w-[248px]"
+                    }`}
+                >
                 {/* Top Header */}
                 <div
                     className={`flex h-14 shrink-0 items-center border-b border-border px-3 ${
@@ -264,18 +275,22 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
                     })}
                 </nav>
 
-                {/* Middle Contextual Slot (Portal host for ChatPage + Collapsed History shortcut) */}
+                {/* Middle Contextual Slot (Portal host for ChatPage / StudioPage + Collapsed shortcut) */}
                 <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-                    {isSidebarCollapsed && isOnChatRoute && (
+                    {isSidebarCollapsed && (isOnChatRoute || isOnStudioRoute) && (
                         <div className="border-t border-border p-2.5 flex justify-center shrink-0">
                             <button
                                 type="button"
                                 onClick={expandSidebar}
-                                aria-label="Show history"
-                                title="Show history"
+                                aria-label={isOnStudioRoute ? "Show subjects" : "Show history"}
+                                title={isOnStudioRoute ? "Show subjects" : "Show history"}
                                 className="flex h-9 w-full items-center justify-center rounded-lg text-ink-secondary transition-colors duration-150 hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
                             >
-                                <History className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+                                {isOnStudioRoute ? (
+                                    <Folder className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+                                ) : (
+                                    <History className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+                                )}
                             </button>
                         </div>
                     )}
@@ -433,10 +448,12 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
                     </div>
                 </div>
             </aside>
+            )}
 
             {/* ── Main Content Column ── */}
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden relative">
+            <div className="dashboard-main-column flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden relative">
                 {/* Mobile Top bar */}
+                {!isStudioFocusRoute && (
                 <header className="flex md:hidden h-14 shrink-0 items-center justify-between border-b border-border bg-surface px-4">
                     <Link
                         href="/dashboard"
@@ -475,6 +492,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
                         )}
                     </button>
                 </header>
+                )}
 
                 {/* Mobile Profile Sheet */}
                 <BottomSheet
@@ -610,28 +628,44 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
                 </BottomSheet>
 
                 {/* Page content */}
-                <main className="flex-1 min-h-0 overflow-y-auto bg-canvas">
+                <main
+                    className={`flex-1 min-h-0 bg-canvas ${
+                        isStudioGuideRoute ? "overflow-hidden" : "overflow-y-auto"
+                    }`}
+                >
                     {children}
                 </main>
 
                 {/* Mobile Bottom Navigation */}
+                {!isStudioFocusRoute && (
                 <nav
-                    className="md:hidden shrink-0 min-h-[72px] h-[calc(72px+env(safe-area-inset-bottom))] bg-surface border-t border-border flex items-center justify-around px-4 pb-[env(safe-area-inset-bottom)] z-40"
+                    className="md:hidden shrink-0 min-h-[72px] h-[calc(72px+env(safe-area-inset-bottom))] bg-surface border-t border-border flex items-center justify-around px-2 pb-[env(safe-area-inset-bottom)] z-40"
                     aria-label="Mobile navigation"
                 >
                     <Link
                         href="/dashboard/chat"
                         aria-current={isActive("/dashboard/chat") ? "page" : undefined}
-                        className={`flex min-h-[44px] min-w-[64px] flex-col items-center justify-center gap-1 rounded-lg px-3 py-1.5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${
+                        className={`flex min-h-[44px] min-w-[56px] flex-col items-center justify-center gap-1 rounded-lg px-2 py-1.5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${
                             isActive("/dashboard/chat") ? "text-primary" : "text-ink-muted hover:text-ink"
                         }`}
                     >
                         <MessageSquare className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-                        <span className="text-[10px] font-medium">Ask AI</span>
+                        <span className="text-[10px] font-medium whitespace-nowrap">Ask AI</span>
+                    </Link>
+
+                    <Link
+                        href="/dashboard/studio"
+                        aria-current={isActive("/dashboard/studio") ? "page" : undefined}
+                        className={`flex min-h-[44px] min-w-[56px] flex-col items-center justify-center gap-1 rounded-lg px-2 py-1.5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${
+                            isActive("/dashboard/studio") ? "text-primary" : "text-ink-muted hover:text-ink"
+                        }`}
+                    >
+                        <GraduationCap className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                        <span className="text-[10px] font-medium whitespace-nowrap">Studio</span>
                     </Link>
 
                     {/* Camera FAB */}
-                    <div className="relative -top-5">
+                    <div className="relative -top-5 shrink-0">
                         <button
                             type="button"
                             onClick={() => setShowCaptureSheet(true)}
@@ -645,14 +679,15 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
                     <Link
                         href="/dashboard"
                         aria-current={isActive("/dashboard") ? "page" : undefined}
-                        className={`flex min-h-[44px] min-w-[64px] flex-col items-center justify-center gap-1 rounded-lg px-3 py-1.5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${
+                        className={`flex min-h-[44px] min-w-[56px] flex-col items-center justify-center gap-1 rounded-lg px-2 py-1.5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${
                             isActive("/dashboard") ? "text-primary" : "text-ink-muted hover:text-ink"
                         }`}
                     >
                         <LayoutGrid className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-                        <span className="text-[10px] font-medium">Subjects</span>
+                        <span className="text-[10px] font-medium whitespace-nowrap">Subjects</span>
                     </Link>
                 </nav>
+                )}
             </div>
 
             <UpgradeProModal

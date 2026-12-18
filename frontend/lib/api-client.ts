@@ -26,7 +26,7 @@ export interface UserProfile {
 };
 
 export type BillingPlanCode = "pro_monthly" | "pro_yearly";
-export type QuotaType = "photos" | "documents" | "questions" | "storage";
+export type QuotaType = "photos" | "documents" | "questions" | "storage" | "studio";
 
 export class QuotaExceededError extends Error {
     readonly quotaType?: QuotaType;
@@ -48,6 +48,8 @@ export interface BillingSummary {
     documentsLimit: number;
     questionsUsed: number;
     questionsLimit: number;
+    studioGenerationsUsed: number;
+    studioGenerationsLimit: number;
     storageUsedBytes: number;
     storageQuotaBytes: number;
 }
@@ -121,11 +123,11 @@ export type MediaItem = {
 };
 
 export type ChatCitation = {
-    chunkId: string;
+    chunkId?: string | null;
     mediaId: string;
     fileName: string;
     imageUrl: string;
-    similarityScore: number;
+    similarityScore?: number | null;
     sourceType?: MediaSourceType;
     pageNumber?: number | null;
     blockId?: string | null;
@@ -691,6 +693,294 @@ export async function logout() {
     });
 }
 
+export type StudioArtifactStatus = "generating" | "ready" | "failed";
+
+export type StudyGuideSummary = {
+    id: string;
+    subjectId: string | null;
+    title: string;
+    status: StudioArtifactStatus;
+    errorMessage: string | null;
+    sourceCount?: number;
+    createdAt?: string;
+    updatedAt: string;
+};
+
+export type StudyGuideDetail = {
+    id: string;
+    subjectId: string | null;
+    title: string;
+    contentMarkdown: string;
+    sourceMediaIds: string[];
+    citations: ChatCitation[];
+    status: StudioArtifactStatus;
+    errorMessage: string | null;
+    createdAt: string;
+    updatedAt: string;
+};
+
+export type FlashcardDeckSummary = {
+    id: string;
+    subjectId: string | null;
+    title: string;
+    status: StudioArtifactStatus;
+    errorMessage: string | null;
+    cardCount: number;
+    dueCount: number;
+    createdAt?: string;
+    updatedAt: string;
+};
+
+export type FlashcardRating = "again" | "hard" | "good" | "easy";
+
+export type FlashcardItem = {
+    id: string;
+    deckId: string;
+    cardIndex: number;
+    frontMarkdown: string;
+    backMarkdown: string;
+    easeFactor: number;
+    intervalDays: number;
+    repetitions: number;
+    nextReviewAt: string;
+    lastReviewedAt: string | null;
+    citation: ChatCitation | null;
+};
+
+export type FlashcardDeckDetail = {
+    id: string;
+    subjectId: string | null;
+    title: string;
+    sourceMediaIds: string[];
+    status: StudioArtifactStatus;
+    errorMessage: string | null;
+    cardCount: number;
+    dueCount: number;
+    cards: FlashcardItem[];
+    createdAt: string;
+    updatedAt: string;
+};
+
+export type QuizSummary = {
+    id: string;
+    subjectId: string | null;
+    title: string;
+    status: StudioArtifactStatus;
+    errorMessage: string | null;
+    questionCount: number;
+    lastScore: number | null;
+    lastTotal: number | null;
+    createdAt?: string;
+    updatedAt: string;
+};
+
+export type QuizQuestionItem = {
+    id: string;
+    questionIndex: number;
+    questionMarkdown: string;
+    options: string[];
+    correctOptionIndex: number;
+    explanationMarkdown: string;
+    citation: ChatCitation | null;
+};
+
+export type QuizAttemptItem = {
+    id: string;
+    quizId: string;
+    score: number;
+    totalQuestions: number;
+    completedAt: string;
+};
+
+export type QuizDetail = {
+    id: string;
+    subjectId: string | null;
+    title: string;
+    sourceMediaIds: string[];
+    status: StudioArtifactStatus;
+    errorMessage: string | null;
+    questionCount?: number;
+    questions: QuizQuestionItem[];
+    attempts: QuizAttemptItem[];
+    createdAt: string;
+    updatedAt: string;
+};
+
+export type StudioOverview = {
+    dueFlashcardsCount: number;
+    guides: StudyGuideSummary[];
+    decks: FlashcardDeckSummary[];
+    quizzes: QuizSummary[];
+};
+
+function normalizeStudyGuideDetail(guide: StudyGuideDetail): StudyGuideDetail {
+    return {
+        ...guide,
+        citations: (guide.citations ?? []).map(normalizeCitation),
+    };
+}
+
+function normalizeFlashcardItem(card: FlashcardItem): FlashcardItem {
+    return {
+        ...card,
+        citation: card.citation ? normalizeCitation(card.citation) : null,
+    };
+}
+
+function normalizeFlashcardDeckDetail(deck: FlashcardDeckDetail): FlashcardDeckDetail {
+    return {
+        ...deck,
+        cards: (deck.cards ?? []).map(normalizeFlashcardItem),
+    };
+}
+
+function normalizeQuizQuestionItem(q: QuizQuestionItem): QuizQuestionItem {
+    return {
+        ...q,
+        citation: q.citation ? normalizeCitation(q.citation) : null,
+    };
+}
+
+function normalizeQuizDetail(quiz: QuizDetail): QuizDetail {
+    return {
+        ...quiz,
+        questions: (quiz.questions ?? []).map(normalizeQuizQuestionItem),
+        attempts: quiz.attempts ?? [],
+    };
+}
+
+export async function getStudioOverview(subjectId?: string): Promise<StudioOverview> {
+    const query = subjectId ? `?subjectId=${encodeURIComponent(subjectId)}` : "";
+    return request<StudioOverview>(`/api/studio/overview${query}`, {
+        method: "GET",
+        cache: "no-store",
+    });
+}
+
+export async function generateStudyGuide(payload: {
+    subjectId: string;
+    mediaIds?: string[];
+    title?: string;
+}): Promise<StudyGuideDetail> {
+    const guide = await request<StudyGuideDetail>("/api/studio/guides/generate", {
+        method: "POST",
+        body: payload,
+    });
+    return normalizeStudyGuideDetail(guide);
+}
+
+export async function getStudyGuide(id: string): Promise<StudyGuideDetail> {
+    const guide = await request<StudyGuideDetail>(`/api/studio/guides/${encodeURIComponent(id)}`, {
+        method: "GET",
+        cache: "no-store",
+    });
+    return normalizeStudyGuideDetail(guide);
+}
+
+export async function updateStudyGuide(
+    id: string,
+    payload: { title?: string; contentMarkdown?: string },
+): Promise<StudyGuideDetail> {
+    const guide = await request<StudyGuideDetail>(`/api/studio/guides/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: payload,
+    });
+    return normalizeStudyGuideDetail(guide);
+}
+
+export async function deleteStudyGuide(id: string): Promise<void> {
+    return request<void>(`/api/studio/guides/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+    });
+}
+
+export async function generateFlashcardDeck(payload: {
+    subjectId: string;
+    mediaIds?: string[];
+    title?: string;
+    cardCount?: number;
+}): Promise<FlashcardDeckDetail> {
+    const deck = await request<FlashcardDeckDetail>("/api/studio/decks/generate", {
+        method: "POST",
+        body: payload,
+    });
+    return normalizeFlashcardDeckDetail(deck);
+}
+
+export async function getFlashcardDeck(id: string): Promise<FlashcardDeckDetail> {
+    const deck = await request<FlashcardDeckDetail>(`/api/studio/decks/${encodeURIComponent(id)}`, {
+        method: "GET",
+        cache: "no-store",
+    });
+    return normalizeFlashcardDeckDetail(deck);
+}
+
+export async function getDueFlashcards(subjectId?: string): Promise<FlashcardItem[]> {
+    const query = subjectId ? `?subjectId=${encodeURIComponent(subjectId)}` : "";
+    const cards = await request<FlashcardItem[]>(`/api/studio/flashcards/due${query}`, {
+        method: "GET",
+        cache: "no-store",
+    });
+    return (cards ?? []).map(normalizeFlashcardItem);
+}
+
+export async function reviewFlashcard(
+    cardId: string,
+    rating: FlashcardRating,
+): Promise<FlashcardItem> {
+    const card = await request<FlashcardItem>(
+        `/api/studio/flashcards/${encodeURIComponent(cardId)}/review`,
+        {
+            method: "POST",
+            body: { rating },
+        },
+    );
+    return normalizeFlashcardItem(card);
+}
+
+export async function deleteFlashcardDeck(id: string): Promise<void> {
+    return request<void>(`/api/studio/decks/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+    });
+}
+
+export async function generateQuiz(payload: {
+    subjectId: string;
+    mediaIds?: string[];
+    title?: string;
+    questionCount?: number;
+}): Promise<QuizDetail> {
+    const quiz = await request<QuizDetail>("/api/studio/quizzes/generate", {
+        method: "POST",
+        body: payload,
+    });
+    return normalizeQuizDetail(quiz);
+}
+
+export async function getQuiz(id: string): Promise<QuizDetail> {
+    const quiz = await request<QuizDetail>(`/api/studio/quizzes/${encodeURIComponent(id)}`, {
+        method: "GET",
+        cache: "no-store",
+    });
+    return normalizeQuizDetail(quiz);
+}
+
+export async function submitQuizAttempt(
+    quizId: string,
+    answers: Array<{ questionId: string; selectedOptionIndex: number }>,
+): Promise<QuizAttemptItem> {
+    return request<QuizAttemptItem>(`/api/studio/quizzes/${encodeURIComponent(quizId)}/attempts`, {
+        method: "POST",
+        body: { answers },
+    });
+}
+
+export async function deleteQuiz(id: string): Promise<void> {
+    return request<void>(`/api/studio/quizzes/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+    });
+}
+
 export async function getBillingSummary(): Promise<BillingSummary> {
     return request<BillingSummary>("/api/billing/summary", {
         method: "GET",
@@ -730,14 +1020,15 @@ async function request<T>(
     path: string,
     options: {
         method: "GET" | "POST" | "PUT" | "DELETE" | "PATCH";
-
         body?: unknown;
+        cache?: RequestCache;
     },
 ): Promise<T> {
     const response = await fetch(`${path}`, {
         method: options.method,
         headers: options.body ? { "Content-Type": "application/json" } : undefined,
         credentials: "include",
+        cache: options.cache,
         body: options.body ? JSON.stringify(options.body) : undefined,
     });
 
