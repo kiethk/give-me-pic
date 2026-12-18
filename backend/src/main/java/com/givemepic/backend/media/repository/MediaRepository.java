@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -15,6 +16,13 @@ public interface MediaRepository extends JpaRepository<Media, UUID> {
     List<Media> findByUserIdOrderByCreatedAtDesc(UUID userId);
 
     List<Media> findByUserIdAndSubjectIdOrderByCreatedAtDesc(UUID userId, UUID subjectId);
+
+    List<Media> findByIdInAndUserIdAndSubjectId(Collection<UUID> ids, UUID userId, UUID subjectId);
+
+    List<Media> findTop20ByUserIdAndSubjectIdAndOcrStatusOrderByCreatedAtDesc(
+            UUID userId, UUID subjectId, String ocrStatus);
+
+    List<Media> findByIdInAndUserId(Collection<UUID> ids, UUID userId);
 
     List<Media> findByUserIdAndSubjectIdIsNullOrderByCreatedAtDesc(UUID userId);
 

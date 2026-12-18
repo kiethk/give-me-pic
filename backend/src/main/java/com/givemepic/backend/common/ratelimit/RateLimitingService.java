@@ -15,6 +15,7 @@ public class RateLimitingService {
     public enum ActionType {
         UPLOAD,
         CHAT,
+        STUDIO,
         LOGIN
     }
 
@@ -37,6 +38,11 @@ public class RateLimitingService {
             case CHAT -> {
                 // 50 requests per hour
                 Bandwidth limit = Bandwidth.classic(50, Refill.intervally(50, Duration.ofHours(1)));
+                yield Bucket.builder().addLimit(limit).build();
+            }
+            case STUDIO -> {
+                // 10 requests per hour
+                Bandwidth limit = Bandwidth.classic(10, Refill.intervally(10, Duration.ofHours(1)));
                 yield Bucket.builder().addLimit(limit).build();
             }
             case LOGIN -> {

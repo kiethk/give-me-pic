@@ -16,6 +16,8 @@ public record BillingSummaryResponse(
         long storageUsedBytes,
         long storageQuotaBytes,
         int documentsUsed,
-        int documentsLimit
+        int documentsLimit,
+        int studioGenerationsUsed,
+        int studioGenerationsLimit
 ) {
 }

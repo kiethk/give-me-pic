@@ -12,17 +12,28 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 @Component
 @RequiredArgsConstructor
 public class RateLimitInterceptor implements HandlerInterceptor {
 
+    private static final Pattern STUDIO_GENERATE_PATH_PATTERN =
+            Pattern.compile("^/api/studio/(guides|decks|quizzes)/generate$");
+
     private final RateLimitingService rateLimitingService;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
-        String uri = request.getRequestURI();
-        
+        String rawUri = request.getRequestURI();
+        String contextPath = request.getContextPath();
+        String uri = (contextPath != null && !contextPath.isEmpty() && rawUri.startsWith(contextPath))
+                ? rawUri.substring(contextPath.length())
+                : rawUri;
+        if (uri.length() > 1 && uri.endsWith("/")) {
+            uri = uri.substring(0, uri.length() - 1);
+        }
+
         RateLimitingService.ActionType actionType = null;
         if ((uri.startsWith("/api/media/upload") && request.getMethod().equalsIgnoreCase("POST"))
                 || (uri.equals("/api/media/presigned-url") && request.getMethod().equalsIgnoreCase("GET"))
@@ -30,6 +41,8 @@ public class RateLimitInterceptor implements HandlerInterceptor {
             actionType = RateLimitingService.ActionType.UPLOAD;
         } else if (uri.startsWith("/api/chat") && request.getMethod().equalsIgnoreCase("POST")) {
             actionType = RateLimitingService.ActionType.CHAT;
+        } else if (STUDIO_GENERATE_PATH_PATTERN.matcher(uri).matches() && request.getMethod().equalsIgnoreCase("POST")) {
+            actionType = RateLimitingService.ActionType.STUDIO;
         } else if (uri.equals("/api/auth/login") && request.getMethod().equalsIgnoreCase("POST")) {
             actionType = RateLimitingService.ActionType.LOGIN;
         }

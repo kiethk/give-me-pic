@@ -54,6 +54,10 @@ public class UsageMonthly {
     @Builder.Default
     private Integer documentsUploadedCount = 0;
 
+    @Column(name = "studio_generations_count", nullable = false)
+    @Builder.Default
+    private Integer studioGenerationsCount = 0;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 

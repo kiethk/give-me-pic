@@ -38,6 +38,8 @@ app:
   chat:
     gemini-api-key: ${GEMINI_API_KEY:}
     model: ${GEMINI_CHAT_MODEL:gemini-3.1-flash-lite}
+  studio:
+    model: ${GEMINI_STUDIO_MODEL:${GEMINI_CHAT_MODEL:gemini-3.1-flash-lite}}
   payos:
     base-url: ${PAYOS_BASE_URL:https://api-merchant.payos.vn}
     client-id: ${PAYOS_CLIENT_ID:}

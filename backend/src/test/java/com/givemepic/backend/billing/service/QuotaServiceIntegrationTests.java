@@ -254,6 +254,63 @@ class QuotaServiceIntegrationTests {
         assertThat(proSummary.documentsLimit()).isEqualTo(BillingPlan.PRO_MONTHLY_DOCUMENTS);
     }
 
+    @Test
+    void freeUserStudioQuotaBlocksOnSixthGenerationAndRefundRestoresSlot() {
+        User user = createUser("free", BillingPlan.FREE_STORAGE_QUOTA_BYTES, 0L);
+
+        String yearMonth = null;
+        for (int i = 0; i < BillingPlan.FREE_MONTHLY_STUDIO_GENERATIONS; i++) {
+            yearMonth = quotaService.consumeStudioGenerationQuota(user.getId());
+        }
+        assertThat(yearMonth).isNotBlank();
+
+        assertThatThrownBy(() -> quotaService.consumeStudioGenerationQuota(user.getId()))
+                .isInstanceOf(QuotaExceededException.class)
+                .satisfies(ex -> assertThat(((QuotaExceededException) ex).getQuotaType()).isEqualTo("studio"));
+
+        quotaService.refundStudioGenerationQuota(user.getId(), yearMonth);
+
+        BillingSummaryResponse afterRefund = quotaService.getSummary(user.getId());
+        assertThat(afterRefund.studioGenerationsUsed()).isEqualTo(BillingPlan.FREE_MONTHLY_STUDIO_GENERATIONS - 1);
+
+        // Restored slot allows one more generation, then blocks again
+        quotaService.consumeStudioGenerationQuota(user.getId());
+        assertThatThrownBy(() -> quotaService.consumeStudioGenerationQuota(user.getId()))
+                .isInstanceOf(QuotaExceededException.class)
+                .satisfies(ex -> assertThat(((QuotaExceededException) ex).getQuotaType()).isEqualTo("studio"));
+
+        // Refunding down past zero clamps cleanly at 0
+        for (int i = 0; i < BillingPlan.FREE_MONTHLY_STUDIO_GENERATIONS + 3; i++) {
+            quotaService.refundStudioGenerationQuota(user.getId(), yearMonth);
+        }
+        BillingSummaryResponse clamped = quotaService.getSummary(user.getId());
+        assertThat(clamped.studioGenerationsUsed()).isZero();
+    }
+
+    @Test
+    void billingSummaryIncludesStudioGenerationLimits() {
+        User freeUser = createUser("free", BillingPlan.FREE_STORAGE_QUOTA_BYTES, 0L);
+        User proUser = createUser("pro", BillingPlan.PRO_STORAGE_QUOTA_BYTES, 0L);
+        Instant now = Instant.now();
+        subscriptionRepository.save(Subscription.builder()
+                .userId(proUser.getId())
+                .orderCode(Math.abs(UUID.randomUUID().getMostSignificantBits()))
+                .plan(BillingPlan.PRO_MONTHLY.getCode())
+                .amountVnd(BillingPlan.PRO_MONTHLY.getAmountVnd())
+                .status("active")
+                .startedAt(now.minus(1, ChronoUnit.DAYS))
+                .expiresAt(now.plus(29, ChronoUnit.DAYS))
+                .build());
+
+        BillingSummaryResponse freeSummary = quotaService.getSummary(freeUser.getId());
+        assertThat(freeSummary.studioGenerationsUsed()).isZero();
+        assertThat(freeSummary.studioGenerationsLimit()).isEqualTo(BillingPlan.FREE_MONTHLY_STUDIO_GENERATIONS);
+
+        BillingSummaryResponse proSummary = quotaService.getSummary(proUser.getId());
+        assertThat(proSummary.studioGenerationsUsed()).isZero();
+        assertThat(proSummary.studioGenerationsLimit()).isEqualTo(BillingPlan.PRO_MONTHLY_STUDIO_GENERATIONS);
+    }
+
     private User createUser(String tier, long storageQuotaBytes, long storageUsedBytes) {
         User saved = userRepository.save(User.builder()
                 .email("quota-svc-" + UUID.randomUUID() + "@example.com")

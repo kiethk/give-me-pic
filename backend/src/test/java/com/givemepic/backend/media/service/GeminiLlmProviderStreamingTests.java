@@ -3,6 +3,7 @@ package com.givemepic.backend.media.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.givemepic.backend.common.ai.GeminiClientSupport;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
@@ -132,5 +133,117 @@ class GeminiLlmProviderStreamingTests {
         assertTrue(completed.get());
         assertNull(error.get());
         assertEquals("Sync answer", syncAnswer);
+    }
+
+    @Test
+    void generateJsonBuffersStreamedSseChunksAndSendsJsonMimeType() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://frontend.example.test/ai-proxy/v1beta");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        RestClient restClient = builder.build();
+
+        String sseBody = """
+                data: {"candidates":[{"content":{"parts":[{"text":"{\\"title\\":\\"Calculus\\","}]}}]}
+
+                data: {"candidates":[{"content":{"parts":[{"text":"\\"sections\\":[]}"}]},"finishReason":"STOP"}]}
+
+                """;
+
+        server.expect(requestTo("https://frontend.example.test/ai-proxy/v1beta/models/gemini-studio-test:streamGenerateContent?alt=sse&key=proxy-key"))
+                .andExpect(method(POST))
+                .andExpect(header(GeminiClientSupport.PROXY_SECRET_HEADER, "secret-123"))
+                .andExpect(content().json("""
+                        {
+                          "contents":[{"role":"user","parts":[{"text":"json prompt"}]}],
+                          "generationConfig":{
+                            "responseMimeType":"application/json",
+                            "temperature":0.3,
+                            "maxOutputTokens":4096
+                          }
+                        }
+                        """))
+                .andRespond(withSuccess(sseBody, MediaType.TEXT_EVENT_STREAM));
+
+        GeminiLlmProvider provider = new GeminiLlmProvider(
+                new GeminiClientSupport(restClient, "proxy-key", "secret-123"),
+                "proxy-key",
+                "gemini-chat-model",
+                "gemini-studio-test",
+                new ObjectMapper());
+
+        String json = provider.generateJson("json prompt");
+
+        server.verify();
+        assertEquals("{\"title\":\"Calculus\",\"sections\":[]}", json);
+    }
+
+    @Test
+    void generateJsonFailsCleanlyOnMaxTokensOrSafetyFinishReason() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://example.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        RestClient restClient = builder.build();
+
+        String maxTokensSse = """
+                data: {"candidates":[{"content":{"parts":[{"text":"{\\"partial\\":"}]},"finishReason":"MAX_TOKENS"}]}
+
+                """;
+        String safetySse = """
+                data: {"candidates":[{"finishReason":"SAFETY"}]}
+
+                """;
+
+        server.expect(requestTo("https://example.test/models/gemini-studio-test:streamGenerateContent?alt=sse&key=test-key"))
+                .andExpect(method(POST))
+                .andRespond(withSuccess(maxTokensSse, MediaType.TEXT_EVENT_STREAM));
+
+        server.expect(requestTo("https://example.test/models/gemini-studio-test:streamGenerateContent?alt=sse&key=test-key"))
+                .andExpect(method(POST))
+                .andRespond(withSuccess(safetySse, MediaType.TEXT_EVENT_STREAM));
+
+        GeminiLlmProvider provider = new GeminiLlmProvider(
+                new GeminiClientSupport(restClient, "test-key", ""),
+                "test-key",
+                "gemini-chat-model",
+                "gemini-studio-test",
+                new ObjectMapper());
+
+        IllegalStateException maxTokensEx = assertThrows(IllegalStateException.class, () -> provider.generateJson("p1"));
+        assertTrue(maxTokensEx.getMessage().contains("MAX_TOKENS"));
+
+        IllegalStateException safetyEx = assertThrows(IllegalStateException.class, () -> provider.generateJson("p2"));
+        assertTrue(safetyEx.getMessage().contains("SAFETY"));
+
+        server.verify();
+    }
+
+    @Test
+    void generateJsonRetries429RespectingRetryAfterHeader() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://example.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        RestClient restClient = builder.build();
+
+        HttpHeaders retryHeaders = new HttpHeaders();
+        retryHeaders.add("Retry-After", "0");
+
+        server.expect(requestTo("https://example.test/models/gemini-studio-test:streamGenerateContent?alt=sse&key=test-key"))
+                .andExpect(method(POST))
+                .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).headers(retryHeaders));
+
+        server.expect(requestTo("https://example.test/models/gemini-studio-test:streamGenerateContent?alt=sse&key=test-key"))
+                .andExpect(method(POST))
+                .andRespond(withSuccess("""
+                        data: {"candidates":[{"content":{"parts":[{"text":"{\\"ok\\":true}"}]},"finishReason":"STOP"}]}
+
+                        """, MediaType.TEXT_EVENT_STREAM));
+
+        GeminiLlmProvider provider = new GeminiLlmProvider(
+                new GeminiClientSupport(restClient, "test-key", ""),
+                "test-key",
+                "gemini-chat-model",
+                "gemini-studio-test",
+                new ObjectMapper());
+
+        String json = provider.generateJson("retry prompt");
+        server.verify();
+        assertEquals("{\"ok\":true}", json);
     }
 }

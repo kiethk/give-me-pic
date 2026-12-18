@@ -196,6 +196,8 @@ class BillingControllerIntegrationTests {
                 .andExpect(jsonPath("$.activePlan").value("pro_monthly"))
                 .andExpect(jsonPath("$.photosLimit").value(BillingPlan.PRO_MONTHLY_PHOTOS))
                 .andExpect(jsonPath("$.questionsLimit").value(BillingPlan.PRO_MONTHLY_QUESTIONS))
+                .andExpect(jsonPath("$.studioGenerationsUsed").value(0))
+                .andExpect(jsonPath("$.studioGenerationsLimit").value(BillingPlan.PRO_MONTHLY_STUDIO_GENERATIONS))
                 .andExpect(jsonPath("$.storageQuotaBytes").value(BillingPlan.PRO_STORAGE_QUOTA_BYTES));
 
         // Duplicate webhook -> 200 OK, expiresAt stays unchanged (idempotent)

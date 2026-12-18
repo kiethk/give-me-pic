@@ -15,6 +15,8 @@ public interface MediaBlockRepository extends JpaRepository<MediaBlock, UUID> {
 
     List<MediaBlock> findByMediaIdOrderByPageNumberAscBlockIndexAsc(UUID mediaId);
 
+    List<MediaBlock> findByMediaIdInOrderByMediaIdAscPageNumberAscBlockIndexAsc(Collection<UUID> mediaIds);
+
     Optional<MediaBlock> findByIdAndMediaId(UUID id, UUID mediaId);
 
     List<MediaBlock> findByIdIn(Collection<UUID> ids);

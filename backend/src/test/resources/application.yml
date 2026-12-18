@@ -37,6 +37,8 @@ app:
   chat:
     gemini-api-key: ${GEMINI_API_KEY:}
     model: gemini-3.1-flash-lite
+  studio:
+    model: gemini-3.1-flash-lite
   payos:
     base-url: https://api-merchant.payos.vn
     client-id: ""

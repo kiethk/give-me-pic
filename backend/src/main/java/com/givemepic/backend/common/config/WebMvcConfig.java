@@ -20,6 +20,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/api/media/presigned-url",
                         "/api/media/confirm-upload",
                         "/api/chat/**",
+                        "/api/studio/**",
                         "/api/auth/login"
                 );
     }

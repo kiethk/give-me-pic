@@ -8,5 +8,7 @@ public interface LlmProvider {
 
     String generateAnswer(String prompt);
 
+    String generateJson(String prompt);
+
     void streamAnswer(String prompt, Consumer<String> onChunk, Runnable onComplete, Consumer<Throwable> onError);
 }

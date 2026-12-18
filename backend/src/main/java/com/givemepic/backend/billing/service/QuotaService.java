@@ -48,6 +48,7 @@ public class QuotaService {
         int photosLimit = photoLimitFor(isPro);
         int questionsLimit = questionLimitFor(isPro);
         int documentsLimit = documentLimitFor(isPro);
+        int studioGenerationsLimit = studioGenerationLimitFor(isPro);
 
         String activePlan = null;
         Instant expiresAt = null;
@@ -68,6 +69,7 @@ public class QuotaService {
         int photosUsed = usage.map(UsageMonthly::getPhotosUploadedCount).orElse(0);
         int questionsUsed = usage.map(UsageMonthly::getQuestionsAskedCount).orElse(0);
         int documentsUsed = usage.map(UsageMonthly::getDocumentsUploadedCount).orElse(0);
+        int studioGenerationsUsed = usage.map(UsageMonthly::getStudioGenerationsCount).orElse(0);
 
         return new BillingSummaryResponse(
                 snapshot.subscriptionTier(),
@@ -80,7 +82,9 @@ public class QuotaService {
                 snapshot.storageUsedBytes(),
                 snapshot.storageQuotaBytes(),
                 documentsUsed,
-                documentsLimit
+                documentsLimit,
+                studioGenerationsUsed,
+                studioGenerationsLimit
         );
     }
 
@@ -237,6 +241,44 @@ public class QuotaService {
     }
 
     /**
+     * Atomically increments the monthly Studio generation counter and returns the UTC year-month key,
+     * or throws {@link QuotaExceededException} if the monthly limit is exhausted.
+     */
+    @Transactional
+    public String consumeStudioGenerationQuota(UUID userId) {
+        lazyDowngradeIfExpired(userId);
+
+        UserQuotaSnapshot snapshot = authService.getQuotaSnapshot(userId);
+        int studioLimit = studioGenerationLimitFor(isPro(snapshot));
+        String yearMonth = currentYearMonth();
+
+        int updated = usageMonthlyRepository.tryIncrementStudioGenerations(
+                UUID.randomUUID(),
+                userId,
+                yearMonth,
+                studioLimit
+        );
+        if (updated == 0) {
+            throw new QuotaExceededException(
+                    "studio",
+                    "Monthly Study Studio generation limit reached (" + studioLimit + " generations/month)"
+            );
+        }
+        return yearMonth;
+    }
+
+    /**
+     * Refunds one Studio generation slot for the specified UTC year-month when an async generation job fails.
+     */
+    @Transactional
+    public void refundStudioGenerationQuota(UUID userId, String yearMonth) {
+        if (userId == null || yearMonth == null || yearMonth.isBlank()) {
+            return;
+        }
+        usageMonthlyRepository.decrementStudioGenerations(userId, yearMonth.trim());
+    }
+
+    /**
      * Atomically increments the monthly question counter or throws {@link QuotaExceededException} if exhausted.
      */
     @Transactional
@@ -322,6 +364,10 @@ public class QuotaService {
 
     private int documentLimitFor(boolean isPro) {
         return isPro ? BillingPlan.PRO_MONTHLY_DOCUMENTS : BillingPlan.FREE_MONTHLY_DOCUMENTS;
+    }
+
+    private int studioGenerationLimitFor(boolean isPro) {
+        return isPro ? BillingPlan.PRO_MONTHLY_STUDIO_GENERATIONS : BillingPlan.FREE_MONTHLY_STUDIO_GENERATIONS;
     }
 
     private void validateNonNegativeSize(long fileSizeBytes) {
