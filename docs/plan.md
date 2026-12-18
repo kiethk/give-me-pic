@@ -6,8 +6,8 @@
 
 ## Current Status
 
-Phase: Milestone A complete — ready for Milestone B (AI Study Studio)
-Last updated: 2026-12-14
+Phase: Milestone B complete — ready for Milestone C (Bilingual 3D Landing Page)
+Last updated: 2026-12-18
 
 ## Completed
 
@@ -32,6 +32,7 @@ Last updated: 2026-12-14
 - [x] Phase 5: Billing/subscription tracking (`subscriptions`, `usage_monthly`, PayOS VietQR, quota enforcement)
 - [x] Partial Phase 6 Infra: CI/CD (Render backend + Vercel frontend), S3/Supabase storage, Vercel US East Gemini proxy
 - [x] Milestone A — Universal Ingestion Pipeline (`ingestion-service/` FastAPI + `PyMuPDF`/`python-docx`/`python-pptx` + `DocLayout-YOLO` ONNX + `PaddleOCR` + `Gemini Vision` hybrid; Flyway `V15` `media_blocks` & document quotas; hardened S3 upload & streaming delivery; spatial `bbox` citations; client-side Image/PDF/DOCX/PPTX preview, PDF thumbnails, and `Ctrl+V` clipboard upload)
+- [x] Milestone B — AI Study Studio (Flyway `V16` studio tables & monthly studio quota `5` Free / `100` Pro with automatic refund on failure; Spring Boot `studio` module with async Gemini JSON generation, SM-2 `PESSIMISTIC_WRITE` review & server-side quiz scoring; Focus Canvas frontend with Google Docs-style TipTap v3 Study Guide + Outline + Sources drawer, Quizlet-style 3D Flashcards + `Smart schedule` toggle + `Cards in this set`, and Quizlet-style `Learn`/`Test` Quizzes + Results Summary; 149/149 backend tests + 9/9 frontend unit tests + 9/9 Playwright E2E + live E2E verified)
 
 ## In Progress
 
@@ -41,7 +42,6 @@ Last updated: 2026-12-14
 
 ## Not Started
 
-- [ ] Milestone B: AI Study Studio (`Study Guide`, `Flashcards` with Spaced Repetition, `Quiz` with source citations + Freemium quota)
 - [ ] Milestone C: Bilingual (`VI`/`EN`) Storytelling 3D Landing Page at `/`
 - [ ] Milestone D: Native Mobile App (`mobile/` — React Native Expo sharing Spring Boot REST API)
 - [ ] Phase 6: Remaining Production Hardening (deploy `ingestion-service/`, paid Gemini quota, domain/DNS, Sentry/Actuator monitoring, Postgres backups, HNSW vector index at scale)
