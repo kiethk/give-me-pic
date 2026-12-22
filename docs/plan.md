@@ -6,8 +6,8 @@
 
 ## Current Status
 
-Phase: Milestone B complete — ready for Milestone C (Bilingual 3D Landing Page)
-Last updated: 2026-12-18
+Phase: Milestone C complete — ready for Milestone D (Native Mobile App) or Phase 6 Production Hardening
+Last updated: 2026-12-22
 
 ## Completed
 
@@ -33,6 +33,7 @@ Last updated: 2026-12-18
 - [x] Partial Phase 6 Infra: CI/CD (Render backend + Vercel frontend), S3/Supabase storage, Vercel US East Gemini proxy
 - [x] Milestone A — Universal Ingestion Pipeline (`ingestion-service/` FastAPI + `PyMuPDF`/`python-docx`/`python-pptx` + `DocLayout-YOLO` ONNX + `PaddleOCR` + `Gemini Vision` hybrid; Flyway `V15` `media_blocks` & document quotas; hardened S3 upload & streaming delivery; spatial `bbox` citations; client-side Image/PDF/DOCX/PPTX preview, PDF thumbnails, and `Ctrl+V` clipboard upload)
 - [x] Milestone B — AI Study Studio (Flyway `V16` studio tables & monthly studio quota `5` Free / `100` Pro with automatic refund on failure; Spring Boot `studio` module with async Gemini JSON generation, SM-2 `PESSIMISTIC_WRITE` review & server-side quiz scoring; Focus Canvas frontend with Google Docs-style TipTap v3 Study Guide + Outline + Sources drawer, Quizlet-style 3D Flashcards + `Smart schedule` toggle + `Cards in this set`, and Quizlet-style `Learn`/`Test` Quizzes + Results Summary; 149/149 backend tests + 9/9 frontend unit tests + 9/9 Playwright E2E + live E2E verified)
+- [x] Milestone C — Bilingual (`VI`/`EN`) Editorial Daylight Phone-in-Hand Scrollytelling Landing Page at `/` (auth-aware Server Component `frontend/app/page.tsx` with zero `/api/**` calls; `401 -> /login` dashboard redirect fix; lazily loaded GSAP `ScrollTrigger` Raise-to-Shoot classroom capture with `%`-locked hand/thumb layers, shutter flash & formula detection; borderless 3-step vertical rail showcasing real `390×800 @2x` Mobile PWA Retina screenshots of Upload, Ask AI with Sources, and Study Studio 3D Flashcards; exact `BillingPlan.java` Free/Pro pricing, accessible FAQ accordion, Mobile `375px` Tap-to-Capture, and `prefers-reduced-motion` parity; 22/22 unit tests + 15/15 Playwright E2E + live Chrome audit verified)
 
 ## In Progress
 
@@ -42,7 +43,6 @@ Last updated: 2026-12-18
 
 ## Not Started
 
-- [ ] Milestone C: Bilingual (`VI`/`EN`) Storytelling 3D Landing Page at `/`
 - [ ] Milestone D: Native Mobile App (`mobile/` — React Native Expo sharing Spring Boot REST API)
 - [ ] Phase 6: Remaining Production Hardening (deploy `ingestion-service/`, paid Gemini quota, domain/DNS, Sentry/Actuator monitoring, Postgres backups, HNSW vector index at scale)
 
