@@ -73,7 +73,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     useEffect(() => {
         getProfile()
             .then(setProfile)
-            .catch(() => router.push("/"));
+            .catch(() => router.push("/login"));
         getBillingSummary()
             .then(setBillingSummary)
             .catch(() => {});

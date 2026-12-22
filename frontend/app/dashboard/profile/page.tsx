@@ -101,7 +101,7 @@ export default function ProfilePage() {
                 setAvatarUrl(data.avatarUrl || "");
                 setPreviewUrl(data.avatarUrl || "");
             })
-            .catch(() => router.push("/"));
+            .catch(() => router.push("/login"));
 
         getBillingSummary()
             .then(setBillingSummary)
