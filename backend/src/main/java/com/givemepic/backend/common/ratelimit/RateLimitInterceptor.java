@@ -45,12 +45,15 @@ public class RateLimitInterceptor implements HandlerInterceptor {
             actionType = RateLimitingService.ActionType.STUDIO;
         } else if (uri.equals("/api/auth/login") && request.getMethod().equalsIgnoreCase("POST")) {
             actionType = RateLimitingService.ActionType.LOGIN;
+        } else if (uri.equals("/api/auth/refresh") && request.getMethod().equalsIgnoreCase("POST")) {
+            actionType = RateLimitingService.ActionType.REFRESH;
         }
 
         if (actionType != null) {
             String rateLimitKey;
 
-            if (actionType == RateLimitingService.ActionType.LOGIN) {
+            if (actionType == RateLimitingService.ActionType.LOGIN
+                    || actionType == RateLimitingService.ActionType.REFRESH) {
                 rateLimitKey = extractClientIp(request);
             } else {
                 Authentication authentication = SecurityContextHolder.getContext().getAuthentication();

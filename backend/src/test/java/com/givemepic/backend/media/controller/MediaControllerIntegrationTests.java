@@ -222,7 +222,17 @@ class MediaControllerIntegrationTests {
                         .param("sizeBytes", "1024"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.url").isString())
-                .andExpect(jsonPath("$.objectKey").isString());
+                .andExpect(jsonPath("$.objectKey").isString())
+                .andExpect(jsonPath("$.contentType").value("image/png"));
+
+        mockMvc.perform(get("/api/media/presigned-url")
+                        .cookie(user.accessCookie())
+                        .param("subjectId", subjectId)
+                        .param("fileName", "board.jpg")
+                        .param("contentType", "application/octet-stream")
+                        .param("sizeBytes", "1024"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.contentType").value("image/jpeg"));
 
         // Exceed storage quota
         jdbcTemplate.update(
@@ -327,7 +337,8 @@ class MediaControllerIntegrationTests {
                         .param("fileName", "confirmed.png")
                         .param("contentType", "image/png")
                         .param("sizeBytes", "2048"))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.url").value("/api/media/" + mediaId + "/image"));
 
         // New clientUploadId fails with 402 QUOTA_EXCEEDED
         mockMvc.perform(post("/api/media/confirm-upload")

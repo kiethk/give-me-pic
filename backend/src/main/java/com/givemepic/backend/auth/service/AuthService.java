@@ -360,10 +360,56 @@ public class AuthService {
         }
     }
 
+    @Transactional(noRollbackFor = ResponseStatusException.class)
+    public AuthResponse refresh(String rawRefreshToken) {
+        if (!StringUtils.hasText(rawRefreshToken)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token is required");
+        }
+
+        String tokenHash = hashToken(rawRefreshToken.trim());
+        RefreshToken existingToken = refreshTokenRepository.findByTokenHashForUpdate(tokenHash)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid refresh token"));
+
+        if (Boolean.TRUE.equals(existingToken.getRevoked())) {
+            refreshTokenRepository.revokeAllActiveByUserId(existingToken.getUserId());
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token has been revoked");
+        }
+
+        if (existingToken.getExpiresAt().isBefore(Instant.now())) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token has expired");
+        }
+
+        User user = userRepository.findById(existingToken.getUserId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
+
+        if (!Boolean.TRUE.equals(user.getIsActive())) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User account is deactivated");
+        }
+
+        existingToken.setRevoked(true);
+        refreshTokenRepository.save(existingToken);
+
+        return buildAuthResponse(user);
+    }
+
+    @Transactional
+    public void logout(String rawRefreshToken) {
+        if (!StringUtils.hasText(rawRefreshToken)) {
+            return;
+        }
+        String tokenHash = hashToken(rawRefreshToken.trim());
+        refreshTokenRepository.findByTokenHash(tokenHash).ifPresent(token -> {
+            if (!Boolean.TRUE.equals(token.getRevoked())) {
+                token.setRevoked(true);
+                refreshTokenRepository.save(token);
+            }
+        });
+    }
+
     private AuthResponse buildAuthResponse(User user) {
         String accessToken = jwtService.generateAccessToken(user.getId(), user.getEmail());
 
-        String rawRefreshToken = UUID.randomUUID().toString();
+        String rawRefreshToken = generateSecureToken();
         RefreshToken refreshToken = RefreshToken.builder()
                 .userId(user.getId())
                 .tokenHash(hashToken(rawRefreshToken))

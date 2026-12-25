@@ -84,7 +84,8 @@ public class MediaController {
 
         return ResponseEntity.ok(Map.of(
                 "url", url,
-                "objectKey", target.objectKey()
+                "objectKey", target.objectKey(),
+                "contentType", target.contentType()
         ));
     }
 

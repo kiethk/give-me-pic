@@ -10,6 +10,10 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.Arrays;
+import java.util.Set;
+import java.util.stream.Collectors;
+
 @Slf4j
 @Component
 public class GoogleTokenVerifierImpl implements GoogleTokenVerifier {
@@ -63,10 +67,19 @@ public class GoogleTokenVerifierImpl implements GoogleTokenVerifier {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Google token issuer is invalid");
         }
 
-        String trimmedExpectedClientId = StringUtils.hasText(expectedClientId) ? expectedClientId.trim() : null;
-        if (StringUtils.hasText(trimmedExpectedClientId) && !trimmedExpectedClientId.equals(payload.aud())) {
-            log.warn("Google token audience mismatch: expected {} but got {}", trimmedExpectedClientId, payload.aud());
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Google token does not belong to this application");
+        if (StringUtils.hasText(expectedClientId)) {
+            Set<String> allowedClientIds = Arrays.stream(expectedClientId.split(","))
+                    .map(String::trim)
+                    .filter(StringUtils::hasText)
+                    .collect(Collectors.toSet());
+            if (allowedClientIds.isEmpty()) {
+                log.warn("Google OAuth client ID configuration is non-blank but contains no valid client IDs");
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Google OAuth client ID configuration is invalid");
+            }
+            if (!StringUtils.hasText(payload.aud()) || !allowedClientIds.contains(payload.aud().trim())) {
+                log.warn("Google token audience mismatch: expected one of {} but got {}", allowedClientIds, payload.aud());
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Google token does not belong to this application");
+            }
         }
 
         return payload;

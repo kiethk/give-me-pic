@@ -5,6 +5,7 @@ import com.givemepic.backend.auth.dto.ForgotPasswordRequest;
 import com.givemepic.backend.auth.dto.GoogleAuthRequest;
 import com.givemepic.backend.auth.dto.LoginRequest;
 import com.givemepic.backend.auth.dto.MessageResponse;
+import com.givemepic.backend.auth.dto.RefreshTokenRequest;
 import com.givemepic.backend.auth.dto.RegisterRequest;
 import com.givemepic.backend.auth.dto.ResetPasswordRequest;
 import com.givemepic.backend.auth.dto.SetPasswordRequest;
@@ -18,6 +19,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpHeaders;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -33,6 +35,12 @@ public class AuthController {
 
     @Value("${app.cookie-secure:false}")
     private boolean cookieSecure;
+
+    @Value("${jwt.access-token-expiration-ms:900000}")
+    private long accessTokenExpirationMs = 900_000L;
+
+    @Value("${jwt.refresh-token-expiration-ms:604800000}")
+    private long refreshTokenExpirationMs = 604_800_000L;
 
     @PostMapping("/register")
     public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
@@ -93,52 +101,74 @@ public class AuthController {
         return ResponseEntity.ok(result.profile());
     }
 
-        @PostMapping("/logout")
-        public ResponseEntity<Void> logout() {
+    @PostMapping("/refresh")
+    public ResponseEntity<AuthResponse> refresh(
+            @RequestBody(required = false) RefreshTokenRequest body,
+            @CookieValue(name = "refresh_token", required = false) String refreshCookie) {
+        String rawToken = resolveRefreshToken(body, refreshCookie);
+        return withAuthCookies(authService.refresh(rawToken), HttpStatus.OK);
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(
+            @RequestBody(required = false) RefreshTokenRequest body,
+            @CookieValue(name = "refresh_token", required = false) String refreshCookie) {
+        authService.logout(resolveRefreshToken(body, refreshCookie));
+
         ResponseCookie accessCookie = ResponseCookie.from("access_token", "")
-            .httpOnly(true)
-            .secure(cookieSecure)
-            .sameSite("Lax")
-            .path("/")
-            .maxAge(0)
-            .build();
-        ResponseCookie refreshCookie = ResponseCookie.from("refresh_token", "")
-            .httpOnly(true)
-            .secure(cookieSecure)
-            .sameSite("Lax")
-            .path("/api/auth")
-            .maxAge(0)
-            .build();
+                .httpOnly(true)
+                .secure(cookieSecure)
+                .sameSite("Lax")
+                .path("/")
+                .maxAge(0)
+                .build();
+        ResponseCookie refreshCookieCleared = ResponseCookie.from("refresh_token", "")
+                .httpOnly(true)
+                .secure(cookieSecure)
+                .sameSite("Lax")
+                .path("/api/auth")
+                .maxAge(0)
+                .build();
 
         return ResponseEntity.noContent()
-            .header(HttpHeaders.SET_COOKIE, accessCookie.toString())
-            .header(HttpHeaders.SET_COOKIE, refreshCookie.toString())
-            .build();
-        }
+                .header(HttpHeaders.SET_COOKIE, accessCookie.toString())
+                .header(HttpHeaders.SET_COOKIE, refreshCookieCleared.toString())
+                .build();
+    }
 
-        private ResponseEntity<AuthResponse> withAuthCookies(AuthResponse response, HttpStatus status) {
+    private String resolveRefreshToken(RefreshTokenRequest body, String refreshCookie) {
+        if (body != null && StringUtils.hasText(body.refreshToken())) {
+            return body.refreshToken().trim();
+        }
+        return StringUtils.hasText(refreshCookie) ? refreshCookie.trim() : null;
+    }
+
+    private ResponseEntity<AuthResponse> withAuthCookies(AuthResponse response, HttpStatus status) {
         return withAuthCookies(response, response, status);
     }
 
     private <T> ResponseEntity<T> withAuthCookies(AuthResponse auth, T body, HttpStatus status) {
+        long accessMaxAgeSeconds = Math.max(0L, accessTokenExpirationMs / 1000L);
+        long refreshMaxAgeSeconds = Math.max(0L, refreshTokenExpirationMs / 1000L);
+
         ResponseCookie accessCookie = ResponseCookie.from("access_token", auth.accessToken())
-            .httpOnly(true)
-            .secure(cookieSecure)
-            .sameSite("Lax")
-            .path("/")
-            .maxAge(900)
-            .build();
+                .httpOnly(true)
+                .secure(cookieSecure)
+                .sameSite("Lax")
+                .path("/")
+                .maxAge(accessMaxAgeSeconds)
+                .build();
         ResponseCookie refreshCookie = ResponseCookie.from("refresh_token", auth.refreshToken())
-            .httpOnly(true)
-            .secure(cookieSecure)
-            .sameSite("Lax")
-            .path("/api/auth")
-            .maxAge(604800)
-            .build();
+                .httpOnly(true)
+                .secure(cookieSecure)
+                .sameSite("Lax")
+                .path("/api/auth")
+                .maxAge(refreshMaxAgeSeconds)
+                .build();
 
         return ResponseEntity.status(status)
-            .header(HttpHeaders.SET_COOKIE, accessCookie.toString())
-            .header(HttpHeaders.SET_COOKIE, refreshCookie.toString())
-            .body(body);
+                .header(HttpHeaders.SET_COOKIE, accessCookie.toString())
+                .header(HttpHeaders.SET_COOKIE, refreshCookie.toString())
+                .body(body);
     }
 }

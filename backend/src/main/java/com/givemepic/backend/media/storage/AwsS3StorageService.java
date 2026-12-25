@@ -40,8 +40,6 @@ public class AwsS3StorageService implements ObjectStorageService {
     private final S3Presigner s3Presigner;
     private final String bucket;
     private final int presignedUrlExpirySeconds;
-    private final String internalEndpoint;
-    private final String publicEndpoint;
     private volatile boolean bucketReady;
 
     public AwsS3StorageService(
@@ -55,7 +53,8 @@ public class AwsS3StorageService implements ObjectStorageService {
 
         AwsBasicCredentials credentials = AwsBasicCredentials.create(accessKey, secretKey);
         Region awsRegion = Region.of(region);
-        URI endpointUri = URI.create(endpoint);
+        URI endpointUri = URI.create(endpoint.trim().replaceAll("/+$", ""));
+        URI presignerEndpointUri = resolvePresignerEndpoint(endpointUri, publicEndpoint);
 
         this.s3Client = S3Client.builder()
                 .endpointOverride(endpointUri)
@@ -65,7 +64,7 @@ public class AwsS3StorageService implements ObjectStorageService {
                 .build();
 
         this.s3Presigner = S3Presigner.builder()
-                .endpointOverride(endpointUri)
+                .endpointOverride(presignerEndpointUri)
                 .region(awsRegion)
                 .credentialsProvider(StaticCredentialsProvider.create(credentials))
                 .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(true).build())
@@ -73,10 +72,18 @@ public class AwsS3StorageService implements ObjectStorageService {
 
         this.bucket = bucket;
         this.presignedUrlExpirySeconds = presignedUrlExpirySeconds;
-        this.internalEndpoint = endpoint.replaceAll("/+$", "");
-        this.publicEndpoint = (publicEndpoint == null || publicEndpoint.isBlank())
-                ? null
-                : publicEndpoint.replaceAll("/+$", "");
+    }
+
+    private static URI resolvePresignerEndpoint(URI internalEndpointUri, String publicEndpoint) {
+        if (publicEndpoint == null || publicEndpoint.isBlank()) {
+            return internalEndpointUri;
+        }
+        String normalized = publicEndpoint.trim().replaceAll("/+$", "");
+        URI parsed = URI.create(normalized);
+        if (!parsed.isAbsolute() || parsed.getHost() == null || parsed.getHost().isBlank()) {
+            throw new IllegalArgumentException("Invalid public endpoint URI: " + publicEndpoint);
+        }
+        return parsed;
     }
 
     @Override
@@ -209,13 +216,7 @@ public class AwsS3StorageService implements ObjectStorageService {
                     .build();
 
             PresignedGetObjectRequest presignedGetObjectRequest = s3Presigner.presignGetObject(getObjectPresignRequest);
-            String url = presignedGetObjectRequest.url().toString();
-
-            // Rewrite internal endpoint to public endpoint so LAN/internet clients can access the URL.
-            if (publicEndpoint != null && url.startsWith(internalEndpoint)) {
-                url = publicEndpoint + url.substring(internalEndpoint.length());
-            }
-            return url;
+            return presignedGetObjectRequest.url().toString();
         } catch (Exception ex) {
             throw new IllegalStateException("Could not create download URL from S3 Storage", ex);
         }
@@ -237,13 +238,7 @@ public class AwsS3StorageService implements ObjectStorageService {
                     .build();
 
             PresignedPutObjectRequest presignedPutObjectRequest = s3Presigner.presignPutObject(putObjectPresignRequest);
-            String url = presignedPutObjectRequest.url().toString();
-
-            // Rewrite internal endpoint to public endpoint so LAN/internet clients can access the URL.
-            if (publicEndpoint != null && url.startsWith(internalEndpoint)) {
-                url = publicEndpoint + url.substring(internalEndpoint.length());
-            }
-            return url;
+            return presignedPutObjectRequest.url().toString();
         } catch (Exception ex) {
             throw new IllegalStateException("Could not create upload URL from S3 Storage", ex);
         }

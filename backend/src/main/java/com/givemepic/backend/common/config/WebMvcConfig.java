@@ -21,7 +21,8 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/api/media/confirm-upload",
                         "/api/chat/**",
                         "/api/studio/**",
-                        "/api/auth/login"
+                        "/api/auth/login",
+                        "/api/auth/refresh"
                 );
     }
 }

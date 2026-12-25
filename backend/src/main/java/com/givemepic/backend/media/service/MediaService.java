@@ -166,8 +166,7 @@ public class MediaService {
         if (clientUploadId != null) {
             Optional<Media> existing = mediaRepository.findByUserIdAndClientUploadId(userId, clientUploadId);
             if (existing.isPresent()) {
-                String downloadUrl = objectStorageService.createDownloadUrl(existing.get().getStoragePath());
-                return MediaResponse.from(existing.get(), downloadUrl);
+                return MediaResponse.from(existing.get(), imageProxyUrl(existing.get().getId()));
             }
         }
 
@@ -214,8 +213,7 @@ public class MediaService {
             if (clientUploadId != null) {
                 Optional<Media> existing = mediaRepository.findByUserIdAndClientUploadId(userId, clientUploadId);
                 if (existing.isPresent()) {
-                    String downloadUrl = objectStorageService.createDownloadUrl(existing.get().getStoragePath());
-                    return MediaResponse.from(existing.get(), downloadUrl);
+                    return MediaResponse.from(existing.get(), imageProxyUrl(existing.get().getId()));
                 }
             }
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Client upload ID conflict", ex);
@@ -303,8 +301,7 @@ public class MediaService {
         if (clientUploadId != null) {
             Optional<Media> existing = mediaRepository.findByUserIdAndClientUploadId(userId, clientUploadId);
             if (existing.isPresent()) {
-                String downloadUrl = objectStorageService.createDownloadUrl(existing.get().getStoragePath());
-                return MediaResponse.from(existing.get(), downloadUrl);
+                return MediaResponse.from(existing.get(), imageProxyUrl(existing.get().getId()));
             }
         }
 
@@ -391,8 +388,7 @@ public class MediaService {
             if (clientUploadId != null) {
                 Optional<Media> existing = mediaRepository.findByUserIdAndClientUploadId(userId, clientUploadId);
                 if (existing.isPresent()) {
-                    String downloadUrl = objectStorageService.createDownloadUrl(existing.get().getStoragePath());
-                    return MediaResponse.from(existing.get(), downloadUrl);
+                    return MediaResponse.from(existing.get(), imageProxyUrl(existing.get().getId()));
                 }
             }
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Client upload ID conflict", ex);

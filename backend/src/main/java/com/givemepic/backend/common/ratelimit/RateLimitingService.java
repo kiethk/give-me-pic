@@ -6,26 +6,44 @@ import io.github.bucket4j.Refill;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class RateLimitingService {
+
+    private static final int MAX_BUCKET_CACHE_SIZE = 10_000;
 
     public enum ActionType {
         UPLOAD,
         CHAT,
         STUDIO,
-        LOGIN
+        LOGIN,
+        REFRESH
     }
 
-    // Stores buckets per user per action type
-    // Format of key: "userId:actionType"
-    private final Map<String, Bucket> cache = new ConcurrentHashMap<>();
+    // Bounded LRU cache per user/IP per action type to prevent heap OOM from rotating IP headers
+    private final Map<String, Bucket> cache = Collections.synchronizedMap(
+            new LinkedHashMap<>(256, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Bucket> eldest) {
+                    return size() > MAX_BUCKET_CACHE_SIZE;
+                }
+            }
+    );
 
-    public Bucket resolveBucket(String userId, ActionType actionType) {
-        String key = userId + ":" + actionType.name();
-        return cache.computeIfAbsent(key, k -> newBucket(actionType));
+    public Bucket resolveBucket(String keyId, ActionType actionType) {
+        String key = keyId + ":" + actionType.name();
+        synchronized (cache) {
+            Bucket existing = cache.get(key);
+            if (existing != null) {
+                return existing;
+            }
+            Bucket created = newBucket(actionType);
+            cache.put(key, created);
+            return created;
+        }
     }
 
     private Bucket newBucket(ActionType actionType) {
@@ -48,6 +66,11 @@ public class RateLimitingService {
             case LOGIN -> {
                 // 5 requests per minute
                 Bandwidth limit = Bandwidth.classic(5, Refill.intervally(5, Duration.ofMinutes(1)));
+                yield Bucket.builder().addLimit(limit).build();
+            }
+            case REFRESH -> {
+                // 30 requests per minute per IP
+                Bandwidth limit = Bandwidth.classic(30, Refill.intervally(30, Duration.ofMinutes(1)));
                 yield Bucket.builder().addLimit(limit).build();
             }
         };
