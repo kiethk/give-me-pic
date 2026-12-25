@@ -7,6 +7,7 @@ export interface ResolveApiBaseUrlOptions {
   envUrl?: string;
   hostUri?: string;
   isDev: boolean;
+  isWeb?: boolean;
 }
 
 function isRfc1918Ipv4(host: string): boolean {
@@ -51,6 +52,9 @@ export function resolveApiBaseUrl(options: ResolveApiBaseUrlOptions): ApiBaseUrl
   if (options.isDev && options.hostUri) {
     const host = extractHostFromHostUri(options.hostUri);
     if (host && isRfc1918Ipv4(host)) {
+      return { url: `http://${host}:8080`, warning: null };
+    }
+    if (options.isWeb && (host === 'localhost' || host === '127.0.0.1')) {
       return { url: `http://${host}:8080`, warning: null };
     }
     return {

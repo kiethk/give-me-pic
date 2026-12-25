@@ -9,6 +9,7 @@ import {
 } from '../lib/api-client';
 import {
   getMeRequest,
+  googleLoginRequest,
   loginRequest,
   logoutRequest,
   registerRequest,
@@ -23,6 +24,7 @@ export interface AuthContextValue {
   apiBaseUrl: string | null;
   apiWarning: string | null;
   login: (email: string, password: string) => Promise<void>;
+  loginWithGoogle: (idToken: string) => Promise<void>;
   register: (email: string, password: string, displayName: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -120,6 +122,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  const loginWithGoogle = useCallback(async (idToken: string) => {
+    const auth = await googleLoginRequest(idToken);
+    await setSessionTokens(auth.accessToken, auth.refreshToken);
+    setAccessToken(auth.accessToken);
+    try {
+      const profile = await getMeRequest();
+      setUser(profile);
+    } catch {
+      setUser({
+        userId: auth.userId,
+        email: auth.email,
+        displayName: auth.displayName,
+        avatarUrl: null,
+        subscriptionTier: 'free',
+        hasPassword: false,
+      });
+    }
+  }, []);
+
   const register = useCallback(
     async (email: string, password: string, displayName: string) => {
       const auth = await registerRequest(email.trim(), password, displayName.trim());
@@ -167,6 +188,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         apiBaseUrl: resolution.url,
         apiWarning: resolution.warning,
         login,
+        loginWithGoogle,
         register,
         logout,
         refreshProfile,

@@ -9,8 +9,8 @@ export default function ChatStubScreen() {
     <View style={styles.container}>
       <EmptyState
         icon={<MessageSquare size={22} color={colors.primary} strokeWidth={1.75} />}
-        title="Ask AI arrives in Phase D2"
-        description="Ask questions across your lecture photos and PDFs with streaming answers, KaTeX math, and verifiable spatial citations."
+        title="Ask AI is coming next"
+        description="Ask questions across your lecture photos and slides with instant streaming answers and source highlights."
       />
     </View>
   );

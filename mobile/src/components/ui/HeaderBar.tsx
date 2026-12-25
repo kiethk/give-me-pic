@@ -1,18 +1,20 @@
 import React from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fontFamilies, radii, spacing } from '../../theme/tokens';
 import { getAuthImageHeaders } from '../../lib/auth-headers';
 import { getRuntimeApiBaseUrl } from '../../lib/runtime-env';
 import type { UserProfile } from '../../types/api';
-import { Badge } from './Badge';
+import { AuthenticatedImage } from './AuthenticatedImage';
 
 export interface HeaderBarProps {
   title: string;
   user: UserProfile | null;
   accessToken: string | null;
   onPressAccount: () => void;
+  hideAccountAvatar?: boolean;
   leftAccessory?: React.ReactNode;
+  rightAccessory?: React.ReactNode;
 }
 
 function getInitials(displayName?: string | null, email?: string | null): string {
@@ -29,11 +31,12 @@ export function HeaderBar({
   user,
   accessToken,
   onPressAccount,
+  hideAccountAvatar = false,
   leftAccessory,
+  rightAccessory,
 }: HeaderBarProps) {
   const insets = useSafeAreaInsets();
   const apiBaseUrl = getRuntimeApiBaseUrl();
-  const isPro = user?.subscriptionTier?.toLowerCase() === 'pro';
   const avatarUri = user?.avatarUrl
     ? user.avatarUrl.startsWith('/') && apiBaseUrl
       ? `${apiBaseUrl}${user.avatarUrl}`
@@ -51,28 +54,35 @@ export function HeaderBar({
           <Text numberOfLines={1} style={styles.title}>
             {title}
           </Text>
-          {isPro ? <Badge label="PRO" variant="pro" /> : null}
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Open account menu"
-          onPress={onPressAccount}
-          style={({ pressed }) => [
-            styles.avatarBtn,
-            pressed && styles.avatarBtnPressed,
-          ]}
-        >
-          {avatarUri ? (
-            <Image
-              source={imageHeaders ? { uri: avatarUri, headers: imageHeaders } : { uri: avatarUri }}
-              style={styles.avatarImg}
-            />
-          ) : (
-            <Text style={styles.avatarInitials}>
-              {getInitials(user?.displayName, user?.email)}
-            </Text>
-          )}
-        </Pressable>
+        <View style={styles.rightRow}>
+          {rightAccessory}
+          {!hideAccountAvatar ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open profile"
+              hitSlop={6}
+              onPress={onPressAccount}
+              style={({ pressed }) => [
+                styles.avatarBtn,
+                pressed && styles.avatarBtnPressed,
+              ]}
+            >
+              {avatarUri ? (
+                <AuthenticatedImage
+                  uri={avatarUri}
+                  headers={imageHeaders}
+                  style={styles.avatarImg}
+                  resizeMode="cover"
+                />
+              ) : (
+                <Text style={styles.avatarInitials}>
+                  {getInitials(user?.displayName, user?.email)}
+                </Text>
+              )}
+            </Pressable>
+          ) : null}
+        </View>
       </View>
     </View>
   );
@@ -81,11 +91,11 @@ export function HeaderBar({
 const styles = StyleSheet.create({
   wrapper: {
     backgroundColor: colors.surface,
-    borderBottomWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
   inner: {
-    height: 52,
+    height: 54,
     paddingHorizontal: spacing.md,
     flexDirection: 'row',
     alignItems: 'center',
@@ -98,17 +108,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
   },
+  rightRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
   title: {
     fontFamily: fontFamilies.bold,
-    fontSize: 18,
-    lineHeight: 24,
-    letterSpacing: -0.25,
+    fontSize: 20,
+    lineHeight: 26,
+    letterSpacing: -0.35,
     color: colors.ink,
     flexShrink: 1,
   },
   avatarBtn: {
-    width: 36,
-    height: 36,
+    width: 38,
+    height: 38,
     borderRadius: radii.full,
     backgroundColor: colors.primarySoft,
     borderWidth: 1,
@@ -119,6 +134,7 @@ const styles = StyleSheet.create({
   },
   avatarBtnPressed: {
     borderColor: colors.primary,
+    opacity: 0.85,
   },
   avatarImg: {
     width: '100%',

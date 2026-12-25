@@ -1,7 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   StyleSheet,
   Text,
@@ -30,17 +29,13 @@ export default function CameraCaptureScreen() {
   const insets = useSafeAreaInsets();
   const cameraRef = useRef<CameraView | null>(null);
   const [permission, requestPermission] = useCameraPermissions();
-  const {
-    destinationSubjectId,
-    caption,
-    instantUpload,
-    enqueuePhoto,
-  } = useUploadQueue();
+  const { destinationSubjectId, enqueuePhoto } = useUploadQueue();
 
   const [cameraReady, setCameraReady] = useState(false);
   const [flash, setFlash] = useState<FlashMode>('off');
   const [capturing, setCapturing] = useState(false);
   const [capturedCount, setCapturedCount] = useState(0);
+  const [captureError, setCaptureError] = useState<string | null>(null);
 
   const cycleFlash = () => {
     const nextIndex = (FLASH_CYCLE.indexOf(flash) + 1) % FLASH_CYCLE.length;
@@ -50,6 +45,7 @@ export default function CameraCaptureScreen() {
   const handleCapture = async () => {
     if (!cameraRef.current || !cameraReady || capturing) return;
     setCapturing(true);
+    setCaptureError(null);
     try {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       const picture = await cameraRef.current.takePictureAsync({
@@ -72,14 +68,13 @@ export default function CameraCaptureScreen() {
         mimeType: 'image/jpeg',
         sizeBytes: sizeBytes > 0 ? sizeBytes : 1024,
         subjectId: destinationSubjectId,
-        caption: caption.trim() || null,
-        staged: !instantUpload,
+        caption: null,
+        staged: false,
       });
 
       setCapturedCount((prev) => prev + 1);
     } catch (err) {
-      Alert.alert(
-        'Capture failed',
+      setCaptureError(
         err instanceof Error ? err.message : 'Unable to capture photo.',
       );
     } finally {
@@ -189,12 +184,18 @@ export default function CameraCaptureScreen() {
         </View>
 
         <View style={styles.bottomControls}>
+          {captureError ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setCaptureError(null)}
+              style={styles.errorPill}
+            >
+              <Text style={styles.errorPillText}>{captureError}</Text>
+            </Pressable>
+          ) : null}
+
           <View style={styles.modeBanner}>
-            <Text style={styles.modeText}>
-              {instantUpload
-                ? 'Instant upload ON · Tap shutter for burst capture'
-                : 'Staging ON · Photos pause in queue for review'}
-            </Text>
+            <Text style={styles.modeText}>Tap shutter to capture &amp; upload</Text>
           </View>
 
           <View style={styles.shutterRow}>
@@ -260,7 +261,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
     justifyContent: 'space-between',
     paddingHorizontal: spacing.md,
   },
@@ -320,6 +325,19 @@ const styles = StyleSheet.create({
   bottomControls: {
     gap: spacing.md,
     alignItems: 'center',
+  },
+  errorPill: {
+    backgroundColor: 'rgba(220, 38, 38, 0.9)',
+    borderRadius: radii.md,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    maxWidth: '90%',
+  },
+  errorPillText: {
+    fontFamily: fontFamilies.medium,
+    fontSize: 12,
+    color: colors.surface,
+    textAlign: 'center',
   },
   modeBanner: {
     backgroundColor: 'rgba(17, 28, 45, 0.68)',

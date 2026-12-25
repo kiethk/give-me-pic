@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Image,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,8 +10,11 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Clipboard from 'expo-clipboard';
 import {
   AlertTriangle,
+  Check,
+  Copy,
   ExternalLink,
   FileText,
   Image as ImageIcon,
@@ -27,13 +30,22 @@ import {
   cleanupOldCachedDocs,
   downloadAuthenticatedFile,
   getMimeAndUtiForSourceType,
+  openAuthenticatedFileOnWeb,
   shareCachedFile,
 } from '../lib/fs-auth';
 import { listMediaBlocks } from '../lib/media-api';
 import { getMediaStatusBadge, isDocumentMedia } from '../lib/media-filters';
 import { colors, fontFamilies, radii, spacing } from '../theme/tokens';
 import type { MediaBlock, MediaItem } from '../types/api';
-import { Badge, Button, Card } from './ui';
+import { AuthenticatedImage, Badge, Button, Card } from './ui';
+
+function formatReadableBlockText(markdown: string): string {
+  return markdown
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/^\s*[-*]\s+/gm, '• ')
+    .trim();
+}
 
 export interface MediaDetailModalProps {
   visible: boolean;
@@ -57,6 +69,8 @@ export function MediaDetailModal({
   const [blocksError, setBlocksError] = useState<string | null>(null);
   const [docTab, setDocTab] = useState<DocTab>('content');
   const [zoomed, setZoomed] = useState(false);
+  const [photoStatus, setPhotoStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
+  const [copiedBlockId, setCopiedBlockId] = useState<string | null>(null);
   const [openingDoc, setOpeningDoc] = useState(false);
   const [openDocError, setOpenDocError] = useState<string | null>(null);
 
@@ -64,6 +78,8 @@ export function MediaDetailModal({
     if (!visible || !media) return;
     setDocTab('content');
     setZoomed(false);
+    setPhotoStatus('loading');
+    setCopiedBlockId(null);
     setOpenDocError(null);
 
     let active = true;
@@ -88,6 +104,31 @@ export function MediaDetailModal({
     };
   }, [visible, media?.id, media?.ocrStatus]);
 
+  const figureBlocks = useMemo(
+    () =>
+      blocks.filter(
+        (block) => Boolean(block.croppedImageUrl) || block.blockType === 'figure',
+      ),
+    [blocks],
+  );
+
+  const pageGroups = useMemo(() => {
+    const grouped = new Map<number, MediaBlock[]>();
+    for (const block of blocks) {
+      const page = block.pageNumber ?? 1;
+      const existing = grouped.get(page);
+      if (existing) {
+        existing.push(block);
+      } else {
+        grouped.set(page, [block]);
+      }
+    }
+    return Array.from(grouped.entries()).map(([pageNumber, pageBlocks]) => ({
+      pageNumber,
+      blocks: pageBlocks,
+    }));
+  }, [blocks]);
+
   if (!media) {
     return null;
   }
@@ -98,10 +139,6 @@ export function MediaDetailModal({
   const imageHeaders = imageUri
     ? getAuthImageHeaders(imageUri, apiBaseUrl, accessToken)
     : undefined;
-
-  const figureBlocks = blocks.filter(
-    (block) => Boolean(block.croppedImageUrl) || block.blockType === 'figure',
-  );
 
   const handleOpenFullDocument = async () => {
     setOpeningDoc(true);
@@ -114,6 +151,12 @@ export function MediaDetailModal({
       const downloadPath = media.fileUrl
         ? `${media.fileUrl}?download=true`
         : `/api/media/${media.id}/file?download=true`;
+
+      if (Platform.OS === 'web') {
+        await openAuthenticatedFileOnWeb(downloadPath, media.fileName, mimeType);
+        return;
+      }
+
       const localUri = await downloadAuthenticatedFile(
         downloadPath,
         media.id,
@@ -131,6 +174,87 @@ export function MediaDetailModal({
     }
   };
 
+  const handleCopyText = async (key: string, text: string) => {
+    if (!text) return;
+    await Clipboard.setStringAsync(text);
+    setCopiedBlockId(key);
+    setTimeout(() => {
+      setCopiedBlockId((current) => (current === key ? null : current));
+    }, 1600);
+  };
+
+  const renderPageGroupCard = (group: { pageNumber: number; blocks: MediaBlock[] }) => {
+    const pageKey = `page-${group.pageNumber}`;
+    const pageLabel =
+      media.sourceType === 'pptx'
+        ? `Slide ${group.pageNumber}`
+        : `Page ${group.pageNumber}`;
+    const combinedText = group.blocks
+      .map((b) => b.contentMarkdown?.trim())
+      .filter(Boolean)
+      .join('\n\n');
+
+    return (
+      <Card key={pageKey} style={styles.blockCard}>
+        <View style={styles.blockHeader}>
+          <Badge label={pageLabel} variant="neutral" />
+          {combinedText ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Copy ${pageLabel} text`}
+              hitSlop={8}
+              onPress={() => void handleCopyText(pageKey, combinedText)}
+              style={styles.copyBtn}
+            >
+              {copiedBlockId === pageKey ? (
+                <Check size={14} color={colors.success} strokeWidth={2} />
+              ) : (
+                <Copy size={14} color={colors.inkMuted} strokeWidth={1.75} />
+              )}
+              <Text style={styles.copyBtnText}>
+                {copiedBlockId === pageKey ? 'Copied' : 'Copy page'}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+
+        <View style={styles.pageBlocksStack}>
+          {group.blocks.map((block) => {
+            const cropUri = block.croppedImageUrl
+              ? apiClient.resolveUrl(block.croppedImageUrl)
+              : null;
+            const cropHeaders = cropUri
+              ? getAuthImageHeaders(cropUri, apiBaseUrl, accessToken)
+              : undefined;
+            return (
+              <View key={block.id} style={styles.pageBlockItem}>
+                {cropUri ? (
+                  <AuthenticatedImage
+                    uri={cropUri}
+                    headers={cropHeaders}
+                    style={styles.cropImage}
+                    resizeMode="contain"
+                  />
+                ) : null}
+                {block.contentMarkdown ? (
+                  <Text
+                    selectable
+                    style={[
+                      styles.blockMarkdown,
+                      block.blockType === 'equation' && styles.equationBlock,
+                    ]}
+                  >
+                    {formatReadableBlockText(block.contentMarkdown)}
+                  </Text>
+                ) : null}
+              </View>
+            );
+          })}
+        </View>
+      </Card>
+    );
+  };
+
   const renderBlockCard = (block: MediaBlock) => {
     const cropUri = block.croppedImageUrl
       ? apiClient.resolveUrl(block.croppedImageUrl)
@@ -143,28 +267,51 @@ export function MediaDetailModal({
         ? `Slide ${block.pageNumber}`
         : `Page ${block.pageNumber}`;
 
+    const handleCopyBlock = () => {
+      if (!block.contentMarkdown) return;
+      void handleCopyText(block.id, block.contentMarkdown);
+    };
+
     return (
       <Card key={block.id} style={styles.blockCard}>
         <View style={styles.blockHeader}>
-          <Badge label={pageLabel} variant="neutral" />
-          <Badge
-            label={block.blockType.toUpperCase()}
-            variant={block.blockType === 'equation' ? 'primary' : 'neutral'}
-          />
+          <View style={styles.blockBadges}>
+            <Badge label={pageLabel} variant="neutral" />
+            <Badge
+              label={block.blockType.toUpperCase()}
+              variant={block.blockType === 'equation' ? 'primary' : 'neutral'}
+            />
+          </View>
+          {block.contentMarkdown ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Copy extracted text"
+              hitSlop={8}
+              onPress={() => void handleCopyBlock()}
+              style={styles.copyBtn}
+            >
+              {copiedBlockId === block.id ? (
+                <Check size={14} color={colors.success} strokeWidth={2} />
+              ) : (
+                <Copy size={14} color={colors.inkMuted} strokeWidth={1.75} />
+              )}
+              <Text style={styles.copyBtnText}>
+                {copiedBlockId === block.id ? 'Copied' : 'Copy'}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
         {cropUri ? (
-          <Image
-            source={{
-              uri: cropUri,
-              ...(cropHeaders ? { headers: cropHeaders } : {}),
-            }}
+          <AuthenticatedImage
+            uri={cropUri}
+            headers={cropHeaders}
             style={styles.cropImage}
             resizeMode="contain"
           />
         ) : null}
         {block.contentMarkdown ? (
           <Text selectable style={styles.blockMarkdown}>
-            {block.contentMarkdown}
+            {formatReadableBlockText(block.contentMarkdown)}
           </Text>
         ) : null}
       </Card>
@@ -259,32 +406,37 @@ export function MediaDetailModal({
                 horizontal={zoomed}
                 maximumZoomScale={3}
                 minimumZoomScale={1}
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.zoomContainer}
+                showsHorizontalScrollIndicator={zoomed}
+                style={zoomed ? styles.zoomScrollExpanded : undefined}
+                contentContainerStyle={
+                  zoomed ? styles.zoomContainerExpanded : styles.zoomContainer
+                }
               >
-                <Image
-                  source={{
-                    uri: imageUri,
-                    ...(imageHeaders ? { headers: imageHeaders } : {}),
-                  }}
+                <AuthenticatedImage
+                  uri={imageUri}
+                  headers={imageHeaders}
                   style={zoomed ? styles.photoZoomed : styles.photoFit}
                   resizeMode="contain"
+                  fallbackIconSize={28}
+                  onLoadStatusChange={setPhotoStatus}
                 />
               </ScrollView>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setZoomed((prev) => !prev)}
-                style={styles.zoomToggleBtn}
-              >
-                {zoomed ? (
-                  <ZoomOut size={16} color={colors.ink} strokeWidth={1.75} />
-                ) : (
-                  <ZoomIn size={16} color={colors.ink} strokeWidth={1.75} />
-                )}
-                <Text style={styles.zoomToggleText}>
-                  {zoomed ? 'Fit screen' : 'Zoom in'}
-                </Text>
-              </Pressable>
+              {photoStatus === 'loaded' ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setZoomed((prev) => !prev)}
+                  style={styles.zoomToggleBtn}
+                >
+                  {zoomed ? (
+                    <ZoomOut size={16} color={colors.ink} strokeWidth={1.75} />
+                  ) : (
+                    <ZoomIn size={16} color={colors.ink} strokeWidth={1.75} />
+                  )}
+                  <Text style={styles.zoomToggleText}>
+                    {zoomed ? 'Fit screen' : 'Zoom in'}
+                  </Text>
+                </Pressable>
+              ) : null}
             </Card>
           ) : null}
 
@@ -319,7 +471,7 @@ export function MediaDetailModal({
                       docTab === 'content' && styles.segmentTextActive,
                     ]}
                   >
-                    Content ({blocks.length})
+                    Content ({pageGroups.length})
                   </Text>
                 </Pressable>
                 <Pressable
@@ -373,7 +525,11 @@ export function MediaDetailModal({
             </Card>
           ) : (
             <View style={styles.blocksList}>
-              {(isDoc && docTab === 'figures' ? figureBlocks : blocks).map(renderBlockCard)}
+              {isDoc && docTab === 'content'
+                ? pageGroups.map(renderPageGroupCard)
+                : (isDoc && docTab === 'figures' ? figureBlocks : blocks).map(
+                    renderBlockCard,
+                  )}
             </View>
           )}
         </ScrollView>
@@ -480,8 +636,15 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: colors.surface,
   },
+  zoomScrollExpanded: {
+    backgroundColor: '#0f172a',
+  },
   zoomContainer: {
-    minWidth: '100%',
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  zoomContainerExpanded: {
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -492,8 +655,8 @@ const styles = StyleSheet.create({
   },
   photoZoomed: {
     width: 640,
-    height: 480,
-    backgroundColor: colors.surfaceSubtle,
+    height: 460,
+    backgroundColor: '#0f172a',
   },
   zoomToggleBtn: {
     flexDirection: 'row',
@@ -576,10 +739,44 @@ const styles = StyleSheet.create({
     padding: 14,
     gap: spacing.sm,
   },
+  pageBlocksStack: {
+    gap: 10,
+  },
+  pageBlockItem: {
+    gap: 6,
+  },
+  equationBlock: {
+    fontFamily: fontFamilies.mono,
+    fontSize: 13,
+    backgroundColor: colors.canvas,
+    borderRadius: radii.md,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
   blockHeader: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: spacing.xs,
+  },
+  blockBadges: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  copyBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: radii.md,
+    backgroundColor: colors.canvas,
+  },
+  copyBtnText: {
+    fontFamily: fontFamilies.medium,
+    fontSize: 12,
+    color: colors.inkSecondary,
   },
   cropImage: {
     width: '100%',

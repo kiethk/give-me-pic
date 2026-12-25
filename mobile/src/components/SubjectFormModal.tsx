@@ -69,7 +69,7 @@ export function SubjectFormModal({
       visible={visible}
       onClose={onClose}
       title={isEditing ? 'Edit subject' : 'New subject'}
-      subtitle="Organize lecture notes, slides, and AI chats by course."
+      subtitle="Group lecture notes, slides, and AI chats."
       scrollable
     >
       <View style={styles.form}>

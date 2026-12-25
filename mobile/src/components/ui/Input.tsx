@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -12,17 +13,23 @@ import { colors, fontFamilies, radii, spacing } from '../../theme/tokens';
 
 export interface InputProps extends TextInputProps {
   label?: string;
+  labelRightAccessory?: React.ReactNode;
   error?: string | null;
   helperText?: string;
+  leftAccessory?: React.ReactNode;
   rightAccessory?: React.ReactNode;
+  surfaceVariant?: 'default' | 'tinted';
   containerStyle?: StyleProp<ViewStyle>;
 }
 
 export function Input({
   label,
+  labelRightAccessory,
   error,
   helperText,
+  leftAccessory,
   rightAccessory,
+  surfaceVariant = 'default',
   containerStyle,
   style,
   editable = true,
@@ -38,23 +45,34 @@ export function Input({
       ? colors.primary
       : colors.borderStrong;
 
+  const restingBackground =
+    surfaceVariant === 'tinted' ? colors.surfaceSubtle : colors.surface;
+
   return (
     <View style={[styles.container, containerStyle]}>
-      {label ? <Text style={styles.label}>{label}</Text> : null}
+      {label || labelRightAccessory ? (
+        <View style={styles.labelRow}>
+          {label ? <Text style={styles.label}>{label}</Text> : <View />}
+          {labelRightAccessory}
+        </View>
+      ) : null}
       <View
         style={[
           styles.fieldWrapper,
           {
             borderColor,
-            backgroundColor: focused ? colors.surface : colors.inputResting,
+            borderWidth: focused || Boolean(error) ? 1.5 : 1,
+            backgroundColor: focused ? colors.surface : restingBackground,
           },
           !editable && styles.disabled,
         ]}
       >
+        {leftAccessory ? <View style={styles.leftAccessory}>{leftAccessory}</View> : null}
         <TextInput
           {...rest}
           editable={editable}
-          placeholderTextColor={colors.inkMuted}
+          placeholderTextColor={colors.placeholder}
+          selectionColor={colors.primary}
           onFocus={(e) => {
             setFocused(true);
             onFocus?.(e);
@@ -63,9 +81,13 @@ export function Input({
             setFocused(false);
             onBlur?.(e);
           }}
-          style={[styles.input, style]}
+          style={[
+            styles.input,
+            Platform.OS === 'web' ? ({ outlineStyle: 'none' } as never) : undefined,
+            style,
+          ]}
         />
-        {rightAccessory ? <View style={styles.accessory}>{rightAccessory}</View> : null}
+        {rightAccessory ? <View style={styles.rightAccessory}>{rightAccessory}</View> : null}
       </View>
       {error ? (
         <Text style={styles.errorText}>{error}</Text>
@@ -80,29 +102,38 @@ const styles = StyleSheet.create({
   container: {
     gap: 6,
   },
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
   label: {
-    fontFamily: fontFamilies.medium,
+    fontFamily: fontFamilies.semibold,
     fontSize: 13,
     lineHeight: 18,
+    letterSpacing: -0.05,
     color: colors.ink,
   },
   fieldWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: radii.md,
-    minHeight: 44,
-    paddingHorizontal: 12,
+    borderRadius: radii.control,
+    minHeight: 48,
+    paddingHorizontal: 14,
+  },
+  leftAccessory: {
+    marginRight: spacing.sm,
   },
   input: {
     flex: 1,
     fontFamily: fontFamilies.regular,
-    fontSize: 16,
+    fontSize: 15,
     lineHeight: 22,
     color: colors.ink,
-    paddingVertical: 10,
+    paddingVertical: Platform.OS === 'ios' ? 12 : 10,
   },
-  accessory: {
+  rightAccessory: {
     marginLeft: spacing.sm,
   },
   disabled: {

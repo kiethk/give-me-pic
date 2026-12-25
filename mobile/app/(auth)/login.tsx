@@ -1,200 +1,181 @@
 import React, { useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AlertTriangle, BookOpen, Eye, EyeOff, Info } from 'lucide-react-native';
-import { Button, Card, Input } from '../../src/components/ui';
+import { AlertCircle, AlertTriangle, Eye, EyeOff, Lock, Mail } from 'lucide-react-native';
+import { AuthBackdropShell } from '../../src/components/AuthBackdropShell';
+import { GoogleSignInButton } from '../../src/components/GoogleSignInButton';
+import { Button, Input } from '../../src/components/ui';
 import { useAuth } from '../../src/context/AuthContext';
 import { colors, fontFamilies, radii, spacing } from '../../src/theme/tokens';
 
 export default function LoginScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { login, apiWarning } = useAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [serverError, setServerError] = useState<string | null>(null);
 
   const handleLogin = async () => {
-    setErrorMsg(null);
+    setEmailError(null);
+    setPasswordError(null);
+    setServerError(null);
+
     const trimmedEmail = email.trim();
+    let hasFieldError = false;
+
     if (!trimmedEmail || !trimmedEmail.includes('@')) {
-      setErrorMsg('Enter a valid email address.');
-      return;
+      setEmailError('Enter a valid email address.');
+      hasFieldError = true;
     }
     if (!password) {
-      setErrorMsg('Enter your password.');
-      return;
+      setPasswordError('Enter your password.');
+      hasFieldError = true;
     }
+    if (hasFieldError) return;
 
     setSubmitting(true);
     try {
       await login(trimmedEmail, password);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to sign in.');
+      setServerError(err instanceof Error ? err.message : 'Unable to sign in.');
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={styles.root}
-    >
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[
-          styles.scrollContent,
-          {
-            paddingTop: Math.max(insets.top + spacing.lg, spacing.xl),
-            paddingBottom: Math.max(insets.bottom + spacing.lg, spacing.xl),
-          },
-        ]}
-      >
-        <View style={styles.brandBlock}>
-          <View style={styles.brandIcon}>
-            <BookOpen size={22} color={colors.primary} strokeWidth={1.75} />
-          </View>
-          <Text style={styles.heading}>Sign in to Give Me Pic</Text>
-          <Text style={styles.subheading}>
-            Capture lecture whiteboards, ask AI with citations, and review study sets.
-          </Text>
+    <AuthBackdropShell>
+      <View style={styles.header}>
+        <Text style={styles.heading}>Welcome back</Text>
+        <Text style={styles.subheading}>Sign in to access your notes</Text>
+      </View>
+
+      {apiWarning ? (
+        <View style={styles.warningBanner}>
+          <AlertTriangle size={16} color={colors.warning} strokeWidth={1.75} style={styles.bannerIcon} />
+          <Text style={styles.warningText}>{apiWarning}</Text>
         </View>
+      ) : null}
 
-        {apiWarning ? (
-          <View style={styles.warningBanner}>
-            <AlertTriangle size={18} color={colors.warning} strokeWidth={1.75} />
-            <Text style={styles.warningText}>{apiWarning}</Text>
-          </View>
-        ) : null}
+      {serverError ? (
+        <View style={styles.errorBanner}>
+          <AlertCircle size={16} color={colors.danger} strokeWidth={1.75} style={styles.bannerIcon} />
+          <Text style={styles.errorText}>{serverError}</Text>
+        </View>
+      ) : null}
 
-        <Card style={styles.card}>
-          <View style={styles.form}>
-            {errorMsg ? (
-              <View style={styles.errorBanner}>
-                <Text style={styles.errorText}>{errorMsg}</Text>
-              </View>
-            ) : null}
+      <View style={styles.form}>
+        <Input
+          label="Email"
+          placeholder="name@email.com"
+          surfaceVariant="tinted"
+          value={email}
+          onChangeText={(value) => {
+            setEmail(value);
+            if (emailError) setEmailError(null);
+          }}
+          error={emailError}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoComplete="email"
+          textContentType="emailAddress"
+          returnKeyType="next"
+          leftAccessory={<Mail size={16} color={colors.inkMuted} strokeWidth={1.75} />}
+        />
 
-            <Input
-              label="Email"
-              placeholder="student@university.edu"
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoComplete="email"
-              textContentType="emailAddress"
-              returnKeyType="next"
-            />
-
-            <Input
-              label="Password"
-              placeholder="Enter your password"
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry={!showPassword}
-              autoCapitalize="none"
-              autoComplete="password"
-              textContentType="password"
-              returnKeyType="done"
-              onSubmitEditing={handleLogin}
-              rightAccessory={
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
-                  onPress={() => setShowPassword((prev) => !prev)}
-                  hitSlop={8}
-                >
-                  {showPassword ? (
-                    <EyeOff size={18} color={colors.inkMuted} strokeWidth={1.75} />
-                  ) : (
-                    <Eye size={18} color={colors.inkMuted} strokeWidth={1.75} />
-                  )}
-                </Pressable>
-              }
-            />
-
+        <Input
+          label="Password"
+          labelRightAccessory={
             <Pressable
               accessibilityRole="button"
+              hitSlop={8}
               onPress={() => router.push('/(auth)/forgot-password')}
-              style={styles.forgotLink}
             >
-              <Text style={styles.linkText}>Forgot password?</Text>
+              <Text style={styles.forgotText}>Forgot?</Text>
             </Pressable>
+          }
+          placeholder="Password"
+          surfaceVariant="tinted"
+          value={password}
+          onChangeText={(value) => {
+            setPassword(value);
+            if (passwordError) setPasswordError(null);
+          }}
+          error={passwordError}
+          secureTextEntry={!showPassword}
+          autoCapitalize="none"
+          autoComplete="current-password"
+          textContentType="password"
+          returnKeyType="done"
+          onSubmitEditing={handleLogin}
+          leftAccessory={<Lock size={16} color={colors.inkMuted} strokeWidth={1.75} />}
+          rightAccessory={
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+              onPress={() => setShowPassword((prev) => !prev)}
+              hitSlop={10}
+            >
+              {showPassword ? (
+                <EyeOff size={17} color={colors.inkMuted} strokeWidth={1.75} />
+              ) : (
+                <Eye size={17} color={colors.inkMuted} strokeWidth={1.75} />
+              )}
+            </Pressable>
+          }
+        />
 
-            <Button
-              label="Sign In"
-              size="lg"
-              fullWidth
-              loading={submitting}
-              onPress={handleLogin}
-            />
-          </View>
-        </Card>
+        <Button
+          label={submitting ? 'Signing in...' : 'Sign in'}
+          size="lg"
+          fullWidth
+          loading={submitting}
+          onPress={handleLogin}
+          style={styles.submitBtn}
+        />
 
-        <View style={styles.googleHintCard}>
-          <Info size={16} color={colors.primary} strokeWidth={1.75} style={styles.hintIcon} />
-          <Text style={styles.googleHintText}>
-            Signed up with Google? Set a password once in Web Profile to sign in on Expo Go.
-          </Text>
+        <View style={styles.dividerRow}>
+          <View style={styles.dividerLine} />
+          <Text style={styles.dividerText}>OR</Text>
+          <View style={styles.dividerLine} />
         </View>
 
-        <View style={styles.footerRow}>
-          <Text style={styles.footerLabel}>New to Give Me Pic?</Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push('/(auth)/register')}
-          >
-            <Text style={styles.linkText}>Create account</Text>
-          </Pressable>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+        <GoogleSignInButton
+          disabled={submitting}
+          onError={(msg) => setServerError(msg)}
+        />
+      </View>
+
+      <View style={styles.footerRow}>
+        <Text style={styles.footerLabel}>Don&apos;t have an account?</Text>
+        <Pressable
+          accessibilityRole="button"
+          hitSlop={8}
+          onPress={() => router.push('/(auth)/register')}
+        >
+          <Text style={styles.footerLink}>Sign up</Text>
+        </Pressable>
+      </View>
+    </AuthBackdropShell>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: colors.canvas,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    paddingHorizontal: spacing.md,
-    gap: spacing.md,
-    justifyContent: 'center',
-  },
-  brandBlock: {
-    gap: spacing.xs,
-    marginBottom: spacing.xs,
-  },
-  brandIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: radii.lg,
-    backgroundColor: colors.primarySoft,
+  header: {
     alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.xs,
+    gap: 4,
+    marginBottom: 18,
   },
   heading: {
     fontFamily: fontFamilies.bold,
-    fontSize: 24,
-    lineHeight: 30,
-    letterSpacing: -0.36,
+    fontSize: 22,
+    lineHeight: 28,
+    letterSpacing: -0.4,
     color: colors.ink,
   },
   subheading: {
@@ -203,6 +184,9 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: colors.inkSecondary,
   },
+  bannerIcon: {
+    marginTop: 1,
+  },
   warningBanner: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -210,72 +194,80 @@ const styles = StyleSheet.create({
     backgroundColor: colors.warningSoft,
     borderWidth: 1,
     borderColor: '#fde68a',
-    borderRadius: radii.lg,
-    padding: 12,
+    borderRadius: radii.md,
+    padding: 10,
+    marginBottom: 14,
   },
   warningText: {
     flex: 1,
     fontFamily: fontFamilies.medium,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 12,
+    lineHeight: 17,
     color: colors.warning,
   },
-  card: {
-    padding: spacing.card,
-  },
-  form: {
-    gap: spacing.md,
-  },
   errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
     backgroundColor: colors.dangerSoft,
     borderRadius: radii.md,
     paddingHorizontal: 12,
     paddingVertical: 10,
+    marginBottom: 14,
   },
   errorText: {
+    flex: 1,
     fontFamily: fontFamilies.medium,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 12,
+    lineHeight: 17,
     color: colors.dangerInk,
   },
-  forgotLink: {
-    alignSelf: 'flex-end',
+  form: {
+    gap: 14,
   },
-  linkText: {
+  forgotText: {
     fontFamily: fontFamilies.semibold,
     fontSize: 13,
     color: colors.primary,
   },
-  googleHintCard: {
+  submitBtn: {
+    marginTop: 4,
+  },
+  dividerRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-    backgroundColor: colors.surfaceSubtle,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.lg,
-    padding: 12,
+    alignItems: 'center',
+    gap: 12,
+    marginVertical: 2,
   },
-  hintIcon: {
-    marginTop: 2,
-  },
-  googleHintText: {
+  dividerLine: {
     flex: 1,
-    fontFamily: fontFamilies.regular,
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.inkSecondary,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.border,
+  },
+  dividerText: {
+    fontFamily: fontFamilies.semibold,
+    fontSize: 11,
+    letterSpacing: 0.8,
+    color: colors.inkMuted,
   },
   footerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    marginTop: spacing.xs,
+    gap: 5,
+    marginTop: 18,
+    paddingTop: 16,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
   },
   footerLabel: {
     fontFamily: fontFamilies.regular,
-    fontSize: 13,
+    fontSize: 14,
     color: colors.inkSecondary,
+  },
+  footerLink: {
+    fontFamily: fontFamilies.semibold,
+    fontSize: 14,
+    color: colors.primary,
   },
 });

@@ -191,6 +191,63 @@ export async function uploadAuthenticatedMultipart(
   return result.body;
 }
 
+export async function openAuthenticatedFileOnWeb(
+  path: string,
+  fileName: string,
+  mimeType: string,
+): Promise<void> {
+  const fullUrl = apiClient.resolveUrl(path);
+  const apiBaseUrl = getRuntimeApiBaseUrl();
+
+  const attemptFetch = async (accessToken: string | null) => {
+    const headers = getAuthImageHeaders(fullUrl, apiBaseUrl, accessToken);
+    return fetch(fullUrl, {
+      method: 'GET',
+      credentials: 'omit',
+      headers,
+    });
+  };
+
+  const { accessToken } = await apiClient.getStoredTokens();
+  let response = await attemptFetch(accessToken);
+
+  if (response.status === 401) {
+    const refreshedAccess = await apiClient.refreshAccessTokenSingleFlight();
+    response = await attemptFetch(refreshedAccess);
+  }
+
+  if (!response.ok) {
+    throw new ApiError(
+      `Failed to open document (status ${response.status}).`,
+      response.status,
+    );
+  }
+
+  const rawBlob = await response.blob();
+  const typedBlob =
+    rawBlob.type || !mimeType ? rawBlob : new Blob([rawBlob], { type: mimeType });
+  const objectUrl = URL.createObjectURL(typedBlob);
+
+  const opened =
+    typeof window !== 'undefined'
+      ? window.open(objectUrl, '_blank', 'noopener,noreferrer')
+      : null;
+
+  if (!opened && typeof document !== 'undefined') {
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = fileName || 'document';
+    link.rel = 'noopener noreferrer';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  }
+
+  setTimeout(() => {
+    URL.revokeObjectURL(objectUrl);
+  }, 60_000);
+}
+
 export async function shareCachedFile(
   localUri: string,
   mimeType: string,

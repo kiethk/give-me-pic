@@ -1,7 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Pressable,
   RefreshControl,
@@ -15,22 +14,33 @@ import {
   ChevronRight,
   FolderOpen,
   Inbox,
+  MoreHorizontal,
   Pencil,
   Plus,
   Search,
   X,
 } from 'lucide-react-native';
 import { SubjectFormModal } from '../../src/components/SubjectFormModal';
-import { Badge, Button, Card, EmptyState, Input } from '../../src/components/ui';
+import {
+  ActionSheet,
+  Badge,
+  Card,
+  ConfirmSheet,
+  EmptyState,
+  Input,
+} from '../../src/components/ui';
+import { useAuth } from '../../src/context/AuthContext';
 import { formatRelativeTime } from '../../src/lib/format-time';
-import { listUnassignedMedia } from '../../src/lib/media-api';
+import { listMedia } from '../../src/lib/media-api';
 import { archiveSubject, listSubjects } from '../../src/lib/subjects-api';
 import { colors, fontFamilies, radii, spacing } from '../../src/theme/tokens';
 import type { Subject } from '../../src/types/api';
 
 export default function SubjectsScreen() {
   const router = useRouter();
+  const { user } = useAuth();
   const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [subjectCounts, setSubjectCounts] = useState<Record<string, number>>({});
   const [unassignedCount, setUnassignedCount] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
@@ -38,26 +48,46 @@ export default function SubjectsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingSubject, setEditingSubject] = useState<Subject | null>(null);
+  const [actionSubject, setActionSubject] = useState<Subject | null>(null);
+  const [archiveTarget, setArchiveTarget] = useState<Subject | null>(null);
+  const [archiving, setArchiving] = useState(false);
 
-  const loadData = useCallback(async (isRefresh = false) => {
-    if (isRefresh) {
-      setRefreshing(true);
-    }
-    setError(null);
-    try {
-      const [subjectList, unassigned] = await Promise.all([
-        listSubjects(),
-        listUnassignedMedia(),
-      ]);
-      setSubjects(subjectList);
-      setUnassignedCount(unassigned.length);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load subjects.');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+  const loadData = useCallback(
+    async (isRefresh = false) => {
+      if (!user) {
+        setLoading(false);
+        return;
+      }
+      if (isRefresh) {
+        setRefreshing(true);
+      }
+      setError(null);
+      try {
+        const [subjectList, allMedia] = await Promise.all([
+          listSubjects(),
+          listMedia(),
+        ]);
+        const counts: Record<string, number> = {};
+        let unassigned = 0;
+        for (const media of allMedia) {
+          if (media.subjectId) {
+            counts[media.subjectId] = (counts[media.subjectId] ?? 0) + 1;
+          } else {
+            unassigned += 1;
+          }
+        }
+        setSubjects(subjectList);
+        setSubjectCounts(counts);
+        setUnassignedCount(unassigned);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to load subjects.');
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [user],
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -85,26 +115,23 @@ export default function SubjectsScreen() {
     setFormOpen(true);
   };
 
-  const handleArchive = (subject: Subject) => {
-    Alert.alert(
-      'Archive subject',
-      `Archive "${subject.name}"? Its uploaded notes remain accessible from search and Unsorted.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Archive',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await archiveSubject(subject.id);
-              setSubjects((prev) => prev.filter((item) => item.id !== subject.id));
-            } catch (err) {
-              setError(err instanceof Error ? err.message : 'Unable to archive subject.');
-            }
-          },
-        },
-      ],
-    );
+  const handleConfirmArchive = async () => {
+    if (!archiveTarget) return;
+    setArchiving(true);
+    try {
+      await archiveSubject(archiveTarget.id);
+      setSubjects((prev) => prev.filter((item) => item.id !== archiveTarget.id));
+      setArchiveTarget(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to archive subject.');
+      setArchiveTarget(null);
+    } finally {
+      setArchiving(false);
+    }
+  };
+
+  const handleOpenSubjectActions = (subject: Subject) => {
+    setActionSubject(subject);
   };
 
   const handleSubjectSaved = (saved: Subject) => {
@@ -117,55 +144,57 @@ export default function SubjectsScreen() {
     });
   };
 
-  const renderHeader = () => (
+  const isSearching = searchQuery.trim().length > 0;
+
+  const listHeaderElement = (
     <View style={styles.listHeader}>
-      <View style={styles.topControls}>
-        <Input
-          placeholder="Search by subject or semester"
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          containerStyle={styles.searchInput}
-          rightAccessory={
-            searchQuery ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Clear search"
-                onPress={() => setSearchQuery('')}
-              >
-                <X size={16} color={colors.inkMuted} strokeWidth={1.75} />
-              </Pressable>
-            ) : (
-              <Search size={16} color={colors.inkMuted} strokeWidth={1.75} />
-            )
-          }
-        />
-        <Button
-          label="New subject"
-          onPress={handleOpenCreate}
-          icon={<Plus size={16} color={colors.surface} strokeWidth={1.75} />}
-        />
-      </View>
+      <Input
+        placeholder="Search subjects or semesters"
+        value={searchQuery}
+        onChangeText={setSearchQuery}
+        leftAccessory={<Search size={17} color={colors.inkMuted} strokeWidth={1.75} />}
+        rightAccessory={
+          searchQuery ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+              hitSlop={10}
+              onPress={() => setSearchQuery('')}
+            >
+              <X size={16} color={colors.inkMuted} strokeWidth={1.75} />
+            </Pressable>
+          ) : undefined
+        }
+      />
 
       <Pressable
         accessibilityRole="button"
+        android_ripple={{ color: 'rgba(0, 80, 203, 0.06)' }}
         onPress={() => router.push('/unsorted')}
-        style={({ pressed }) => [styles.unsortedCard, pressed && styles.cardPressed]}
+        style={({ pressed }) => [
+          unassignedCount === 0 ? styles.unsortedCompact : styles.unsortedCard,
+          pressed && styles.cardPressed,
+        ]}
       >
-        <View style={styles.unsortedIconTile}>
-          <Inbox size={20} color={colors.primary} strokeWidth={1.75} />
+        <View style={unassignedCount === 0 ? styles.unsortedIconCompact : styles.unsortedIconTile}>
+          <Inbox size={unassignedCount === 0 ? 17 : 20} color={colors.primary} strokeWidth={1.75} />
         </View>
         <View style={styles.unsortedCopy}>
-          <Text style={styles.unsortedTitle}>Unsorted Inbox</Text>
-          <Text style={styles.unsortedSub}>
-            {unassignedCount === 0
-              ? 'All captured notes are assigned'
-              : `${unassignedCount} ${unassignedCount === 1 ? 'item' : 'items'} waiting for a subject`}
+          <Text style={unassignedCount === 0 ? styles.unsortedTitleCompact : styles.unsortedTitle}>
+            Unsorted Inbox
           </Text>
+          {unassignedCount > 0 ? (
+            <Text style={styles.unsortedSub}>
+              {unassignedCount} {unassignedCount === 1 ? 'item' : 'items'} waiting for a subject
+            </Text>
+          ) : null}
         </View>
         {unassignedCount > 0 ? (
           <Badge label={String(unassignedCount)} variant="primary" />
-        ) : null}
-        <ChevronRight size={18} color={colors.inkMuted} strokeWidth={1.75} />
+        ) : (
+          <Text style={styles.unsortedClearLabel}>All sorted</Text>
+        )}
+        <ChevronRight size={17} color={colors.inkMuted} strokeWidth={1.75} />
       </Pressable>
 
       {error ? (
@@ -173,59 +202,69 @@ export default function SubjectsScreen() {
           <Text style={styles.errorText}>{error}</Text>
         </View>
       ) : null}
+
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionTitle}>
+          {isSearching
+            ? `Matching Subjects (${filteredSubjects.length})`
+            : `Your Subjects${subjects.length > 0 ? ` (${subjects.length})` : ''}`}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Create new subject"
+          hitSlop={8}
+          onPress={handleOpenCreate}
+          style={({ pressed }) => [styles.newPill, pressed && styles.newPillPressed]}
+        >
+          <Plus size={15} color={colors.primary} strokeWidth={2} />
+          <Text style={styles.newPillText}>New</Text>
+        </Pressable>
+      </View>
     </View>
   );
 
   const renderSubjectCard = ({ item }: { item: Subject }) => (
     <Card noPadding style={styles.subjectCard}>
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => router.push(`/subjects/${item.id}`)}
-        style={({ pressed }) => [styles.subjectBody, pressed && styles.cardPressed]}
-      >
-        <View style={styles.subjectTopRow}>
+      <View style={styles.subjectRow}>
+        <Pressable
+          accessibilityRole="button"
+          android_ripple={{ color: 'rgba(0, 80, 203, 0.06)' }}
+          onPress={() => router.push(`/subjects/${item.id}`)}
+          style={({ pressed }) => [styles.subjectBody, pressed && styles.cardPressed]}
+        >
           <Text numberOfLines={1} style={styles.subjectName}>
             {item.name}
           </Text>
-          <ChevronRight size={18} color={colors.inkMuted} strokeWidth={1.75} />
-        </View>
 
-        {item.description ? (
-          <Text numberOfLines={2} style={styles.subjectDesc}>
-            {item.description}
-          </Text>
-        ) : null}
+          {item.description ? (
+            <Text numberOfLines={2} style={styles.subjectDesc}>
+              {item.description}
+            </Text>
+          ) : null}
 
-        <View style={styles.subjectFooter}>
-          <View style={styles.footerLeft}>
-            {item.semester ? (
-              <Badge label={item.semester} variant="neutral" />
-            ) : (
-              <Text style={styles.monoTime}>Subject</Text>
-            )}
+          <View style={styles.metaRow}>
+            <View style={styles.metaLeft}>
+              {item.semester ? (
+                <Badge label={item.semester} variant="neutral" />
+              ) : null}
+              <Text style={styles.monoCount}>
+                {subjectCounts[item.id] ?? 0} {(subjectCounts[item.id] ?? 0) === 1 ? 'item' : 'items'}
+              </Text>
+            </View>
             <Text style={styles.monoTime}>{formatRelativeTime(item.updatedAt)}</Text>
           </View>
+        </Pressable>
 
-          <View style={styles.cardActions}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Edit ${item.name}`}
-              onPress={() => handleOpenEdit(item)}
-              style={({ pressed }) => [styles.iconActionBtn, pressed && styles.cardPressed]}
-            >
-              <Pencil size={15} color={colors.inkSecondary} strokeWidth={1.75} />
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Archive ${item.name}`}
-              onPress={() => handleArchive(item)}
-              style={({ pressed }) => [styles.iconActionBtn, pressed && styles.cardPressed]}
-            >
-              <Archive size={15} color={colors.inkSecondary} strokeWidth={1.75} />
-            </Pressable>
-          </View>
-        </View>
-      </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`More actions for ${item.name}`}
+          hitSlop={10}
+          onPress={() => handleOpenSubjectActions(item)}
+          style={({ pressed }) => [styles.moreBtn, pressed && styles.cardPressed]}
+        >
+          <MoreHorizontal size={18} color={colors.inkMuted} strokeWidth={1.75} />
+        </Pressable>
+      </View>
     </Card>
   );
 
@@ -243,7 +282,8 @@ export default function SubjectsScreen() {
         data={filteredSubjects}
         keyExtractor={(item) => item.id}
         renderItem={renderSubjectCard}
-        ListHeaderComponent={renderHeader}
+        ListHeaderComponent={listHeaderElement}
+        keyboardShouldPersistTaps="handled"
         ListEmptyComponent={
           <EmptyState
             icon={<FolderOpen size={22} color={colors.primary} strokeWidth={1.75} />}
@@ -254,9 +294,7 @@ export default function SubjectsScreen() {
                 : 'Create your first subject to organize lecture captures, slides, and AI study sets.'
             }
             actionLabel={searchQuery ? 'Clear search' : 'Create subject'}
-            onAction={
-              searchQuery ? () => setSearchQuery('') : handleOpenCreate
-            }
+            onAction={searchQuery ? () => setSearchQuery('') : handleOpenCreate}
           />
         }
         contentContainerStyle={styles.listContent}
@@ -275,6 +313,48 @@ export default function SubjectsScreen() {
         subject={editingSubject}
         onClose={() => setFormOpen(false)}
         onSaved={handleSubjectSaved}
+      />
+
+      <ActionSheet
+        visible={Boolean(actionSubject)}
+        title={actionSubject?.name ?? 'Subject'}
+        subtitle={actionSubject?.semester ?? undefined}
+        onClose={() => setActionSubject(null)}
+        options={
+          actionSubject
+            ? [
+                {
+                  label: 'Edit details',
+                  subtitle: 'Rename or update semester & description',
+                  icon: <Pencil size={18} color={colors.primary} strokeWidth={1.75} />,
+                  onPress: () => handleOpenEdit(actionSubject),
+                },
+                {
+                  label: 'Archive subject',
+                  subtitle: 'Hide from list while keeping uploaded notes',
+                  icon: <Archive size={18} color={colors.danger} strokeWidth={1.75} />,
+                  destructive: true,
+                  onPress: () => setArchiveTarget(actionSubject),
+                },
+              ]
+            : []
+        }
+      />
+
+      <ConfirmSheet
+        visible={Boolean(archiveTarget)}
+        title="Archive subject"
+        message={
+          archiveTarget
+            ? `Archive "${archiveTarget.name}"? Its uploaded notes remain accessible from search and Unsorted.`
+            : ''
+        }
+        confirmLabel="Archive"
+        cancelLabel="Cancel"
+        destructive
+        loading={archiving}
+        onConfirm={handleConfirmArchive}
+        onClose={() => setArchiveTarget(null)}
       />
     </View>
   );
@@ -296,20 +376,46 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.xl,
   },
   listHeader: {
-    gap: spacing.md,
-    marginBottom: spacing.md,
+    gap: 14,
+    marginBottom: 14,
   },
-  topControls: {
-    gap: spacing.sm,
+  unsortedCompact: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    minHeight: 48,
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
-  searchInput: {
-    flex: 1,
+  unsortedIconCompact: {
+    width: 30,
+    height: 30,
+    borderRadius: radii.md,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unsortedTitleCompact: {
+    fontFamily: fontFamilies.semibold,
+    fontSize: 14,
+    color: colors.ink,
+  },
+  unsortedClearLabel: {
+    fontFamily: fontFamilies.medium,
+    fontSize: 12,
+    color: colors.inkMuted,
   },
   unsortedCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    padding: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    minHeight: 68,
     backgroundColor: colors.surface,
     borderRadius: radii.lg,
     borderWidth: 1,
@@ -339,7 +445,7 @@ const styles = StyleSheet.create({
   },
   errorBanner: {
     backgroundColor: colors.dangerSoft,
-    borderRadius: radii.md,
+    borderRadius: radii.lg,
     padding: 12,
   },
   errorText: {
@@ -347,27 +453,68 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.dangerInk,
   },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 4,
+    paddingHorizontal: 2,
+  },
+  sectionTitle: {
+    fontFamily: fontFamilies.semibold,
+    fontSize: 13,
+    letterSpacing: 0.2,
+    textTransform: 'uppercase',
+    color: colors.inkMuted,
+  },
+  newPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 12,
+    minHeight: 34,
+    borderRadius: radii.full,
+    backgroundColor: colors.primarySoft,
+  },
+  newPillPressed: {
+    backgroundColor: '#d9e5ff',
+  },
+  newPillText: {
+    fontFamily: fontFamilies.semibold,
+    fontSize: 13,
+    color: colors.primary,
+  },
   subjectCard: {
+    borderRadius: radii.lg,
     overflow: 'hidden',
   },
+  subjectRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   subjectBody: {
-    padding: spacing.card,
-    gap: 8,
+    flex: 1,
+    paddingLeft: 16,
+    paddingRight: 8,
+    paddingVertical: 14,
+    gap: 6,
   },
   cardPressed: {
     backgroundColor: colors.surfaceHover,
   },
-  subjectTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
   subjectName: {
-    flex: 1,
     fontFamily: fontFamilies.semibold,
     fontSize: 16,
+    lineHeight: 22,
     color: colors.ink,
+  },
+  moreBtn: {
+    width: 40,
+    height: 40,
+    marginRight: 8,
+    borderRadius: radii.full,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   subjectDesc: {
     fontFamily: fontFamilies.regular,
@@ -375,19 +522,23 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     color: colors.inkSecondary,
   },
-  subjectFooter: {
+  metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 10,
+    gap: spacing.sm,
     marginTop: 4,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
   },
-  footerLeft: {
+  metaLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+  },
+  monoCount: {
+    fontFamily: fontFamilies.mono,
+    fontSize: 11,
+    fontVariant: ['tabular-nums'],
+    color: colors.inkSecondary,
   },
   monoTime: {
     fontFamily: fontFamilies.mono,
@@ -395,22 +546,7 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
     color: colors.inkMuted,
   },
-  cardActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  iconActionBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: radii.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.canvas,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
   separator: {
-    height: 12,
+    height: 10,
   },
 });

@@ -1,35 +1,84 @@
-import React, { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useRouter } from 'expo-router';
+import * as Haptics from 'expo-haptics';
 import {
   Camera,
+  Check,
+  ChevronDown,
+  ChevronLeft,
   ChevronRight,
+  Clock,
   FileUp,
+  FolderOpen,
   Image as ImageIcon,
-  UploadCloud,
+  Plus,
+  Sparkles,
 } from 'lucide-react-native';
 import { useUploadQueue } from '../context/UploadQueueContext';
 import { QuotaExceededError } from '../lib/api-client';
 import { pickDocumentAsset, pickGalleryPhotos } from '../lib/media-picker';
+import { createSubject, listSubjects } from '../lib/subjects-api';
 import { colors, fontFamilies, radii, spacing } from '../theme/tokens';
-import { Badge, BottomSheet } from './ui';
+import type { Subject } from '../types/api';
+import { Badge, BottomSheet, Button, Input } from './ui';
 
 export interface CaptureSheetProps {
   visible: boolean;
   onClose: () => void;
+  hideQueueLink?: boolean;
 }
 
-export function CaptureSheet({ visible, onClose }: CaptureSheetProps) {
+type SheetStep = 'actions' | 'subjects' | 'new-subject';
+
+export function CaptureSheet({
+  visible,
+  onClose,
+  hideQueueLink = false,
+}: CaptureSheetProps) {
   const router = useRouter();
   const {
     items,
     destinationSubjectId,
-    caption,
-    instantUpload,
+    setDestinationSubjectId,
     enqueuePhoto,
     uploadDocumentOnline,
   } = useUploadQueue();
+
+  const [step, setStep] = useState<SheetStep>('actions');
+  const [subjects, setSubjects] = useState<Subject[]>([]);
   const [busyAction, setBusyAction] = useState<'gallery' | 'doc' | null>(null);
+  const [newSubjectName, setNewSubjectName] = useState('');
+  const [creatingSubject, setCreatingSubject] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!visible) {
+      setStep('actions');
+      setNewSubjectName('');
+      setNotice(null);
+      return;
+    }
+    let active = true;
+    void listSubjects()
+      .then((list) => {
+        if (active) setSubjects(list);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [visible]);
+
+  const selectedSubject =
+    subjects.find((s) => s.id === destinationSubjectId) ?? null;
 
   const pendingCount = items.filter(
     (item) =>
@@ -39,12 +88,21 @@ export function CaptureSheet({ visible, onClose }: CaptureSheetProps) {
       item.status === 'failed',
   ).length;
 
+  const tapFeedback = () => {
+    if (Platform.OS !== 'web') {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+  };
+
   const handleTakePhoto = () => {
+    tapFeedback();
     onClose();
     router.push('/camera');
   };
 
   const handleChoosePhotos = async () => {
+    tapFeedback();
+    setNotice(null);
     setBusyAction('gallery');
     try {
       const picked = await pickGalleryPhotos();
@@ -57,30 +115,29 @@ export function CaptureSheet({ visible, onClose }: CaptureSheetProps) {
           mimeType: photo.mimeType,
           sizeBytes: photo.sizeBytes,
           subjectId: destinationSubjectId,
-          caption: caption.trim() || null,
-          staged: !instantUpload,
+          caption: null,
+          staged: false,
         });
-      }
-
-      if (picked.oversizedCount > 0) {
-        Alert.alert(
-          'Some photos skipped',
-          `${picked.oversizedCount} photo(s) exceeded the 20 MB limit and were skipped.`,
-        );
       }
 
       if (picked.photos.length > 0) {
         onClose();
         router.push('/upload');
+        return;
+      }
+
+      if (picked.oversizedCount > 0) {
+        setNotice(
+          `${picked.oversizedCount} photo(s) exceeded the 20 MB limit and were skipped.`,
+        );
       }
     } catch (err) {
       if (err instanceof QuotaExceededError) {
         onClose();
         return;
       }
-      Alert.alert(
-        'Could not choose photos',
-        err instanceof Error ? err.message : 'Unable to pick photos.',
+      setNotice(
+        err instanceof Error ? err.message : 'Unable to choose photos.',
       );
     } finally {
       setBusyAction(null);
@@ -88,13 +145,12 @@ export function CaptureSheet({ visible, onClose }: CaptureSheetProps) {
   };
 
   const handlePickDocument = async () => {
+    tapFeedback();
+    setNotice(null);
     setBusyAction('doc');
     try {
       const picked = await pickDocumentAsset();
       if (picked.canceled || !picked.document) return;
-
-      // Close CaptureSheet before uploading so 402 QuotaExceededError never collides with an open modal on iOS.
-      onClose();
 
       await uploadDocumentOnline({
         uri: picked.document.uri,
@@ -103,17 +159,17 @@ export function CaptureSheet({ visible, onClose }: CaptureSheetProps) {
         sourceType: picked.document.sourceType,
         sizeBytes: picked.document.sizeBytes,
         subjectId: destinationSubjectId,
-        caption: caption.trim() || null,
+        caption: null,
       });
 
+      onClose();
       router.push('/upload');
     } catch (err) {
       if (err instanceof QuotaExceededError) {
         onClose();
         return;
       }
-      Alert.alert(
-        'Document upload failed',
+      setNotice(
         err instanceof Error ? err.message : 'Unable to upload document.',
       );
     } finally {
@@ -121,136 +177,439 @@ export function CaptureSheet({ visible, onClose }: CaptureSheetProps) {
     }
   };
 
-  const handleOpenQueue = () => {
+  const handleCreateQuickSubject = async () => {
+    const trimmed = newSubjectName.trim();
+    if (!trimmed) return;
+    setNotice(null);
+    setCreatingSubject(true);
+    try {
+      const created = await createSubject({ name: trimmed });
+      setSubjects((prev) => [created, ...prev]);
+      setDestinationSubjectId(created.id);
+      setNewSubjectName('');
+      setStep('actions');
+    } catch (err) {
+      setNotice(
+        err instanceof Error ? err.message : 'Could not create subject. Try again.',
+      );
+    } finally {
+      setCreatingSubject(false);
+    }
+  };
+
+  const handleOpenUploads = () => {
     onClose();
     router.push('/upload');
   };
 
+  const sheetTitle =
+    step === 'subjects'
+      ? 'Save to'
+      : step === 'new-subject'
+        ? 'New subject'
+        : 'Add Notes';
+
   return (
-    <BottomSheet
-      visible={visible}
-      onClose={onClose}
-      title="Capture & Upload"
-      subtitle="Photos queue safely offline; PDF, DOCX, and PPTX upload online"
-    >
-      <View style={styles.list}>
-        <Pressable
-          accessibilityRole="button"
-          disabled={busyAction !== null}
-          onPress={handleTakePhoto}
-          style={({ pressed }) => [styles.actionRow, pressed && styles.rowPressed]}
-        >
-          <View style={styles.iconTile}>
-            <Camera size={20} color={colors.primary} strokeWidth={1.75} />
-          </View>
-          <View style={styles.copy}>
-            <Text style={styles.title}>Take Photo</Text>
-            <Text style={styles.subtitle}>Burst whiteboard & lecture capture</Text>
-          </View>
-          <ChevronRight size={18} color={colors.inkMuted} strokeWidth={1.75} />
-        </Pressable>
+    <BottomSheet visible={visible} onClose={onClose} title={sheetTitle}>
+      {notice ? (
+        <View style={styles.noticeBanner}>
+          <Text style={styles.noticeText}>{notice}</Text>
+        </View>
+      ) : null}
 
-        <Pressable
-          accessibilityRole="button"
-          disabled={busyAction !== null}
-          onPress={handleChoosePhotos}
-          style={({ pressed }) => [styles.actionRow, pressed && styles.rowPressed]}
-        >
-          <View style={styles.iconTile}>
-            <ImageIcon size={20} color={colors.primary} strokeWidth={1.75} />
-          </View>
-          <View style={styles.copy}>
-            <Text style={styles.title}>
-              {busyAction === 'gallery' ? 'Adding photos...' : 'Choose Photos'}
-            </Text>
-            <Text style={styles.subtitle}>Select from library (up to 20 MB each)</Text>
-          </View>
-          <ChevronRight size={18} color={colors.inkMuted} strokeWidth={1.75} />
-        </Pressable>
+      {step === 'actions' ? (
+        <View style={styles.body}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Change destination subject"
+            onPress={() => setStep('subjects')}
+            style={({ pressed }) => [styles.destBar, pressed && styles.pressedSoft]}
+          >
+            <View style={styles.destLeft}>
+              {selectedSubject ? (
+                <FolderOpen size={16} color={colors.primary} strokeWidth={1.75} />
+              ) : (
+                <Sparkles size={16} color={colors.primary} strokeWidth={1.75} />
+              )}
+              <Text style={styles.destLabel}>Save to</Text>
+            </View>
+            <View style={styles.destRight}>
+              <Text numberOfLines={1} style={styles.destValue}>
+                {selectedSubject ? selectedSubject.name : 'Auto-sort by AI'}
+              </Text>
+              <ChevronDown size={16} color={colors.inkMuted} strokeWidth={1.75} />
+            </View>
+          </Pressable>
 
-        <Pressable
-          accessibilityRole="button"
-          disabled={busyAction !== null}
-          onPress={handlePickDocument}
-          style={({ pressed }) => [styles.actionRow, pressed && styles.rowPressed]}
-        >
-          <View style={styles.iconTile}>
-            <FileUp size={20} color={colors.primary} strokeWidth={1.75} />
-          </View>
-          <View style={styles.copy}>
-            <Text style={styles.title}>
-              {busyAction === 'doc' ? 'Uploading document...' : 'Upload PDF / DOCX / PPTX'}
-            </Text>
-            <Text style={styles.subtitle}>Lecture slides & handouts (up to 25 MB)</Text>
-          </View>
-          <ChevronRight size={18} color={colors.inkMuted} strokeWidth={1.75} />
-        </Pressable>
+          <View style={styles.tileRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Take Photo"
+              disabled={busyAction !== null}
+              android_ripple={{ color: 'rgba(255, 255, 255, 0.2)' }}
+              onPress={handleTakePhoto}
+              style={({ pressed }) => [
+                styles.tile,
+                styles.tilePrimary,
+                pressed && styles.tilePrimaryPressed,
+                busyAction !== null && styles.disabled,
+              ]}
+            >
+              <Camera size={24} color={colors.surface} strokeWidth={1.75} />
+              <Text style={styles.tilePrimaryLabel}>Camera</Text>
+            </Pressable>
 
-        <Pressable
-          accessibilityRole="button"
-          disabled={busyAction !== null}
-          onPress={handleOpenQueue}
-          style={({ pressed }) => [styles.actionRow, styles.lastRow, pressed && styles.rowPressed]}
-        >
-          <View style={styles.iconTile}>
-            <UploadCloud size={20} color={colors.primary} strokeWidth={1.75} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Choose Photos"
+              disabled={busyAction !== null}
+              android_ripple={{ color: 'rgba(0, 80, 203, 0.1)' }}
+              onPress={() => void handleChoosePhotos()}
+              style={({ pressed }) => [
+                styles.tile,
+                styles.tileSecondary,
+                pressed && styles.tileSecondaryPressed,
+                busyAction !== null && styles.disabled,
+              ]}
+            >
+              <ImageIcon size={24} color={colors.primary} strokeWidth={1.75} />
+              <Text style={styles.tileSecondaryLabel}>
+                {busyAction === 'gallery' ? 'Adding...' : 'Photos'}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Upload Files"
+              disabled={busyAction !== null}
+              android_ripple={{ color: 'rgba(0, 80, 203, 0.1)' }}
+              onPress={() => void handlePickDocument()}
+              style={({ pressed }) => [
+                styles.tile,
+                styles.tileSecondary,
+                pressed && styles.tileSecondaryPressed,
+                busyAction !== null && styles.disabled,
+              ]}
+            >
+              <FileUp size={24} color={colors.primary} strokeWidth={1.75} />
+              <Text style={styles.tileSecondaryLabel}>
+                {busyAction === 'doc' ? 'Sending...' : 'Files'}
+              </Text>
+            </Pressable>
           </View>
-          <View style={styles.copy}>
-            <Text style={styles.title}>Open Upload Queue</Text>
-            <Text style={styles.subtitle}>Set destination subject, review & retry</Text>
-          </View>
-          {pendingCount > 0 ? (
-            <Badge label={String(pendingCount)} variant="primary" />
+
+          {!hideQueueLink ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={handleOpenUploads}
+              style={({ pressed }) => [styles.queueLink, pressed && styles.pressedSoft]}
+            >
+              <View style={styles.queueLinkLeft}>
+                <Clock size={16} color={colors.inkSecondary} strokeWidth={1.75} />
+                <Text style={styles.queueLinkText}>Recent & Uploads</Text>
+              </View>
+              <View style={styles.queueLinkRight}>
+                {pendingCount > 0 ? (
+                  <Badge label={String(pendingCount)} variant="primary" />
+                ) : null}
+                <ChevronRight size={17} color={colors.inkMuted} strokeWidth={1.75} />
+              </View>
+            </Pressable>
           ) : null}
-          <ChevronRight size={18} color={colors.inkMuted} strokeWidth={1.75} />
-        </Pressable>
-      </View>
+        </View>
+      ) : null}
+
+      {step === 'subjects' ? (
+        <View style={styles.pickerBody}>
+          <View style={styles.pickerNavRow}>
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={8}
+              onPress={() => setStep('actions')}
+              style={styles.backPill}
+            >
+              <ChevronLeft size={16} color={colors.ink} strokeWidth={1.75} />
+              <Text style={styles.backPillText}>Back</Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={8}
+              onPress={() => setStep('new-subject')}
+              style={styles.newSubPill}
+            >
+              <Plus size={14} color={colors.primary} strokeWidth={2} />
+              <Text style={styles.newSubPillText}>New subject</Text>
+            </Pressable>
+          </View>
+
+          <ScrollView style={styles.subjectList} showsVerticalScrollIndicator={false}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setDestinationSubjectId(null);
+                setStep('actions');
+              }}
+              style={({ pressed }) => [styles.subjectRow, pressed && styles.pressedSoft]}
+            >
+              <View style={styles.subjectCopy}>
+                <Text style={styles.subjectTitle}>Auto-sort by AI</Text>
+                <Text style={styles.subjectSub}>Match subject automatically after OCR</Text>
+              </View>
+              {destinationSubjectId === null ? (
+                <Check size={18} color={colors.primary} strokeWidth={2} />
+              ) : null}
+            </Pressable>
+
+            {subjects.map((subject) => {
+              const selected = destinationSubjectId === subject.id;
+              return (
+                <Pressable
+                  key={subject.id}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setDestinationSubjectId(subject.id);
+                    setStep('actions');
+                  }}
+                  style={({ pressed }) => [styles.subjectRow, pressed && styles.pressedSoft]}
+                >
+                  <View style={styles.subjectCopy}>
+                    <Text numberOfLines={1} style={styles.subjectTitle}>
+                      {subject.name}
+                    </Text>
+                    {subject.semester ? (
+                      <Text style={styles.subjectSub}>{subject.semester}</Text>
+                    ) : null}
+                  </View>
+                  {selected ? (
+                    <Check size={18} color={colors.primary} strokeWidth={2} />
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      ) : null}
+
+      {step === 'new-subject' ? (
+        <View style={styles.newSubjectBody}>
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={() => setStep('subjects')}
+            style={styles.backPill}
+          >
+            <ChevronLeft size={16} color={colors.ink} strokeWidth={1.75} />
+            <Text style={styles.backPillText}>Back</Text>
+          </Pressable>
+
+          <Input
+            label="Subject name"
+            placeholder="e.g. Calculus II"
+            value={newSubjectName}
+            onChangeText={setNewSubjectName}
+            autoFocus
+            returnKeyType="done"
+            onSubmitEditing={() => void handleCreateQuickSubject()}
+          />
+
+          <Button
+            label={creatingSubject ? 'Creating...' : 'Create & Select'}
+            size="lg"
+            fullWidth
+            loading={creatingSubject}
+            disabled={!newSubjectName.trim()}
+            onPress={() => void handleCreateQuickSubject()}
+          />
+        </View>
+      ) : null}
     </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  list: {
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    borderRadius: radii.lg,
-    overflow: 'hidden',
-    backgroundColor: colors.surface,
+  noticeBanner: {
+    backgroundColor: colors.dangerSoft,
+    borderRadius: radii.control,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
   },
-  actionRow: {
+  noticeText: {
+    fontFamily: fontFamilies.medium,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.dangerInk,
+  },
+  body: {
+    gap: 14,
+  },
+  destBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    paddingHorizontal: 14,
+    minHeight: 46,
+    borderRadius: radii.control,
+    backgroundColor: colors.canvas,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
-  lastRow: {
-    borderBottomWidth: 0,
+  destLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
-  rowPressed: {
-    backgroundColor: colors.surfaceHover,
+  destLabel: {
+    fontFamily: fontFamilies.medium,
+    fontSize: 13,
+    color: colors.inkSecondary,
   },
-  iconTile: {
-    width: 40,
-    height: 40,
-    borderRadius: radii.md,
-    backgroundColor: colors.primarySoft,
+  destRight: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 4,
+  },
+  destValue: {
+    fontFamily: fontFamilies.semibold,
+    fontSize: 14,
+    color: colors.ink,
+    flexShrink: 1,
+  },
+  tileRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  tile: {
+    flex: 1,
+    minHeight: 92,
+    borderRadius: radii.lg,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 14,
+    overflow: 'hidden',
   },
-  copy: {
+  tilePrimary: {
+    backgroundColor: colors.primary,
+  },
+  tilePrimaryPressed: {
+    backgroundColor: colors.primaryHover,
+  },
+  tilePrimaryLabel: {
+    fontFamily: fontFamilies.semibold,
+    fontSize: 14,
+    color: colors.surface,
+  },
+  tileSecondary: {
+    backgroundColor: colors.primarySoft,
+  },
+  tileSecondaryPressed: {
+    backgroundColor: '#d9e5ff',
+  },
+  tileSecondaryLabel: {
+    fontFamily: fontFamilies.semibold,
+    fontSize: 14,
+    color: colors.ink,
+  },
+  queueLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 14,
+    paddingBottom: 4,
+    paddingHorizontal: 4,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  queueLinkLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  queueLinkText: {
+    fontFamily: fontFamilies.medium,
+    fontSize: 14,
+    color: colors.inkSecondary,
+  },
+  queueLinkRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  pressedSoft: {
+    backgroundColor: colors.surfaceHover,
+  },
+  disabled: {
+    opacity: 0.5,
+  },
+  pickerBody: {
+    gap: 10,
+  },
+  pickerNavRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  backPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 6,
+    alignSelf: 'flex-start',
+  },
+  backPillText: {
+    fontFamily: fontFamilies.semibold,
+    fontSize: 14,
+    color: colors.ink,
+  },
+  newSubPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radii.full,
+    backgroundColor: colors.primarySoft,
+  },
+  newSubPillText: {
+    fontFamily: fontFamilies.semibold,
+    fontSize: 13,
+    color: colors.primary,
+  },
+  subjectList: {
+    maxHeight: 280,
+  },
+  subjectRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+    borderRadius: radii.md,
+  },
+  subjectCopy: {
     flex: 1,
     gap: 2,
   },
-  title: {
+  subjectTitle: {
     fontFamily: fontFamilies.semibold,
     fontSize: 15,
     color: colors.ink,
   },
-  subtitle: {
+  subjectSub: {
     fontFamily: fontFamilies.regular,
     fontSize: 12,
     color: colors.inkMuted,
+  },
+  newSubjectBody: {
+    gap: 14,
   },
 });

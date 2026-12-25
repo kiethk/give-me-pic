@@ -9,8 +9,8 @@ export default function StudioStubScreen() {
     <View style={styles.container}>
       <EmptyState
         icon={<Sparkles size={22} color={colors.primary} strokeWidth={1.75} />}
-        title="Study Studio arrives in Phase D3"
-        description="Generate Study Guides, 3D SM-2 Flashcards, and Quizzes directly from your processed lecture materials."
+        title="Study Studio is coming next"
+        description="Turn your processed lecture photos and documents into Study Guides, 3D Flashcards, and Quizzes."
       />
     </View>
   );

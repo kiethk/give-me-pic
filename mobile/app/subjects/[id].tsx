@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Pressable,
   RefreshControl,
@@ -12,13 +11,15 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ArrowLeft, FolderOpen, Pencil, UploadCloud } from 'lucide-react-native';
+import { ArrowLeft, Camera, FolderOpen, Pencil, UploadCloud } from 'lucide-react-native';
+import { CaptureSheet } from '../../src/components/CaptureSheet';
 import { MediaDetailModal } from '../../src/components/MediaDetailModal';
 import { MediaRowCard } from '../../src/components/MediaRowCard';
 import { SubjectFormModal } from '../../src/components/SubjectFormModal';
 import { SubjectPickerSheet } from '../../src/components/SubjectPickerSheet';
-import { Badge, EmptyState } from '../../src/components/ui';
+import { Badge, ConfirmSheet, EmptyState } from '../../src/components/ui';
 import { useAuth } from '../../src/context/AuthContext';
+import { useUploadQueue } from '../../src/context/UploadQueueContext';
 import {
   deleteMedia,
   listMedia,
@@ -49,6 +50,7 @@ export default function SubjectDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { apiBaseUrl, accessToken } = useAuth();
+  const { setDestinationSubjectId } = useUploadQueue();
 
   const [subject, setSubject] = useState<Subject | null>(null);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -59,8 +61,11 @@ export default function SubjectDetailScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const [editOpen, setEditOpen] = useState(false);
+  const [captureOpen, setCaptureOpen] = useState(false);
   const [moveTarget, setMoveTarget] = useState<MediaItem | null>(null);
   const [detailTarget, setDetailTarget] = useState<MediaItem | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<MediaItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [retryingId, setRetryingId] = useState<string | null>(null);
 
   const loadData = useCallback(
@@ -143,26 +148,19 @@ export default function SubjectDetailScreen() {
     }
   };
 
-  const handleDelete = (item: MediaItem) => {
-    Alert.alert(
-      'Delete file',
-      `Delete "${item.fileName}" permanently?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await deleteMedia(item.id);
-              setMedia((prev) => prev.filter((entry) => entry.id !== item.id));
-            } catch (err) {
-              setError(err instanceof Error ? err.message : 'Unable to delete item.');
-            }
-          },
-        },
-      ],
-    );
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await deleteMedia(deleteTarget.id);
+      setMedia((prev) => prev.filter((entry) => entry.id !== deleteTarget.id));
+      setDeleteTarget(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to delete item.');
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -192,14 +190,29 @@ export default function SubjectDetailScreen() {
         </View>
 
         {subject ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Edit subject"
-            onPress={() => setEditOpen(true)}
-            style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
-          >
-            <Pencil size={18} color={colors.inkSecondary} strokeWidth={1.75} />
-          </Pressable>
+          <View style={styles.topBarActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Capture into ${subject.name}`}
+              hitSlop={6}
+              onPress={() => {
+                setDestinationSubjectId(subject.id);
+                setCaptureOpen(true);
+              }}
+              style={({ pressed }) => [styles.captureIconBtn, pressed && styles.captureIconBtnPressed]}
+            >
+              <Camera size={17} color={colors.primary} strokeWidth={1.75} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Edit subject"
+              hitSlop={6}
+              onPress={() => setEditOpen(true)}
+              style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
+            >
+              <Pencil size={17} color={colors.inkSecondary} strokeWidth={1.75} />
+            </Pressable>
+          </View>
         ) : null}
       </View>
 
@@ -209,8 +222,12 @@ export default function SubjectDetailScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.filterRow}
         >
-          {FILTER_CHIPS.map((chip) => {
+          {FILTER_CHIPS.filter((chip) => {
+            if (chip.key === 'all' || chip.key === 'photos' || chip.key === 'docs') return true;
+            return filterMediaItems(media, chip.key).length > 0 || filter === chip.key;
+          }).map((chip) => {
             const active = filter === chip.key;
+            const count = filterMediaItems(media, chip.key).length;
             return (
               <Pressable
                 key={chip.key}
@@ -220,7 +237,7 @@ export default function SubjectDetailScreen() {
                 style={[styles.chip, active && styles.chipActive]}
               >
                 <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  {chip.label}
+                  {chip.key === 'all' ? `${chip.label} (${count})` : chip.label}
                 </Text>
               </Pressable>
             );
@@ -241,7 +258,7 @@ export default function SubjectDetailScreen() {
               <View style={styles.errorBanner}>
                 <Text style={styles.errorText}>{error}</Text>
               </View>
-            ) : null
+            ) : undefined
           }
           renderItem={({ item }) => (
             <MediaRowCard
@@ -253,7 +270,7 @@ export default function SubjectDetailScreen() {
               onPress={setDetailTarget}
               onMove={setMoveTarget}
               onRetry={handleRetry}
-              onDelete={handleDelete}
+              onDelete={setDeleteTarget}
             />
           )}
           ListEmptyComponent={
@@ -294,6 +311,11 @@ export default function SubjectDetailScreen() {
         />
       )}
 
+      <CaptureSheet
+        visible={captureOpen}
+        onClose={() => setCaptureOpen(false)}
+      />
+
       <SubjectFormModal
         visible={editOpen}
         subject={subject}
@@ -320,6 +342,20 @@ export default function SubjectDetailScreen() {
         onClose={() => setDetailTarget(null)}
         onRetry={handleRetry}
       />
+
+      <ConfirmSheet
+        visible={Boolean(deleteTarget)}
+        title="Delete file"
+        message={
+          deleteTarget ? `Delete "${deleteTarget.fileName}" permanently?` : ''
+        }
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        destructive
+        loading={deleting}
+        onConfirm={handleConfirmDelete}
+        onClose={() => setDeleteTarget(null)}
+      />
     </View>
   );
 }
@@ -338,6 +374,22 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
+  },
+  topBarActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  captureIconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primarySoft,
+  },
+  captureIconBtnPressed: {
+    backgroundColor: '#d9e5ff',
   },
   iconBtn: {
     width: 36,

@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Pressable,
   RefreshControl,
@@ -15,7 +14,7 @@ import { ArrowLeft, Inbox, Plus } from 'lucide-react-native';
 import { MediaDetailModal } from '../src/components/MediaDetailModal';
 import { MediaRowCard } from '../src/components/MediaRowCard';
 import { SubjectPickerSheet } from '../src/components/SubjectPickerSheet';
-import { Button, Card, EmptyState, Input } from '../src/components/ui';
+import { Button, Card, ConfirmSheet, EmptyState, Input } from '../src/components/ui';
 import { useAuth } from '../src/context/AuthContext';
 import {
   deleteMedia,
@@ -44,6 +43,8 @@ export default function UnsortedInboxScreen() {
 
   const [reassignTarget, setReassignTarget] = useState<MediaItem | null>(null);
   const [detailTarget, setDetailTarget] = useState<MediaItem | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<MediaItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [retryingId, setRetryingId] = useState<string | null>(null);
 
   const loadData = useCallback(async (isRefresh = false) => {
@@ -129,26 +130,19 @@ export default function UnsortedInboxScreen() {
     }
   };
 
-  const handleDelete = (media: MediaItem) => {
-    Alert.alert(
-      'Delete capture',
-      `Delete "${media.fileName}" permanently?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await deleteMedia(media.id);
-              setItems((prev) => prev.filter((item) => item.id !== media.id));
-            } catch (err) {
-              setError(err instanceof Error ? err.message : 'Unable to delete item.');
-            }
-          },
-        },
-      ],
-    );
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await deleteMedia(deleteTarget.id);
+      setItems((prev) => prev.filter((item) => item.id !== deleteTarget.id));
+      setDeleteTarget(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to delete item.');
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -179,34 +173,38 @@ export default function UnsortedInboxScreen() {
           data={items}
           keyExtractor={(item) => item.id}
           ListHeaderComponent={
-            <View style={styles.headerSection}>
-              <Card style={styles.quickCreateCard}>
-                <Text style={styles.quickLabel}>Quick-create subject</Text>
-                <View style={styles.quickRow}>
-                  <Input
-                    placeholder="e.g. Calculus II"
-                    value={quickName}
-                    onChangeText={setQuickName}
-                    containerStyle={styles.quickInput}
-                    returnKeyType="done"
-                    onSubmitEditing={handleQuickCreateSubject}
-                  />
-                  <Button
-                    label="Create"
-                    loading={creatingSubject}
-                    disabled={!quickName.trim()}
-                    onPress={handleQuickCreateSubject}
-                    icon={<Plus size={15} color={colors.surface} strokeWidth={1.75} />}
-                  />
-                </View>
-              </Card>
+            items.length > 0 || error ? (
+              <View style={styles.headerSection}>
+                {items.length > 0 ? (
+                  <Card style={styles.quickCreateCard}>
+                    <Text style={styles.quickLabel}>Quick-create subject</Text>
+                    <View style={styles.quickRow}>
+                      <Input
+                        placeholder="e.g. Calculus II"
+                        value={quickName}
+                        onChangeText={setQuickName}
+                        containerStyle={styles.quickInput}
+                        returnKeyType="done"
+                        onSubmitEditing={handleQuickCreateSubject}
+                      />
+                      <Button
+                        label="Create"
+                        loading={creatingSubject}
+                        disabled={!quickName.trim()}
+                        onPress={handleQuickCreateSubject}
+                        icon={<Plus size={15} color={colors.surface} strokeWidth={1.75} />}
+                      />
+                    </View>
+                  </Card>
+                ) : null}
 
-              {error ? (
-                <View style={styles.errorBanner}>
-                  <Text style={styles.errorText}>{error}</Text>
-                </View>
-              ) : null}
-            </View>
+                {error ? (
+                  <View style={styles.errorBanner}>
+                    <Text style={styles.errorText}>{error}</Text>
+                  </View>
+                ) : null}
+              </View>
+            ) : undefined
           }
           renderItem={({ item }) => (
             <MediaRowCard
@@ -218,7 +216,7 @@ export default function UnsortedInboxScreen() {
               onPress={setDetailTarget}
               onMove={setReassignTarget}
               onRetry={handleRetry}
-              onDelete={handleDelete}
+              onDelete={setDeleteTarget}
             />
           )}
           ListEmptyComponent={
@@ -226,6 +224,8 @@ export default function UnsortedInboxScreen() {
               icon={<Inbox size={22} color={colors.primary} strokeWidth={1.75} />}
               title="Inbox is clear"
               description="Any captures queued for AI sorting or left unassigned will appear here for quick organization."
+              actionLabel="Back to Subjects"
+              onAction={() => router.back()}
             />
           }
           contentContainerStyle={[
@@ -259,6 +259,20 @@ export default function UnsortedInboxScreen() {
         media={detailTarget}
         onClose={() => setDetailTarget(null)}
         onRetry={handleRetry}
+      />
+
+      <ConfirmSheet
+        visible={Boolean(deleteTarget)}
+        title="Delete capture"
+        message={
+          deleteTarget ? `Delete "${deleteTarget.fileName}" permanently?` : ''
+        }
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        destructive
+        loading={deleting}
+        onConfirm={handleConfirmDelete}
+        onClose={() => setDeleteTarget(null)}
       />
     </View>
   );

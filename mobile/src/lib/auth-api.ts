@@ -9,6 +9,14 @@ export function loginRequest(email: string, password: string): Promise<AuthRespo
   });
 }
 
+export function googleLoginRequest(idToken: string): Promise<AuthResponse> {
+  return apiFetch<AuthResponse>('/api/auth/google', {
+    method: 'POST',
+    skipAuth: true,
+    body: { idToken },
+  });
+}
+
 export function registerRequest(
   email: string,
   password: string,

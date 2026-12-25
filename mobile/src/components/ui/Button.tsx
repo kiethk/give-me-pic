@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -8,6 +9,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { colors, fontFamilies, radii, spacing } from '../../theme/tokens';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
@@ -27,9 +29,9 @@ export interface ButtonProps {
 }
 
 const SIZE_STYLES: Record<ButtonSize, { minHeight: number; paddingHorizontal: number; fontSize: number }> = {
-  sm: { minHeight: 32, paddingHorizontal: 12, fontSize: 13 },
-  md: { minHeight: 36, paddingHorizontal: 16, fontSize: 14 },
-  lg: { minHeight: 44, paddingHorizontal: 20, fontSize: 14 },
+  sm: { minHeight: 38, paddingHorizontal: 14, fontSize: 13 },
+  md: { minHeight: 46, paddingHorizontal: 18, fontSize: 15 },
+  lg: { minHeight: 52, paddingHorizontal: 22, fontSize: 15 },
 };
 
 export function Button({
@@ -47,13 +49,27 @@ export function Button({
   const isDisabled = disabled || loading;
   const sizeSpec = SIZE_STYLES[size];
 
+  const handlePress = () => {
+    if (Platform.OS !== 'web' && (variant === 'primary' || variant === 'danger')) {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    onPress?.();
+  };
+
+  const rippleColor =
+    variant === 'primary' || variant === 'danger'
+      ? 'rgba(255, 255, 255, 0.22)'
+      : 'rgba(0, 80, 203, 0.1)';
+
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       disabled={isDisabled}
-      onPress={onPress}
+      hitSlop={size === 'sm' ? { top: 4, bottom: 4, left: 4, right: 4 } : undefined}
+      android_ripple={{ color: rippleColor, borderless: false }}
+      onPress={handlePress}
       style={({ pressed }) => [
         styles.base,
         {
@@ -89,7 +105,8 @@ export function Button({
             styles.label,
             { fontSize: sizeSpec.fontSize },
             (variant === 'primary' || variant === 'danger') && styles.labelOnDark,
-            (variant === 'secondary' || variant === 'outline') && styles.labelOnLight,
+            variant === 'secondary' && styles.labelSecondary,
+            variant === 'outline' && styles.labelOnLight,
             variant === 'ghost' && styles.labelGhost,
           ]}
         >
@@ -102,10 +119,11 @@ export function Button({
 
 const styles = StyleSheet.create({
   base: {
-    borderRadius: radii.md,
+    borderRadius: radii.control,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
+    overflow: 'hidden',
   },
   fullWidth: {
     width: '100%',
@@ -117,10 +135,14 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   label: {
-    fontFamily: fontFamilies.medium,
+    fontFamily: fontFamilies.semibold,
+    letterSpacing: -0.1,
   },
   labelOnDark: {
     color: colors.surface,
+  },
+  labelSecondary: {
+    color: colors.primary,
   },
   labelOnLight: {
     color: colors.ink,
@@ -135,14 +157,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primaryHover,
   },
   secondary: {
-    backgroundColor: colors.surfaceSubtle,
-    borderWidth: 1,
-    borderColor: colors.border,
+    backgroundColor: colors.primarySoft,
   },
   secondaryPressed: {
-    backgroundColor: colors.surfaceHover,
-    borderWidth: 1,
-    borderColor: colors.border,
+    backgroundColor: '#d9e5ff',
   },
   outline: {
     backgroundColor: colors.surface,
@@ -167,6 +185,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.dangerInk,
   },
   disabled: {
-    opacity: 0.5,
+    opacity: 0.48,
   },
 });

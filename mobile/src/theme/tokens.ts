@@ -13,7 +13,8 @@ export const colors = {
   borderStrong: '#c2c6d8',
   ink: '#111c2d',
   inkSecondary: '#424656',
-  inkMuted: '#727687',
+  inkMuted: '#64748b',
+  placeholder: '#94a3b8',
   success: '#1e6e28',
   successSoft: '#e8f5e9',
   warning: '#b45309',
@@ -102,8 +103,10 @@ export const spacing = {
 export const radii = {
   sm: 6,
   md: 8,
+  control: 10,
   lg: 12,
   xl: 16,
+  modal: 20,
   sheet: 24,
   full: 9999,
 } as const;
@@ -112,15 +115,17 @@ export const shadows: Record<'none' | 'floating' | 'overlay' | 'sheet', ViewStyl
   none: {},
   floating: Platform.select<ViewStyle>({
     ios: {
-      shadowColor: '#000000',
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.12,
-      shadowRadius: 6,
+      shadowColor: '#0050cb',
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.24,
+      shadowRadius: 12,
     },
     android: {
-      elevation: 4,
+      elevation: 6,
     },
-    default: {},
+    default: {
+      boxShadow: '0px 6px 14px rgba(0, 80, 203, 0.24)',
+    } as ViewStyle,
   }) ?? {},
   overlay: Platform.select<ViewStyle>({
     ios: {

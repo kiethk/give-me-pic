@@ -1,32 +1,36 @@
-import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useState, type ComponentProps } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Tabs, usePathname, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Camera, FolderOpen, MessageSquare, Sparkles } from 'lucide-react-native';
-import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { AccountSheet } from '../../src/components/AccountSheet';
+import * as Haptics from 'expo-haptics';
+import { Camera, FolderOpen, MessageSquare, Sparkles, User } from 'lucide-react-native';
 import { CaptureSheet } from '../../src/components/CaptureSheet';
 import { HeaderBar } from '../../src/components/ui';
 import { useAuth } from '../../src/context/AuthContext';
+import { useUploadQueue } from '../../src/context/UploadQueueContext';
 import { colors, fontFamilies, radii, shadows } from '../../src/theme/tokens';
 
 const TAB_TITLES: Record<string, string> = {
   chat: 'Ask AI',
-  studio: 'Study Studio',
   subjects: 'Subjects',
+  studio: 'Study Studio',
+  profile: 'Profile',
 };
 
 function resolveTitleFromPathname(pathname: string): string {
   if (pathname.includes('/chat')) return TAB_TITLES.chat;
   if (pathname.includes('/studio')) return TAB_TITLES.studio;
+  if (pathname.includes('/profile')) return TAB_TITLES.profile;
   return TAB_TITLES.subjects;
 }
 
-interface CustomTabBarProps extends BottomTabBarProps {
-  onPressCameraFab: () => void;
-}
+type ExpoTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
-function QuietStudyTabBar({ state, navigation, onPressCameraFab }: CustomTabBarProps) {
+type CustomTabBarProps = ExpoTabBarProps & {
+  onPressCameraFab: () => void;
+};
+
+function QuietStudyTabBar({ state, emitter, navigateToTab, onPressCameraFab }: CustomTabBarProps) {
   const insets = useSafeAreaInsets();
 
   const renderTabButton = (routeName: string, label: string, Icon: typeof MessageSquare) => {
@@ -36,13 +40,16 @@ function QuietStudyTabBar({ state, navigation, onPressCameraFab }: CustomTabBarP
     const isFocused = state.index === routeIndex;
 
     const onPress = () => {
-      const event = navigation.emit({
+      const event = emitter.emit({
         type: 'tabPress',
         target: route.key,
         canPreventDefault: true,
       });
       if (!isFocused && !event.defaultPrevented) {
-        navigation.navigate(route.name);
+        if (Platform.OS !== 'web') {
+          void Haptics.selectionAsync().catch(() => {});
+        }
+        navigateToTab(route.key);
       }
     };
 
@@ -54,25 +61,38 @@ function QuietStudyTabBar({ state, navigation, onPressCameraFab }: CustomTabBarP
         accessibilityRole="button"
         accessibilityState={{ selected: isFocused }}
         accessibilityLabel={label}
+        android_ripple={{ color: 'rgba(0, 80, 203, 0.08)', borderless: true }}
         onPress={onPress}
         style={styles.tabItem}
       >
-        <Icon size={20} color={tint} strokeWidth={1.75} />
-        <Text style={[styles.tabLabel, isFocused && styles.tabLabelActive]}>{label}</Text>
+        <View style={[styles.iconPill, isFocused && styles.iconPillActive]}>
+          <Icon size={20} color={tint} strokeWidth={1.75} />
+        </View>
+        <Text numberOfLines={1} style={[styles.tabLabel, isFocused && styles.tabLabelActive]}>
+          {label}
+        </Text>
       </Pressable>
     );
   };
 
+  const handleFabPress = () => {
+    if (Platform.OS !== 'web') {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    }
+    onPressCameraFab();
+  };
+
   return (
-    <View style={[styles.tabBar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+    <View style={[styles.tabBar, { paddingBottom: Math.max(insets.bottom, 10) }]}>
       {renderTabButton('chat', 'Ask AI', MessageSquare)}
-      {renderTabButton('studio', 'Studio', Sparkles)}
+      {renderTabButton('subjects', 'Subjects', FolderOpen)}
 
       <View style={styles.fabSlot}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Capture photo or upload document"
-          onPress={onPressCameraFab}
+          hitSlop={6}
+          onPress={handleFabPress}
           style={({ pressed }) => [
             styles.cameraFab,
             shadows.floating,
@@ -83,19 +103,26 @@ function QuietStudyTabBar({ state, navigation, onPressCameraFab }: CustomTabBarP
         </Pressable>
       </View>
 
-      {renderTabButton('subjects', 'Subjects', FolderOpen)}
+      {renderTabButton('studio', 'Studio', Sparkles)}
+      {renderTabButton('profile', 'Profile', User)}
     </View>
   );
 }
 
 export default function TabsLayout() {
   const { user, accessToken } = useAuth();
+  const { setDestinationSubjectId } = useUploadQueue();
   const pathname = usePathname();
   const router = useRouter();
-  const [accountOpen, setAccountOpen] = useState(false);
   const [captureOpen, setCaptureOpen] = useState(false);
 
   const headerTitle = resolveTitleFromPathname(pathname);
+  const isProfileTab = pathname.includes('/profile');
+
+  const handleOpenRootCapture = () => {
+    setDestinationSubjectId(null);
+    setCaptureOpen(true);
+  };
 
   return (
     <View style={styles.container}>
@@ -103,7 +130,8 @@ export default function TabsLayout() {
         title={headerTitle}
         user={user}
         accessToken={accessToken}
-        onPressAccount={() => setAccountOpen(true)}
+        hideAccountAvatar={isProfileTab}
+        onPressAccount={() => router.navigate('/(tabs)/profile')}
       />
 
       <Tabs
@@ -114,20 +142,15 @@ export default function TabsLayout() {
         tabBar={(props) => (
           <QuietStudyTabBar
             {...props}
-            onPressCameraFab={() => setCaptureOpen(true)}
+            onPressCameraFab={handleOpenRootCapture}
           />
         )}
       >
         <Tabs.Screen name="chat" options={{ title: 'Ask AI' }} />
-        <Tabs.Screen name="studio" options={{ title: 'Studio' }} />
         <Tabs.Screen name="subjects" options={{ title: 'Subjects' }} />
+        <Tabs.Screen name="studio" options={{ title: 'Studio' }} />
+        <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
       </Tabs>
-
-      <AccountSheet
-        visible={accountOpen}
-        onClose={() => setAccountOpen(false)}
-        onOpenUploadQueue={() => router.push('/upload')}
-      />
 
       <CaptureSheet
         visible={captureOpen}
@@ -147,17 +170,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-around',
     backgroundColor: colors.surface,
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
     paddingTop: 8,
-    minHeight: 68,
+    paddingHorizontal: 6,
   },
   tabItem: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
+    gap: 3,
+    minHeight: 48,
+  },
+  iconPill: {
+    paddingHorizontal: 12,
     paddingVertical: 4,
+    borderRadius: radii.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconPillActive: {
+    backgroundColor: colors.primarySoft,
   },
   tabLabel: {
     fontFamily: fontFamilies.medium,
@@ -170,21 +203,23 @@ const styles = StyleSheet.create({
     color: colors.primary,
   },
   fabSlot: {
-    width: 72,
+    width: 68,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cameraFab: {
-    width: 56,
-    height: 56,
+    width: 54,
+    height: 54,
     borderRadius: radii.full,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: -24,
+    marginTop: -22,
+    borderWidth: 3,
+    borderColor: colors.surface,
   },
   cameraFabPressed: {
     backgroundColor: colors.primaryHover,
-    transform: [{ scale: 0.95 }],
+    transform: [{ scale: 0.96 }],
   },
 });

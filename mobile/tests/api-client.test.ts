@@ -54,6 +54,17 @@ describe('resolveApiBaseUrl', () => {
     assert.equal(resolveApiBaseUrl({ hostUri: '172.32.0.1:8081', isDev: true }).url, null);
   });
 
+  it('accepts localhost in dev only when running Expo Web preview', () => {
+    assert.deepEqual(
+      resolveApiBaseUrl({ hostUri: 'localhost:8081', isDev: true, isWeb: true }),
+      { url: 'http://localhost:8080', warning: null },
+    );
+    assert.equal(
+      resolveApiBaseUrl({ hostUri: 'localhost:8081', isDev: true, isWeb: false }).url,
+      null,
+    );
+  });
+
   it('returns null + actionable warning on Expo tunnel host without EXPO_PUBLIC_API_URL', () => {
     const result = resolveApiBaseUrl({ hostUri: 'abc-xyz.exp.direct:80', isDev: true });
     assert.equal(result.url, null);
