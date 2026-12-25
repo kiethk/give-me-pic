@@ -1,0 +1,186 @@
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import {
+  ApiError,
+  clearSessionTokens,
+  getStoredTokens,
+  setOnSessionInvalidatedListener,
+  setOnTokensRefreshedListener,
+  setSessionTokens,
+} from '../lib/api-client';
+import {
+  getMeRequest,
+  loginRequest,
+  logoutRequest,
+  registerRequest,
+} from '../lib/auth-api';
+import { getRuntimeApiBaseUrlResolution } from '../lib/runtime-env';
+import type { UserProfile } from '../types/api';
+
+export interface AuthContextValue {
+  user: UserProfile | null;
+  accessToken: string | null;
+  isLoading: boolean;
+  apiBaseUrl: string | null;
+  apiWarning: string | null;
+  login: (email: string, password: string) => Promise<void>;
+  register: (email: string, password: string, displayName: string) => Promise<void>;
+  logout: () => Promise<void>;
+  refreshProfile: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const resolution = getRuntimeApiBaseUrlResolution();
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const syncAccessToken = useCallback(async () => {
+    const tokens = await getStoredTokens();
+    setAccessToken(tokens.accessToken);
+  }, []);
+
+  const refreshProfile = useCallback(async () => {
+    const profile = await getMeRequest();
+    setUser(profile);
+    await syncAccessToken();
+  }, [syncAccessToken]);
+
+  useEffect(() => {
+    setOnSessionInvalidatedListener(() => {
+      setUser(null);
+      setAccessToken(null);
+    });
+    setOnTokensRefreshedListener((newToken) => {
+      setAccessToken(newToken);
+    });
+    return () => {
+      setOnSessionInvalidatedListener(null);
+      setOnTokensRefreshedListener(null);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    async function hydrateSession() {
+      try {
+        const tokens = await getStoredTokens();
+        if (!tokens.accessToken && !tokens.refreshToken) {
+          return;
+        }
+        if (!resolution.url) {
+          return;
+        }
+        const profile = await getMeRequest();
+        const latestTokens = await getStoredTokens();
+        if (!active) return;
+        setUser(profile);
+        setAccessToken(latestTokens.accessToken);
+      } catch (err) {
+        if (!active) return;
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          await clearSessionTokens();
+          setUser(null);
+          setAccessToken(null);
+        }
+      } finally {
+        if (active) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    void hydrateSession();
+    return () => {
+      active = false;
+    };
+  }, [resolution.url]);
+
+  const login = useCallback(
+    async (email: string, password: string) => {
+      const auth = await loginRequest(email.trim(), password);
+      await setSessionTokens(auth.accessToken, auth.refreshToken);
+      setAccessToken(auth.accessToken);
+      try {
+        const profile = await getMeRequest();
+        setUser(profile);
+      } catch {
+        setUser({
+          userId: auth.userId,
+          email: auth.email,
+          displayName: auth.displayName,
+          avatarUrl: null,
+          subscriptionTier: 'free',
+          hasPassword: true,
+        });
+      }
+    },
+    [],
+  );
+
+  const register = useCallback(
+    async (email: string, password: string, displayName: string) => {
+      const auth = await registerRequest(email.trim(), password, displayName.trim());
+      await setSessionTokens(auth.accessToken, auth.refreshToken);
+      setAccessToken(auth.accessToken);
+      try {
+        const profile = await getMeRequest();
+        setUser(profile);
+      } catch {
+        setUser({
+          userId: auth.userId,
+          email: auth.email,
+          displayName: auth.displayName,
+          avatarUrl: null,
+          subscriptionTier: 'free',
+          hasPassword: true,
+        });
+      }
+    },
+    [],
+  );
+
+  const logout = useCallback(async () => {
+    const { refreshToken } = await getStoredTokens();
+    // Bump authGeneration & wipe SecureStore first so any in-flight refresh cannot resurrect session.
+    await clearSessionTokens();
+    setUser(null);
+    setAccessToken(null);
+
+    if (resolution.url && refreshToken) {
+      try {
+        await logoutRequest(refreshToken);
+      } catch {
+        // Local logout always succeeds even if offline or token already expired.
+      }
+    }
+  }, [resolution.url]);
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        accessToken,
+        isLoading,
+        apiBaseUrl: resolution.url,
+        apiWarning: resolution.warning,
+        login,
+        register,
+        logout,
+        refreshProfile,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) {
+    throw new Error('useAuth must be used inside <AuthProvider>.');
+  }
+  return ctx;
+}

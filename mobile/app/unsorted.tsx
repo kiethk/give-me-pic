@@ -1,0 +1,350 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
+import { ArrowLeft, Inbox, Plus } from 'lucide-react-native';
+import { MediaDetailModal } from '../src/components/MediaDetailModal';
+import { MediaRowCard } from '../src/components/MediaRowCard';
+import { SubjectPickerSheet } from '../src/components/SubjectPickerSheet';
+import { Button, Card, EmptyState, Input } from '../src/components/ui';
+import { useAuth } from '../src/context/AuthContext';
+import {
+  deleteMedia,
+  listUnassignedMedia,
+  retryMedia,
+  updateMediaSubject,
+} from '../src/lib/media-api';
+import { isMediaProcessing } from '../src/lib/media-filters';
+import { createSubject, listSubjects } from '../src/lib/subjects-api';
+import { colors, fontFamilies, radii, spacing } from '../src/theme/tokens';
+import type { MediaItem, Subject } from '../src/types/api';
+
+export default function UnsortedInboxScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { apiBaseUrl, accessToken } = useAuth();
+
+  const [items, setItems] = useState<MediaItem[]>([]);
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [quickName, setQuickName] = useState('');
+  const [creatingSubject, setCreatingSubject] = useState(false);
+
+  const [reassignTarget, setReassignTarget] = useState<MediaItem | null>(null);
+  const [detailTarget, setDetailTarget] = useState<MediaItem | null>(null);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
+
+  const loadData = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    try {
+      const [unassigned, subjectList] = await Promise.all([
+        listUnassignedMedia(),
+        listSubjects(),
+      ]);
+      setItems(unassigned);
+      setSubjects(subjectList);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load Unsorted inbox.');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadData(false);
+  }, [loadData]);
+
+  const hasProcessing = items.some(isMediaProcessing);
+  useEffect(() => {
+    if (!hasProcessing) return;
+    const timer = setInterval(() => {
+      void listUnassignedMedia()
+        .then((fresh) => {
+          setItems(fresh);
+          setDetailTarget((current) =>
+            current ? fresh.find((item) => item.id === current.id) ?? current : null,
+          );
+        })
+        .catch(() => {});
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [hasProcessing]);
+
+  const handleQuickCreateSubject = async () => {
+    const trimmed = quickName.trim();
+    if (!trimmed) return;
+    setCreatingSubject(true);
+    setError(null);
+    try {
+      const created = await createSubject({ name: trimmed });
+      setSubjects((prev) => [created, ...prev]);
+      setQuickName('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to create subject.');
+    } finally {
+      setCreatingSubject(false);
+    }
+  };
+
+  const handleAssignSubject = async (subjectId: string | null) => {
+    if (!reassignTarget || !subjectId) return;
+    const targetId = reassignTarget.id;
+    try {
+      await updateMediaSubject(targetId, subjectId);
+      setItems((prev) => prev.filter((item) => item.id !== targetId));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to assign subject.');
+    }
+  };
+
+  const handleRetry = async (media: MediaItem) => {
+    setRetryingId(media.id);
+    try {
+      await retryMedia(media.id);
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === media.id
+            ? { ...item, ocrStatus: 'pending', ocrError: null, embeddingError: null }
+            : item,
+        ),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to retry processing.');
+    } finally {
+      setRetryingId(null);
+    }
+  };
+
+  const handleDelete = (media: MediaItem) => {
+    Alert.alert(
+      'Delete capture',
+      `Delete "${media.fileName}" permanently?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deleteMedia(media.id);
+              setItems((prev) => prev.filter((item) => item.id !== media.id));
+            } catch (err) {
+              setError(err instanceof Error ? err.message : 'Unable to delete item.');
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  return (
+    <View style={[styles.container, { paddingTop: insets.top }]}>
+      <View style={styles.topBar}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          onPress={() => router.back()}
+          style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
+        >
+          <ArrowLeft size={20} color={colors.ink} strokeWidth={1.75} />
+        </Pressable>
+        <View style={styles.topBarCopy}>
+          <Text style={styles.topBarTitle}>Unsorted Inbox</Text>
+          <Text style={styles.topBarSub}>
+            {items.length} {items.length === 1 ? 'item' : 'items'} unassigned
+          </Text>
+        </View>
+      </View>
+
+      {loading ? (
+        <View style={styles.centered}>
+          <ActivityIndicator size="large" color={colors.primary} />
+        </View>
+      ) : (
+        <FlatList
+          data={items}
+          keyExtractor={(item) => item.id}
+          ListHeaderComponent={
+            <View style={styles.headerSection}>
+              <Card style={styles.quickCreateCard}>
+                <Text style={styles.quickLabel}>Quick-create subject</Text>
+                <View style={styles.quickRow}>
+                  <Input
+                    placeholder="e.g. Calculus II"
+                    value={quickName}
+                    onChangeText={setQuickName}
+                    containerStyle={styles.quickInput}
+                    returnKeyType="done"
+                    onSubmitEditing={handleQuickCreateSubject}
+                  />
+                  <Button
+                    label="Create"
+                    loading={creatingSubject}
+                    disabled={!quickName.trim()}
+                    onPress={handleQuickCreateSubject}
+                    icon={<Plus size={15} color={colors.surface} strokeWidth={1.75} />}
+                  />
+                </View>
+              </Card>
+
+              {error ? (
+                <View style={styles.errorBanner}>
+                  <Text style={styles.errorText}>{error}</Text>
+                </View>
+              ) : null}
+            </View>
+          }
+          renderItem={({ item }) => (
+            <MediaRowCard
+              item={item}
+              apiBaseUrl={apiBaseUrl}
+              accessToken={accessToken}
+              moveLabel="Assign"
+              retrying={retryingId === item.id}
+              onPress={setDetailTarget}
+              onMove={setReassignTarget}
+              onRetry={handleRetry}
+              onDelete={handleDelete}
+            />
+          )}
+          ListEmptyComponent={
+            <EmptyState
+              icon={<Inbox size={22} color={colors.primary} strokeWidth={1.75} />}
+              title="Inbox is clear"
+              description="Any captures queued for AI sorting or left unassigned will appear here for quick organization."
+            />
+          }
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: Math.max(insets.bottom, spacing.lg) },
+          ]}
+          ItemSeparatorComponent={() => <View style={styles.separator} />}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => loadData(true)}
+              tintColor={colors.primary}
+            />
+          }
+        />
+      )}
+
+      <SubjectPickerSheet
+        visible={Boolean(reassignTarget)}
+        title="Assign to subject"
+        subtitle={reassignTarget?.fileName}
+        subjects={subjects}
+        selectedSubjectId={null}
+        allowNullOption={false}
+        onSelect={handleAssignSubject}
+        onClose={() => setReassignTarget(null)}
+      />
+
+      <MediaDetailModal
+        visible={Boolean(detailTarget)}
+        media={detailTarget}
+        onClose={() => setDetailTarget(null)}
+        onRetry={handleRetry}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: colors.canvas,
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 12,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surfaceSubtle,
+  },
+  pressed: {
+    backgroundColor: colors.surfaceHover,
+  },
+  topBarCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  topBarTitle: {
+    fontFamily: fontFamilies.bold,
+    fontSize: 18,
+    color: colors.ink,
+  },
+  topBarSub: {
+    fontFamily: fontFamilies.mono,
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
+    color: colors.inkMuted,
+  },
+  centered: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  listContent: {
+    padding: spacing.md,
+  },
+  headerSection: {
+    gap: spacing.md,
+    marginBottom: spacing.md,
+  },
+  quickCreateCard: {
+    padding: 14,
+    gap: spacing.sm,
+  },
+  quickLabel: {
+    fontFamily: fontFamilies.semibold,
+    fontSize: 13,
+    color: colors.ink,
+  },
+  quickRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  quickInput: {
+    flex: 1,
+  },
+  errorBanner: {
+    backgroundColor: colors.dangerSoft,
+    borderRadius: radii.md,
+    padding: 12,
+  },
+  errorText: {
+    fontFamily: fontFamilies.medium,
+    fontSize: 13,
+    color: colors.dangerInk,
+  },
+  separator: {
+    height: 12,
+  },
+});

@@ -1,0 +1,220 @@
+import {
+  FileSystemUploadType,
+  cacheDirectory,
+  copyAsync,
+  deleteAsync,
+  documentDirectory,
+  downloadAsync,
+  getInfoAsync,
+  makeDirectoryAsync,
+  readDirectoryAsync,
+  uploadAsync,
+} from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
+import {
+  ApiError,
+  QuotaExceededError,
+  apiClient,
+} from './api-client';
+import { getAuthImageHeaders } from './auth-headers';
+import { getRuntimeApiBaseUrl } from './runtime-env';
+import type { ApiErrorPayload, MediaSourceType } from '../types/api';
+
+const DOCS_CACHE_DIR = `${cacheDirectory ?? ''}docs/`;
+
+function sanitizeMediaId(mediaId: string): string {
+  const safe = mediaId.replace(/[^a-zA-Z0-9_-]/g, '');
+  return safe || 'document';
+}
+
+function sanitizeExtension(ext: string): string {
+  const normalized = ext.startsWith('.') ? ext.toLowerCase() : `.${ext.toLowerCase()}`;
+  return /^\.[a-z0-9]{1,10}$/.test(normalized) ? normalized : '.bin';
+}
+
+export function getSafeDocCachePath(mediaId: string, ext: string): string {
+  if (!cacheDirectory) {
+    throw new Error('Device cache directory is unavailable.');
+  }
+  return `${DOCS_CACHE_DIR}${sanitizeMediaId(mediaId)}${sanitizeExtension(ext)}`;
+}
+
+export function getMimeAndUtiForSourceType(
+  sourceType?: MediaSourceType,
+  fileName?: string,
+): { ext: string; mimeType: string; uti: string } {
+  const lower = (fileName ?? '').toLowerCase();
+  if (sourceType === 'pdf' || lower.endsWith('.pdf')) {
+    return {
+      ext: '.pdf',
+      mimeType: 'application/pdf',
+      uti: 'com.adobe.pdf',
+    };
+  }
+  if (sourceType === 'docx' || lower.endsWith('.docx')) {
+    return {
+      ext: '.docx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      uti: 'org.openxmlformats.wordprocessingml.document',
+    };
+  }
+  if (sourceType === 'pptx' || lower.endsWith('.pptx')) {
+    return {
+      ext: '.pptx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      uti: 'org.openxmlformats.presentationml.presentation',
+    };
+  }
+  if (lower.endsWith('.png')) {
+    return { ext: '.png', mimeType: 'image/png', uti: 'public.png' };
+  }
+  return { ext: '.jpg', mimeType: 'image/jpeg', uti: 'public.jpeg' };
+}
+
+export async function downloadAuthenticatedFile(
+  path: string,
+  mediaId: string,
+  ext: string,
+  _mimeType?: string,
+): Promise<string> {
+  if (!cacheDirectory) {
+    throw new Error('Device cache directory is unavailable.');
+  }
+  await makeDirectoryAsync(DOCS_CACHE_DIR, { intermediates: true });
+
+  const localUri = getSafeDocCachePath(mediaId, ext);
+  const fullUrl = apiClient.resolveUrl(path);
+  const apiBaseUrl = getRuntimeApiBaseUrl();
+
+  const attemptDownload = async (accessToken: string | null) => {
+    const headers = getAuthImageHeaders(fullUrl, apiBaseUrl, accessToken);
+    return downloadAsync(fullUrl, localUri, headers ? { headers } : undefined);
+  };
+
+  const { accessToken } = await apiClient.getStoredTokens();
+  let result = await attemptDownload(accessToken);
+
+  if (result.status === 401) {
+    await deleteAsync(localUri, { idempotent: true });
+    const refreshedAccess = await apiClient.refreshAccessTokenSingleFlight();
+    result = await attemptDownload(refreshedAccess);
+  }
+
+  if (result.status < 200 || result.status >= 300) {
+    await deleteAsync(localUri, { idempotent: true });
+    throw new ApiError(`Failed to download file (status ${result.status}).`, result.status);
+  }
+
+  return result.uri;
+}
+
+export async function cleanupOldCachedDocs(
+  maxAgeMs = 24 * 60 * 60 * 1000,
+): Promise<void> {
+  if (!cacheDirectory) return;
+  try {
+    const dirInfo = await getInfoAsync(DOCS_CACHE_DIR);
+    if (!dirInfo.exists || !dirInfo.isDirectory) return;
+    const entries = await readDirectoryAsync(DOCS_CACHE_DIR);
+    const now = Date.now();
+    await Promise.all(
+      entries.map(async (entry) => {
+        try {
+          const entryUri = `${DOCS_CACHE_DIR}${entry}`;
+          const info = await getInfoAsync(entryUri);
+          if (
+            info.exists &&
+            !info.isDirectory &&
+            typeof info.modificationTime === 'number' &&
+            now - info.modificationTime * 1000 > maxAgeMs
+          ) {
+            await deleteAsync(entryUri, { idempotent: true });
+          }
+        } catch {
+          // Ignore individual cache cleanup failures.
+        }
+      }),
+    );
+  } catch {
+    // Ignore cache directory cleanup failures.
+  }
+}
+
+export async function uploadAuthenticatedMultipart(
+  path: string,
+  fileUri: string,
+  fieldName = 'file',
+  mimeType = 'image/jpeg',
+): Promise<string> {
+  const fullUrl = apiClient.resolveUrl(path);
+  const apiBaseUrl = getRuntimeApiBaseUrl();
+
+  const attemptUpload = async (accessToken: string | null) => {
+    const headers = getAuthImageHeaders(fullUrl, apiBaseUrl, accessToken);
+    return uploadAsync(fullUrl, fileUri, {
+      httpMethod: 'POST',
+      uploadType: FileSystemUploadType.MULTIPART,
+      fieldName,
+      mimeType,
+      ...(headers ? { headers } : {}),
+    });
+  };
+
+  const { accessToken } = await apiClient.getStoredTokens();
+  let result = await attemptUpload(accessToken);
+
+  if (result.status === 401) {
+    const refreshedAccess = await apiClient.refreshAccessTokenSingleFlight();
+    result = await attemptUpload(refreshedAccess);
+  }
+
+  if (result.status < 200 || result.status >= 300) {
+    let payload: ApiErrorPayload | null = null;
+    try {
+      payload = JSON.parse(result.body) as ApiErrorPayload;
+    } catch {
+      payload = null;
+    }
+    if (result.status === 402 || payload?.code === 'QUOTA_EXCEEDED') {
+      throw new QuotaExceededError(
+        payload?.message || 'Quota limit reached. Upgrade to Pro to continue.',
+        payload?.quotaType,
+      );
+    }
+    throw new ApiError(
+      payload?.message || `Upload failed with status ${result.status}.`,
+      result.status,
+      payload?.code,
+    );
+  }
+
+  return result.body;
+}
+
+export async function shareCachedFile(
+  localUri: string,
+  mimeType: string,
+  uti?: string,
+): Promise<void> {
+  const available = await Sharing.isAvailableAsync();
+  if (!available) {
+    throw new Error('File sharing is not supported on this device.');
+  }
+  await Sharing.shareAsync(localUri, {
+    mimeType,
+    ...(uti ? { UTI: uti } : {}),
+  });
+}
+
+export {
+  FileSystemUploadType,
+  cacheDirectory,
+  copyAsync,
+  deleteAsync,
+  documentDirectory,
+  downloadAsync,
+  getInfoAsync,
+  makeDirectoryAsync,
+  readDirectoryAsync,
+  uploadAsync,
+};
