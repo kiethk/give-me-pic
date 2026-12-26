@@ -6,8 +6,8 @@
 
 ## Current Status
 
-Phase: Milestone D in progress — Phase D1 (Backend Refresh Auth + Mobile Foundation, Auth, Subjects & Capture) complete; ready for D1 UI polish or Phase D2 (Ask AI, SSE, KaTeX & Spatial BBox)
-Last updated: 2026-12-25
+Phase: Milestone D in progress — Phase D2 (Ask AI, SSE, offline KaTeX, Spatial BBox, native gallery/camera polish) complete; ready for Phase D3 (Study Studio & Profile/PayOS VietQR)
+Last updated: 2026-12-26
 
 ## Completed
 
@@ -35,10 +35,11 @@ Last updated: 2026-12-25
 - [x] Milestone B — AI Study Studio (Flyway `V16` studio tables & monthly studio quota `5` Free / `100` Pro with automatic refund on failure; Spring Boot `studio` module with async Gemini JSON generation, SM-2 `PESSIMISTIC_WRITE` review & server-side quiz scoring; Focus Canvas frontend with Google Docs-style TipTap v3 Study Guide + Outline + Sources drawer, Quizlet-style 3D Flashcards + `Smart schedule` toggle + `Cards in this set`, and Quizlet-style `Learn`/`Test` Quizzes + Results Summary; 149/149 backend tests + 9/9 frontend unit tests + 9/9 Playwright E2E + live E2E verified)
 - [x] Milestone C — Bilingual (`VI`/`EN`) Editorial Daylight Phone-in-Hand Scrollytelling Landing Page at `/` (auth-aware Server Component `frontend/app/page.tsx` with zero `/api/**` calls; `401 -> /login` dashboard redirect fix; lazily loaded GSAP `ScrollTrigger` Raise-to-Shoot classroom capture with `%`-locked hand/thumb layers, shutter flash & formula detection; borderless 3-step vertical rail showcasing real `390×800 @2x` Mobile PWA Retina screenshots of Upload, Ask AI with Sources, and Study Studio 3D Flashcards; exact `BillingPlan.java` Free/Pro pricing, accessible FAQ accordion, Mobile `375px` Tap-to-Capture, and `prefers-reduced-motion` parity; 22/22 unit tests + 15/15 Playwright E2E + live Chrome audit verified)
 - [x] Milestone D (Phase D1) — Native Mobile Foundation (`mobile/` — Expo SDK 54, Expo Go) & Backend Auth/Storage Contracts (Flyway `V17` unique/partial/expiry indexes on `refresh_tokens`; `POST /api/auth/refresh` rotation + replay revocation with `noRollbackFor` + IP-keyed `30 req/min` LRU rate limiter; DB revocation in `POST /api/auth/logout`; daily `@Scheduled` expired-token cleanup; multi-client Google verification; `AwsS3StorageService` presigner endpoint override; `GET /api/media/presigned-url` `contentType` + `MediaService` proxy URL across all 4 retry paths; Expo SDK 54 app with `DESIGN.md` tokens, `SecureStore` + `authGeneration` single-flight refresh client, `credentials: "omit"`, origin-guarded `<Image>` headers, Auth screens, Subjects/Unsorted/MediaDetailModal, `<CameraView>` + per-user `documentDirectory` offline photo queue; 165/165 backend tests + 35/35 mobile unit tests + `tsc --noEmit` + 18/18 `expo-doctor` + Android bundle verified)
+- [x] Milestone D (Phase D2) — Grounded Ask AI, Offline KaTeX, Spatial BBox Viewer & Native Polish (`expo/fetch` SSE streaming with trailing UTF-8 carry decoder, single-flight pre-stream `401` refresh, `402`/`429` handling, and bounded `AppState` foreground resync; locally bundled offline KaTeX CSS/WOFF2 + strict-CSP `<MathMarkdownView>`; full-screen dark `#000000` photo & BBox citation lightbox + document excerpt/native viewer; Antigravity subject-grouped chat history + inline rename + scope selector; 3-column phone `PhotoGrid` gallery; `<CameraView>` pinch-to-zoom & landscape capture; RN 0.88 Android Fabric authenticated image disk cache with `401` retry & logout purge; cleaned `ActionSheet` menus; 83/83 mobile unit tests + `tsc --noEmit` + 20/20 `expo-doctor` + live E2E verified)
 
 ## In Progress
 
-- [ ] Milestone D (Phase D2 & D3): Mobile UI polish (optional before D2) → Phase D2 (Ask AI, `expo/fetch` SSE, offline KaTeX, Citation Viewer) → Phase D3 (Study Studio Guides/3D Flashcards/Quizzes & Profile/PayOS VietQR)
+- [ ] Milestone D (Phase D3): AI Study Studio (Study Guides Read/Edit + `.md`/PDF export, 3D Flashcards + Smart schedule, Learn/Test/Retry-missed Quizzes) & Profile / PayOS VietQR Billing
 
 ## Technical Debt / TODO
 
@@ -46,6 +47,7 @@ Last updated: 2026-12-25
 
 ## Not Started
 
+- [ ] Bilingual (`VI`/`EN`) UI localization across Web (`frontend/`) & Mobile (`mobile/`) after Milestone D Phase D3
 - [ ] Phase 6: Remaining Production Hardening (deploy `ingestion-service/`, paid Gemini quota, domain/DNS, Sentry/Actuator monitoring, Postgres backups, HNSW vector index at scale)
 
 ## Locked-in Decisions
