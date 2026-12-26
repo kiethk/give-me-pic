@@ -84,6 +84,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
+    flexShrink: 1,
+    maxWidth: '100%',
     borderRadius: radii.full,
     paddingHorizontal: 10,
     paddingVertical: 2,
@@ -93,12 +95,14 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: radii.full,
+    flexShrink: 0,
   },
   text: {
     fontFamily: fontFamilies.medium,
     fontSize: 12,
     lineHeight: 16,
     letterSpacing: 0.24,
+    flexShrink: 1,
   },
   proText: {
     fontFamily: fontFamilies.semibold,

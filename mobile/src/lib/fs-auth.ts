@@ -21,6 +21,110 @@ import { getRuntimeApiBaseUrl } from './runtime-env';
 import type { ApiErrorPayload, MediaSourceType } from '../types/api';
 
 const DOCS_CACHE_DIR = `${cacheDirectory ?? ''}docs/`;
+const IMAGES_CACHE_DIR = `${cacheDirectory ?? ''}auth-images/`;
+
+let cachedImageAuthGeneration = -1;
+const memoryImageCache = new Map<string, string>();
+const inFlightImageDownloads = new Map<string, Promise<string>>();
+
+function hashImageKey(input: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < input.length; i += 1) {
+    const code = input.charCodeAt(i);
+    h1 ^= code;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= code;
+    h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+  }
+  return `${h1.toString(36)}_${h2.toString(36)}`;
+}
+
+export async function clearCachedAuthenticatedImages(): Promise<void> {
+  memoryImageCache.clear();
+  inFlightImageDownloads.clear();
+  cachedImageAuthGeneration = apiClient.getAuthGeneration();
+  if (!cacheDirectory) return;
+  try {
+    await deleteAsync(IMAGES_CACHE_DIR, { idempotent: true });
+  } catch {
+    // Ignore cache cleanup errors.
+  }
+}
+
+export async function downloadAuthenticatedImageCached(uri: string): Promise<string> {
+  if (!cacheDirectory) {
+    throw new Error('Device cache directory is unavailable.');
+  }
+
+  const currentGen = apiClient.getAuthGeneration();
+  if (cachedImageAuthGeneration !== currentGen) {
+    memoryImageCache.clear();
+    inFlightImageDownloads.clear();
+    cachedImageAuthGeneration = currentGen;
+  }
+
+  const fullUrl = apiClient.resolveUrl(uri);
+  const cached = memoryImageCache.get(fullUrl);
+  if (cached) {
+    const info = await getInfoAsync(cached).catch(() => ({ exists: false }));
+    if (info.exists) {
+      return cached;
+    }
+    memoryImageCache.delete(fullUrl);
+  }
+
+  const existingInFlight = inFlightImageDownloads.get(fullUrl);
+  if (existingInFlight) {
+    return existingInFlight;
+  }
+
+  const downloadPromise = (async () => {
+    await makeDirectoryAsync(IMAGES_CACHE_DIR, { intermediates: true });
+    const localUri = `${IMAGES_CACHE_DIR}${currentGen}_${hashImageKey(fullUrl)}.img`;
+    const apiBaseUrl = getRuntimeApiBaseUrl();
+
+    const attemptDownload = async (accessToken: string | null) => {
+      const headers = getAuthImageHeaders(fullUrl, apiBaseUrl, accessToken);
+      return downloadAsync(fullUrl, localUri, headers ? { headers } : undefined);
+    };
+
+    const { accessToken } = await apiClient.getStoredTokens();
+    let result = await attemptDownload(accessToken);
+
+    if (result.status === 401) {
+      await deleteAsync(localUri, { idempotent: true });
+      const refreshedAccess = await apiClient.refreshAccessTokenSingleFlight();
+      if (apiClient.getAuthGeneration() !== currentGen) {
+        throw new ApiError('Session changed while loading image.', 401);
+      }
+      result = await attemptDownload(refreshedAccess);
+    }
+
+    if (result.status < 200 || result.status >= 300) {
+      await deleteAsync(localUri, { idempotent: true });
+      throw new ApiError(
+        `Failed to load image (status ${result.status}).`,
+        result.status,
+      );
+    }
+
+    if (apiClient.getAuthGeneration() !== currentGen) {
+      await deleteAsync(localUri, { idempotent: true });
+      throw new ApiError('Session changed while loading image.', 401);
+    }
+
+    memoryImageCache.set(fullUrl, result.uri);
+    return result.uri;
+  })().finally(() => {
+    if (inFlightImageDownloads.get(fullUrl) === downloadPromise) {
+      inFlightImageDownloads.delete(fullUrl);
+    }
+  });
+
+  inFlightImageDownloads.set(fullUrl, downloadPromise);
+  return downloadPromise;
+}
 
 function sanitizeMediaId(mediaId: string): string {
   const safe = mediaId.replace(/[^a-zA-Z0-9_-]/g, '');
@@ -195,6 +299,7 @@ export async function openAuthenticatedFileOnWeb(
   path: string,
   fileName: string,
   mimeType: string,
+  preferDownload = false,
 ): Promise<void> {
   const fullUrl = apiClient.resolveUrl(path);
   const apiBaseUrl = getRuntimeApiBaseUrl();
@@ -229,7 +334,7 @@ export async function openAuthenticatedFileOnWeb(
   const objectUrl = URL.createObjectURL(typedBlob);
 
   const opened =
-    typeof window !== 'undefined'
+    !preferDownload && typeof window !== 'undefined'
       ? window.open(objectUrl, '_blank', 'noopener,noreferrer')
       : null;
 

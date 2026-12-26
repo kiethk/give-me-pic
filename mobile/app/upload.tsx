@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Image,
   Pressable,
@@ -22,6 +22,7 @@ import {
 import { CaptureSheet } from '../src/components/CaptureSheet';
 import { MediaDetailModal } from '../src/components/MediaDetailModal';
 import { MediaRowCard } from '../src/components/MediaRowCard';
+import { PhotoGrid } from '../src/components/PhotoGrid';
 import { SubjectPickerSheet } from '../src/components/SubjectPickerSheet';
 import {
   Badge,
@@ -35,7 +36,7 @@ import { useAuth } from '../src/context/AuthContext';
 import { useUploadQueue } from '../src/context/UploadQueueContext';
 import { formatBytes } from '../src/lib/format-time';
 import { deleteMedia, retryMedia, updateMediaSubject } from '../src/lib/media-api';
-import { isMediaProcessing } from '../src/lib/media-filters';
+import { isDocumentMedia, isMediaProcessing } from '../src/lib/media-filters';
 import { listSubjects } from '../src/lib/subjects-api';
 import type { QueueItem, QueueItemStatus } from '../src/lib/upload-queue';
 import { colors, fontFamilies, radii, spacing } from '../src/theme/tokens';
@@ -111,6 +112,16 @@ export default function UploadQueueScreen() {
 
   const stagedItems = items.filter((item) => item.status === 'staged');
 
+  const recentSlice = useMemo(() => recentUploads.slice(0, 24), [recentUploads]);
+  const recentPhotos = useMemo(
+    () => recentSlice.filter((item) => !isDocumentMedia(item)),
+    [recentSlice],
+  );
+  const recentDocs = useMemo(
+    () => recentSlice.filter((item) => isDocumentMedia(item)),
+    [recentSlice],
+  );
+
   const handleConfirmClearAll = async () => {
     await clearAll();
     setClearQueueOpen(false);
@@ -169,14 +180,12 @@ export default function UploadQueueScreen() {
           <View style={styles.queueMeta}>
             <View style={styles.queueTopLine}>
               <Text numberOfLines={1} style={styles.queueFileName}>
-                {item.fileName}
+                {subjectName}
               </Text>
               <Badge label={statusBadge.label} variant={statusBadge.variant} dot />
             </View>
             <View style={styles.queueSubRow}>
-              <Text numberOfLines={1} style={styles.queueSub}>
-                {subjectName}
-              </Text>
+              <Text style={styles.queueSub}>Photo capture</Text>
               <Text style={styles.queueSize}>{formatBytes(item.sizeBytes)}</Text>
             </View>
             {item.error ? (
@@ -332,22 +341,36 @@ export default function UploadQueueScreen() {
             <Text style={styles.sectionTitle}>
               Recent Uploads ({recentUploads.length})
             </Text>
-            <View style={styles.listGap}>
-              {recentUploads.slice(0, 20).map((media) => (
-                <MediaRowCard
-                  key={media.id}
-                  item={media}
-                  apiBaseUrl={apiBaseUrl}
-                  accessToken={accessToken}
-                  moveLabel="Move to subject"
-                  retrying={retryingMediaId === media.id}
-                  onPress={setDetailTarget}
-                  onMove={setReassignTarget}
-                  onRetry={handleRetryMedia}
-                  onDelete={setDeleteTarget}
-                />
-              ))}
-            </View>
+            {recentPhotos.length > 0 ? (
+              <PhotoGrid
+                items={recentPhotos}
+                apiBaseUrl={apiBaseUrl}
+                accessToken={accessToken}
+                moveLabel="Move to subject"
+                onPress={setDetailTarget}
+                onMove={setReassignTarget}
+                onRetry={handleRetryMedia}
+                onDelete={setDeleteTarget}
+              />
+            ) : null}
+            {recentDocs.length > 0 ? (
+              <View style={styles.listGap}>
+                {recentDocs.map((media) => (
+                  <MediaRowCard
+                    key={media.id}
+                    item={media}
+                    apiBaseUrl={apiBaseUrl}
+                    accessToken={accessToken}
+                    moveLabel="Move to subject"
+                    retrying={retryingMediaId === media.id}
+                    onPress={setDetailTarget}
+                    onMove={setReassignTarget}
+                    onRetry={handleRetryMedia}
+                    onDelete={setDeleteTarget}
+                  />
+                ))}
+              </View>
+            ) : null}
           </View>
         ) : items.length === 0 ? (
           <EmptyState
@@ -369,7 +392,11 @@ export default function UploadQueueScreen() {
       <SubjectPickerSheet
         visible={Boolean(reassignTarget)}
         title="Move to subject"
-        subtitle={reassignTarget?.fileName}
+        subtitle={
+          reassignTarget && isDocumentMedia(reassignTarget)
+            ? reassignTarget.fileName
+            : undefined
+        }
         subjects={subjects}
         selectedSubjectId={reassignTarget?.subjectId ?? null}
         allowNullOption
@@ -382,8 +409,11 @@ export default function UploadQueueScreen() {
       <MediaDetailModal
         visible={Boolean(detailTarget)}
         media={detailTarget}
+        moveLabel="Move to subject"
         onClose={() => setDetailTarget(null)}
         onRetry={handleRetryMedia}
+        onMove={setReassignTarget}
+        onDelete={setDeleteTarget}
       />
 
       <ConfirmSheet
@@ -399,9 +429,13 @@ export default function UploadQueueScreen() {
 
       <ConfirmSheet
         visible={Boolean(deleteTarget)}
-        title="Delete upload"
+        title={deleteTarget && !isDocumentMedia(deleteTarget) ? 'Delete photo' : 'Delete file'}
         message={
-          deleteTarget ? `Delete "${deleteTarget.fileName}" permanently?` : ''
+          deleteTarget
+            ? isDocumentMedia(deleteTarget)
+              ? `Delete "${deleteTarget.fileName}" permanently?`
+              : 'Delete this photo permanently?'
+            : ''
         }
         confirmLabel="Delete"
         cancelLabel="Cancel"

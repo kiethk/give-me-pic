@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -13,6 +13,7 @@ import { useRouter } from 'expo-router';
 import { ArrowLeft, Inbox, Plus } from 'lucide-react-native';
 import { MediaDetailModal } from '../src/components/MediaDetailModal';
 import { MediaRowCard } from '../src/components/MediaRowCard';
+import { PhotoGrid } from '../src/components/PhotoGrid';
 import { SubjectPickerSheet } from '../src/components/SubjectPickerSheet';
 import { Button, Card, ConfirmSheet, EmptyState, Input } from '../src/components/ui';
 import { useAuth } from '../src/context/AuthContext';
@@ -22,7 +23,7 @@ import {
   retryMedia,
   updateMediaSubject,
 } from '../src/lib/media-api';
-import { isMediaProcessing } from '../src/lib/media-filters';
+import { isDocumentMedia, isMediaProcessing } from '../src/lib/media-filters';
 import { createSubject, listSubjects } from '../src/lib/subjects-api';
 import { colors, fontFamilies, radii, spacing } from '../src/theme/tokens';
 import type { MediaItem, Subject } from '../src/types/api';
@@ -145,6 +146,15 @@ export default function UnsortedInboxScreen() {
     }
   };
 
+  const photoItems = useMemo(
+    () => items.filter((item) => !isDocumentMedia(item)),
+    [items],
+  );
+  const docItems = useMemo(
+    () => items.filter((item) => isDocumentMedia(item)),
+    [items],
+  );
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.topBar}>
@@ -169,70 +179,11 @@ export default function UnsortedInboxScreen() {
           <ActivityIndicator size="large" color={colors.primary} />
         </View>
       ) : (
-        <FlatList
-          data={items}
-          keyExtractor={(item) => item.id}
-          ListHeaderComponent={
-            items.length > 0 || error ? (
-              <View style={styles.headerSection}>
-                {items.length > 0 ? (
-                  <Card style={styles.quickCreateCard}>
-                    <Text style={styles.quickLabel}>Quick-create subject</Text>
-                    <View style={styles.quickRow}>
-                      <Input
-                        placeholder="e.g. Calculus II"
-                        value={quickName}
-                        onChangeText={setQuickName}
-                        containerStyle={styles.quickInput}
-                        returnKeyType="done"
-                        onSubmitEditing={handleQuickCreateSubject}
-                      />
-                      <Button
-                        label="Create"
-                        loading={creatingSubject}
-                        disabled={!quickName.trim()}
-                        onPress={handleQuickCreateSubject}
-                        icon={<Plus size={15} color={colors.surface} strokeWidth={1.75} />}
-                      />
-                    </View>
-                  </Card>
-                ) : null}
-
-                {error ? (
-                  <View style={styles.errorBanner}>
-                    <Text style={styles.errorText}>{error}</Text>
-                  </View>
-                ) : null}
-              </View>
-            ) : undefined
-          }
-          renderItem={({ item }) => (
-            <MediaRowCard
-              item={item}
-              apiBaseUrl={apiBaseUrl}
-              accessToken={accessToken}
-              moveLabel="Assign"
-              retrying={retryingId === item.id}
-              onPress={setDetailTarget}
-              onMove={setReassignTarget}
-              onRetry={handleRetry}
-              onDelete={setDeleteTarget}
-            />
-          )}
-          ListEmptyComponent={
-            <EmptyState
-              icon={<Inbox size={22} color={colors.primary} strokeWidth={1.75} />}
-              title="Inbox is clear"
-              description="Any captures queued for AI sorting or left unassigned will appear here for quick organization."
-              actionLabel="Back to Subjects"
-              onAction={() => router.back()}
-            />
-          }
+        <ScrollView
           contentContainerStyle={[
             styles.listContent,
             { paddingBottom: Math.max(insets.bottom, spacing.lg) },
           ]}
-          ItemSeparatorComponent={() => <View style={styles.separator} />}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -240,13 +191,108 @@ export default function UnsortedInboxScreen() {
               tintColor={colors.primary}
             />
           }
-        />
+        >
+          {items.length > 0 || error ? (
+            <View style={styles.headerSection}>
+              {items.length > 0 ? (
+                <Card style={styles.quickCreateCard}>
+                  <Text style={styles.quickLabel}>Quick-create subject</Text>
+                  <View style={styles.quickRow}>
+                    <Input
+                      placeholder="e.g. Calculus II"
+                      value={quickName}
+                      onChangeText={setQuickName}
+                      containerStyle={styles.quickInput}
+                      returnKeyType="done"
+                      onSubmitEditing={handleQuickCreateSubject}
+                    />
+                    <Button
+                      label="Create"
+                      loading={creatingSubject}
+                      disabled={!quickName.trim()}
+                      onPress={handleQuickCreateSubject}
+                      icon={<Plus size={15} color={colors.surface} strokeWidth={1.75} />}
+                    />
+                  </View>
+                </Card>
+              ) : null}
+
+              {error ? (
+                <View style={styles.errorBanner}>
+                  <Text style={styles.errorText}>{error}</Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+
+          {items.length === 0 ? (
+            <EmptyState
+              icon={<Inbox size={22} color={colors.primary} strokeWidth={1.75} />}
+              title="Inbox is clear"
+              description="Any captures queued for AI sorting or left unassigned will appear here for quick organization."
+              actionLabel="Back to Subjects"
+              onAction={() => router.back()}
+            />
+          ) : (
+            <View style={styles.gallerySections}>
+              {photoItems.length > 0 ? (
+                <View style={styles.sectionBlock}>
+                  {docItems.length > 0 ? (
+                    <Text style={styles.sectionLabel}>
+                      Photos ({photoItems.length})
+                    </Text>
+                  ) : null}
+                  <PhotoGrid
+                    items={photoItems}
+                    apiBaseUrl={apiBaseUrl}
+                    accessToken={accessToken}
+                    moveLabel="Assign to subject"
+                    onPress={setDetailTarget}
+                    onMove={setReassignTarget}
+                    onRetry={handleRetry}
+                    onDelete={setDeleteTarget}
+                  />
+                </View>
+              ) : null}
+
+              {docItems.length > 0 ? (
+                <View style={styles.sectionBlock}>
+                  {photoItems.length > 0 ? (
+                    <Text style={styles.sectionLabel}>
+                      Documents ({docItems.length})
+                    </Text>
+                  ) : null}
+                  <View style={styles.docsList}>
+                    {docItems.map((item) => (
+                      <MediaRowCard
+                        key={item.id}
+                        item={item}
+                        apiBaseUrl={apiBaseUrl}
+                        accessToken={accessToken}
+                        moveLabel="Assign"
+                        retrying={retryingId === item.id}
+                        onPress={setDetailTarget}
+                        onMove={setReassignTarget}
+                        onRetry={handleRetry}
+                        onDelete={setDeleteTarget}
+                      />
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+            </View>
+          )}
+        </ScrollView>
       )}
 
       <SubjectPickerSheet
         visible={Boolean(reassignTarget)}
         title="Assign to subject"
-        subtitle={reassignTarget?.fileName}
+        subtitle={
+          reassignTarget && isDocumentMedia(reassignTarget)
+            ? reassignTarget.fileName
+            : undefined
+        }
         subjects={subjects}
         selectedSubjectId={null}
         allowNullOption={false}
@@ -257,15 +303,22 @@ export default function UnsortedInboxScreen() {
       <MediaDetailModal
         visible={Boolean(detailTarget)}
         media={detailTarget}
+        moveLabel="Assign to subject"
         onClose={() => setDetailTarget(null)}
         onRetry={handleRetry}
+        onMove={setReassignTarget}
+        onDelete={setDeleteTarget}
       />
 
       <ConfirmSheet
         visible={Boolean(deleteTarget)}
-        title="Delete capture"
+        title={deleteTarget && !isDocumentMedia(deleteTarget) ? 'Delete photo' : 'Delete file'}
         message={
-          deleteTarget ? `Delete "${deleteTarget.fileName}" permanently?` : ''
+          deleteTarget
+            ? isDocumentMedia(deleteTarget)
+              ? `Delete "${deleteTarget.fileName}" permanently?`
+              : 'Delete this photo permanently?'
+            : ''
         }
         confirmLabel="Delete"
         cancelLabel="Cancel"
@@ -326,6 +379,23 @@ const styles = StyleSheet.create({
   },
   listContent: {
     padding: spacing.md,
+  },
+  gallerySections: {
+    gap: 18,
+  },
+  sectionBlock: {
+    gap: 8,
+  },
+  sectionLabel: {
+    fontFamily: fontFamilies.semibold,
+    fontSize: 12,
+    letterSpacing: 0.3,
+    textTransform: 'uppercase',
+    color: colors.inkMuted,
+    marginLeft: 2,
+  },
+  docsList: {
+    gap: 10,
   },
   headerSection: {
     gap: spacing.md,

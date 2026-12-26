@@ -131,3 +131,44 @@ export type ApiErrorPayload = {
   message?: string;
   quotaType?: QuotaType;
 };
+
+export type ChatCitation = {
+  chunkId: string;
+  mediaId: string;
+  fileName: string;
+  imageUrl: string;
+  similarityScore: number | null;
+  sourceType?: MediaSourceType | null;
+  pageNumber: number | null;
+  blockId: string | null;
+  bbox: [number, number, number, number] | null;
+  croppedImageUrl: string | null;
+};
+
+export type ChatSession = {
+  sessionId: string;
+  subjectId: string | null;
+  title: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ChatHistoryMessage = {
+  messageId: string;
+  role: 'user' | 'assistant';
+  content: string;
+  createdAt: string;
+  citations: ChatCitation[];
+};
+
+export type ChatStreamRequest = {
+  question: string;
+  sessionId?: string | null;
+  subjectId?: string | null;
+};
+
+export type ChatStreamMetadataEvent = {
+  sessionId: string;
+  messageId: string;
+  citations: ChatCitation[];
+};

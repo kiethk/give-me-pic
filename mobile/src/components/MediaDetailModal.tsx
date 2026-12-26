@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,8 +18,11 @@ import {
   Copy,
   ExternalLink,
   FileText,
+  FolderInput,
   Image as ImageIcon,
+  MoreHorizontal,
   RotateCw,
+  Trash2,
   X,
   ZoomIn,
   ZoomOut,
@@ -26,6 +30,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { apiClient } from '../lib/api-client';
 import { getAuthImageHeaders } from '../lib/auth-headers';
+import { formatRelativeTime } from '../lib/format-time';
 import {
   cleanupOldCachedDocs,
   downloadAuthenticatedFile,
@@ -37,7 +42,14 @@ import { listMediaBlocks } from '../lib/media-api';
 import { getMediaStatusBadge, isDocumentMedia } from '../lib/media-filters';
 import { colors, fontFamilies, radii, spacing } from '../theme/tokens';
 import type { MediaBlock, MediaItem } from '../types/api';
-import { AuthenticatedImage, Badge, Button, Card } from './ui';
+import {
+  ActionSheet,
+  type ActionSheetOption,
+  AuthenticatedImage,
+  Badge,
+  Button,
+  Card,
+} from './ui';
 
 function formatReadableBlockText(markdown: string): string {
   return markdown
@@ -50,8 +62,11 @@ function formatReadableBlockText(markdown: string): string {
 export interface MediaDetailModalProps {
   visible: boolean;
   media: MediaItem | null;
+  moveLabel?: string;
   onClose: () => void;
   onRetry?: (media: MediaItem) => void;
+  onMove?: (media: MediaItem) => void;
+  onDelete?: (media: MediaItem) => void;
 }
 
 type DocTab = 'content' | 'figures';
@@ -59,10 +74,14 @@ type DocTab = 'content' | 'figures';
 export function MediaDetailModal({
   visible,
   media,
+  moveLabel = 'Move to subject',
   onClose,
   onRetry,
+  onMove,
+  onDelete,
 }: MediaDetailModalProps) {
   const insets = useSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { apiBaseUrl, accessToken } = useAuth();
   const [blocks, setBlocks] = useState<MediaBlock[]>([]);
   const [loadingBlocks, setLoadingBlocks] = useState(false);
@@ -73,6 +92,9 @@ export function MediaDetailModal({
   const [copiedBlockId, setCopiedBlockId] = useState<string | null>(null);
   const [openingDoc, setOpeningDoc] = useState(false);
   const [openDocError, setOpenDocError] = useState<string | null>(null);
+  const [photoActionsOpen, setPhotoActionsOpen] = useState(false);
+
+  const isDoc = media ? isDocumentMedia(media) : false;
 
   useEffect(() => {
     if (!visible || !media) return;
@@ -81,6 +103,14 @@ export function MediaDetailModal({
     setPhotoStatus('loading');
     setCopiedBlockId(null);
     setOpenDocError(null);
+    setPhotoActionsOpen(false);
+
+    if (!isDoc) {
+      setBlocks([]);
+      setLoadingBlocks(false);
+      setBlocksError(null);
+      return;
+    }
 
     let active = true;
     setLoadingBlocks(true);
@@ -92,7 +122,9 @@ export function MediaDetailModal({
       })
       .catch((err) => {
         if (active) {
-          setBlocksError(err instanceof Error ? err.message : 'Unable to load extracted blocks.');
+          setBlocksError(
+            err instanceof Error ? err.message : 'Unable to load extracted blocks.',
+          );
         }
       })
       .finally(() => {
@@ -102,7 +134,7 @@ export function MediaDetailModal({
     return () => {
       active = false;
     };
-  }, [visible, media?.id, media?.ocrStatus]);
+  }, [visible, media?.id, media?.ocrStatus, isDoc]);
 
   const figureBlocks = useMemo(
     () =>
@@ -133,12 +165,191 @@ export function MediaDetailModal({
     return null;
   }
 
-  const isDoc = isDocumentMedia(media);
   const badge = getMediaStatusBadge(media.ocrStatus, media.embeddingStatus);
   const imageUri = !isDoc && media.url ? apiClient.resolveUrl(media.url) : null;
   const imageHeaders = imageUri
     ? getAuthImageHeaders(imageUri, apiBaseUrl, accessToken)
     : undefined;
+
+  // Full-screen phone gallery lightbox for photos (zero extracted OCR text clutter).
+  if (!isDoc) {
+    const photoActionOptions: ActionSheetOption[] = [];
+    if (badge?.label === 'Failed' && onRetry) {
+      photoActionOptions.push({
+        label: 'Retry processing',
+        icon: <RotateCw size={18} color={colors.primary} strokeWidth={1.75} />,
+        onPress: () => onRetry(media),
+      });
+    }
+    if (onMove) {
+      photoActionOptions.push({
+        label: moveLabel,
+        icon: <FolderInput size={18} color={colors.primary} strokeWidth={1.75} />,
+        onPress: () => {
+          onClose();
+          onMove(media);
+        },
+      });
+    }
+    if (onDelete) {
+      photoActionOptions.push({
+        label: 'Delete photo',
+        icon: <Trash2 size={18} color={colors.danger} strokeWidth={1.75} />,
+        destructive: true,
+        onPress: () => {
+          onClose();
+          onDelete(media);
+        },
+      });
+    }
+
+    const fitWidth = Math.max(280, windowWidth);
+    const fitHeight = Math.max(320, windowHeight - insets.top - insets.bottom - 120);
+
+    return (
+      <Modal
+        visible={visible}
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={onClose}
+      >
+        <View style={styles.lightboxRoot}>
+          <ScrollView
+            horizontal
+            scrollEnabled={zoomed}
+            maximumZoomScale={4}
+            minimumZoomScale={1}
+            showsHorizontalScrollIndicator={false}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.lightboxScrollContent}
+          >
+            <Pressable
+              accessibilityLabel={zoomed ? 'Fit photo to screen' : 'Zoom in photo'}
+              onPress={() => {
+                if (photoStatus === 'loaded') {
+                  setZoomed((prev) => !prev);
+                }
+              }}
+              style={styles.lightboxPressArea}
+            >
+              {imageUri ? (
+                <AuthenticatedImage
+                  uri={imageUri}
+                  headers={imageHeaders}
+                  style={
+                    zoomed
+                      ? { width: fitWidth * 2, height: fitHeight * 1.5, backgroundColor: '#000000' }
+                      : { width: fitWidth, height: fitHeight, backgroundColor: '#000000' }
+                  }
+                  resizeMode="contain"
+                  fallbackIconSize={32}
+                  onLoadStatusChange={setPhotoStatus}
+                />
+              ) : null}
+            </Pressable>
+          </ScrollView>
+
+          <View
+            pointerEvents="box-none"
+            style={[styles.lightboxTopBar, { paddingTop: Math.max(insets.top, 12) + 4 }]}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close photo"
+              hitSlop={10}
+              onPress={onClose}
+              style={({ pressed }) => [
+                styles.lightboxCircleBtn,
+                pressed && styles.lightboxCircleBtnPressed,
+              ]}
+            >
+              <X size={20} color="#ffffff" strokeWidth={2} />
+            </Pressable>
+
+            <Text style={styles.lightboxDate}>
+              {formatRelativeTime(media.createdAt)}
+            </Text>
+
+            {photoActionOptions.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Photo options"
+                hitSlop={10}
+                onPress={() => setPhotoActionsOpen(true)}
+                style={({ pressed }) => [
+                  styles.lightboxCircleBtn,
+                  pressed && styles.lightboxCircleBtnPressed,
+                ]}
+              >
+                <MoreHorizontal size={20} color="#ffffff" strokeWidth={2} />
+              </Pressable>
+            ) : (
+              <View style={styles.lightboxSpacer} />
+            )}
+          </View>
+
+          <View
+            pointerEvents="box-none"
+            style={[
+              styles.lightboxBottomBar,
+              { paddingBottom: Math.max(insets.bottom, 16) + 8 },
+            ]}
+          >
+            {badge?.label === 'Failed' ? (
+              <View style={styles.lightboxErrorBanner}>
+                <AlertTriangle size={16} color="#fecaca" strokeWidth={2} />
+                <Text numberOfLines={2} style={styles.lightboxErrorText}>
+                  {media.ocrError || media.embeddingError || 'Processing failed.'}
+                </Text>
+                {onRetry ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => onRetry(media)}
+                    style={styles.lightboxRetryBtn}
+                  >
+                    <RotateCw size={14} color="#ffffff" strokeWidth={2} />
+                    <Text style={styles.lightboxRetryText}>Retry</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : badge ? (
+              <View style={styles.lightboxStatusPill}>
+                <ActivityIndicator size="small" color="#ffffff" />
+                <Text style={styles.lightboxStatusText}>{badge.label}...</Text>
+              </View>
+            ) : null}
+
+            {photoStatus === 'loaded' ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setZoomed((prev) => !prev)}
+                style={({ pressed }) => [
+                  styles.lightboxZoomPill,
+                  pressed && styles.lightboxCircleBtnPressed,
+                ]}
+              >
+                {zoomed ? (
+                  <ZoomOut size={16} color="#ffffff" strokeWidth={1.75} />
+                ) : (
+                  <ZoomIn size={16} color="#ffffff" strokeWidth={1.75} />
+                )}
+                <Text style={styles.lightboxZoomText}>
+                  {zoomed ? 'Fit screen' : 'Zoom in'}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+
+          <ActionSheet
+            visible={photoActionsOpen}
+            title="Photo options"
+            options={photoActionOptions}
+            onClose={() => setPhotoActionsOpen(false)}
+          />
+        </View>
+      </Modal>
+    );
+  }
 
   const handleOpenFullDocument = async () => {
     setOpeningDoc(true);
@@ -153,7 +364,13 @@ export function MediaDetailModal({
         : `/api/media/${media.id}/file?download=true`;
 
       if (Platform.OS === 'web') {
-        await openAuthenticatedFileOnWeb(downloadPath, media.fileName, mimeType);
+        const preferDownload = media.sourceType !== 'pdf';
+        await openAuthenticatedFileOnWeb(
+          downloadPath,
+          media.fileName,
+          mimeType,
+          preferDownload,
+        );
         return;
       }
 
@@ -267,11 +484,6 @@ export function MediaDetailModal({
         ? `Slide ${block.pageNumber}`
         : `Page ${block.pageNumber}`;
 
-    const handleCopyBlock = () => {
-      if (!block.contentMarkdown) return;
-      void handleCopyText(block.id, block.contentMarkdown);
-    };
-
     return (
       <Card key={block.id} style={styles.blockCard}>
         <View style={styles.blockHeader}>
@@ -287,7 +499,7 @@ export function MediaDetailModal({
               accessibilityRole="button"
               accessibilityLabel="Copy extracted text"
               hitSlop={8}
-              onPress={() => void handleCopyBlock()}
+              onPress={() => void handleCopyText(block.id, block.contentMarkdown)}
               style={styles.copyBtn}
             >
               {copiedBlockId === block.id ? (
@@ -341,7 +553,7 @@ export function MediaDetailModal({
             </Text>
             <View style={styles.headerSubRow}>
               <Text style={styles.headerType}>
-                {(media.sourceType ?? 'image').toUpperCase()}
+                {(media.sourceType ?? 'doc').toUpperCase()}
               </Text>
               {badge ? <Badge label={badge.label} variant={badge.variant} dot /> : null}
             </View>
@@ -400,109 +612,63 @@ export function MediaDetailModal({
             </View>
           ) : null}
 
-          {!isDoc && imageUri ? (
-            <Card noPadding style={styles.photoViewerCard}>
-              <ScrollView
-                horizontal={zoomed}
-                maximumZoomScale={3}
-                minimumZoomScale={1}
-                showsHorizontalScrollIndicator={zoomed}
-                style={zoomed ? styles.zoomScrollExpanded : undefined}
-                contentContainerStyle={
-                  zoomed ? styles.zoomContainerExpanded : styles.zoomContainer
-                }
+          <View style={styles.docActions}>
+            <Button
+              label="Open Full Document"
+              loading={openingDoc}
+              fullWidth
+              onPress={handleOpenFullDocument}
+              icon={<ExternalLink size={16} color={colors.surface} strokeWidth={1.75} />}
+            />
+            {openDocError ? <Text style={styles.openDocError}>{openDocError}</Text> : null}
+
+            <View style={styles.segmentedTabs}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setDocTab('content')}
+                style={[
+                  styles.segmentBtn,
+                  docTab === 'content' && styles.segmentBtnActive,
+                ]}
               >
-                <AuthenticatedImage
-                  uri={imageUri}
-                  headers={imageHeaders}
-                  style={zoomed ? styles.photoZoomed : styles.photoFit}
-                  resizeMode="contain"
-                  fallbackIconSize={28}
-                  onLoadStatusChange={setPhotoStatus}
+                <FileText
+                  size={15}
+                  color={docTab === 'content' ? colors.primary : colors.inkSecondary}
+                  strokeWidth={1.75}
                 />
-              </ScrollView>
-              {photoStatus === 'loaded' ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setZoomed((prev) => !prev)}
-                  style={styles.zoomToggleBtn}
-                >
-                  {zoomed ? (
-                    <ZoomOut size={16} color={colors.ink} strokeWidth={1.75} />
-                  ) : (
-                    <ZoomIn size={16} color={colors.ink} strokeWidth={1.75} />
-                  )}
-                  <Text style={styles.zoomToggleText}>
-                    {zoomed ? 'Fit screen' : 'Zoom in'}
-                  </Text>
-                </Pressable>
-              ) : null}
-            </Card>
-          ) : null}
-
-          {isDoc ? (
-            <View style={styles.docActions}>
-              <Button
-                label="Open Full Document"
-                loading={openingDoc}
-                fullWidth
-                onPress={handleOpenFullDocument}
-                icon={<ExternalLink size={16} color={colors.surface} strokeWidth={1.75} />}
-              />
-              {openDocError ? <Text style={styles.openDocError}>{openDocError}</Text> : null}
-
-              <View style={styles.segmentedTabs}>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setDocTab('content')}
+                <Text
                   style={[
-                    styles.segmentBtn,
-                    docTab === 'content' && styles.segmentBtnActive,
+                    styles.segmentText,
+                    docTab === 'content' && styles.segmentTextActive,
                   ]}
                 >
-                  <FileText
-                    size={15}
-                    color={docTab === 'content' ? colors.primary : colors.inkSecondary}
-                    strokeWidth={1.75}
-                  />
-                  <Text
-                    style={[
-                      styles.segmentText,
-                      docTab === 'content' && styles.segmentTextActive,
-                    ]}
-                  >
-                    Content ({pageGroups.length})
-                  </Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setDocTab('figures')}
+                  Content ({pageGroups.length})
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setDocTab('figures')}
+                style={[
+                  styles.segmentBtn,
+                  docTab === 'figures' && styles.segmentBtnActive,
+                ]}
+              >
+                <ImageIcon
+                  size={15}
+                  color={docTab === 'figures' ? colors.primary : colors.inkSecondary}
+                  strokeWidth={1.75}
+                />
+                <Text
                   style={[
-                    styles.segmentBtn,
-                    docTab === 'figures' && styles.segmentBtnActive,
+                    styles.segmentText,
+                    docTab === 'figures' && styles.segmentTextActive,
                   ]}
                 >
-                  <ImageIcon
-                    size={15}
-                    color={docTab === 'figures' ? colors.primary : colors.inkSecondary}
-                    strokeWidth={1.75}
-                  />
-                  <Text
-                    style={[
-                      styles.segmentText,
-                      docTab === 'figures' && styles.segmentTextActive,
-                    ]}
-                  >
-                    Figures ({figureBlocks.length})
-                  </Text>
-                </Pressable>
-              </View>
+                  Figures ({figureBlocks.length})
+                </Text>
+              </Pressable>
             </View>
-          ) : (
-            <Text style={styles.sectionTitle}>
-              Extracted content ({blocks.length})
-            </Text>
-          )}
+          </View>
 
           {loadingBlocks ? (
             <View style={styles.loadingRow}>
@@ -513,10 +679,10 @@ export function MediaDetailModal({
             <Card>
               <Text style={styles.dangerBody}>{blocksError}</Text>
             </Card>
-          ) : (isDoc && docTab === 'figures' ? figureBlocks : blocks).length === 0 ? (
+          ) : (docTab === 'figures' ? figureBlocks : blocks).length === 0 ? (
             <Card>
               <Text style={styles.emptyText}>
-                {isDoc && docTab === 'figures'
+                {docTab === 'figures'
                   ? 'No extracted figure crops found in this document.'
                   : badge
                     ? 'Content blocks will appear once OCR completes.'
@@ -525,11 +691,9 @@ export function MediaDetailModal({
             </Card>
           ) : (
             <View style={styles.blocksList}>
-              {isDoc && docTab === 'content'
+              {docTab === 'content'
                 ? pageGroups.map(renderPageGroupCard)
-                : (isDoc && docTab === 'figures' ? figureBlocks : blocks).map(
-                    renderBlockCard,
-                  )}
+                : figureBlocks.map(renderBlockCard)}
             </View>
           )}
         </ScrollView>
@@ -539,6 +703,123 @@ export function MediaDetailModal({
 }
 
 const styles = StyleSheet.create({
+  lightboxRoot: {
+    flex: 1,
+    backgroundColor: '#000000',
+  },
+  lightboxScrollContent: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lightboxPressArea: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lightboxTopBar: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.md,
+    paddingBottom: 12,
+  },
+  lightboxCircleBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: radii.full,
+    backgroundColor: 'rgba(17, 28, 45, 0.72)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lightboxCircleBtnPressed: {
+    backgroundColor: 'rgba(17, 28, 45, 0.92)',
+  },
+  lightboxSpacer: {
+    width: 40,
+    height: 40,
+  },
+  lightboxDate: {
+    fontFamily: fontFamilies.mono,
+    fontSize: 13,
+    fontVariant: ['tabular-nums'],
+    color: 'rgba(255, 255, 255, 0.88)',
+    backgroundColor: 'rgba(17, 28, 45, 0.55)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radii.full,
+    overflow: 'hidden',
+  },
+  lightboxBottomBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: spacing.md,
+  },
+  lightboxErrorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    width: '100%',
+    backgroundColor: 'rgba(153, 27, 27, 0.92)',
+    borderRadius: radii.lg,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  lightboxErrorText: {
+    flex: 1,
+    fontFamily: fontFamilies.medium,
+    fontSize: 12,
+    color: '#ffffff',
+  },
+  lightboxRetryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radii.full,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  lightboxRetryText: {
+    fontFamily: fontFamilies.semibold,
+    fontSize: 12,
+    color: '#ffffff',
+  },
+  lightboxStatusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: 'rgba(17, 28, 45, 0.78)',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: radii.full,
+  },
+  lightboxStatusText: {
+    fontFamily: fontFamilies.medium,
+    fontSize: 13,
+    color: '#ffffff',
+  },
+  lightboxZoomPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(17, 28, 45, 0.75)',
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: radii.full,
+  },
+  lightboxZoomText: {
+    fontFamily: fontFamilies.medium,
+    fontSize: 13,
+    color: '#ffffff',
+  },
   container: {
     flex: 1,
     backgroundColor: colors.canvas,
@@ -632,47 +913,6 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     color: colors.dangerInk,
   },
-  photoViewerCard: {
-    overflow: 'hidden',
-    backgroundColor: colors.surface,
-  },
-  zoomScrollExpanded: {
-    backgroundColor: '#0f172a',
-  },
-  zoomContainer: {
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  zoomContainerExpanded: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  photoFit: {
-    width: '100%',
-    height: 300,
-    backgroundColor: colors.surfaceSubtle,
-  },
-  photoZoomed: {
-    width: 640,
-    height: 460,
-    backgroundColor: '#0f172a',
-  },
-  zoomToggleBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 10,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  zoomToggleText: {
-    fontFamily: fontFamilies.medium,
-    fontSize: 13,
-    color: colors.ink,
-  },
   docActions: {
     gap: spacing.sm,
   },
@@ -710,11 +950,6 @@ const styles = StyleSheet.create({
   segmentTextActive: {
     fontFamily: fontFamilies.semibold,
     color: colors.primary,
-  },
-  sectionTitle: {
-    fontFamily: fontFamilies.semibold,
-    fontSize: 15,
-    color: colors.ink,
   },
   loadingRow: {
     flexDirection: 'row',

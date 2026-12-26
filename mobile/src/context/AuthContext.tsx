@@ -14,6 +14,7 @@ import {
   logoutRequest,
   registerRequest,
 } from '../lib/auth-api';
+import { clearCachedAuthenticatedImages } from '../lib/fs-auth';
 import { getRuntimeApiBaseUrlResolution } from '../lib/runtime-env';
 import type { UserProfile } from '../types/api';
 
@@ -51,6 +52,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     setOnSessionInvalidatedListener(() => {
+      void clearCachedAuthenticatedImages();
       setUser(null);
       setAccessToken(null);
     });
@@ -167,6 +169,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const { refreshToken } = await getStoredTokens();
     // Bump authGeneration & wipe SecureStore first so any in-flight refresh cannot resurrect session.
     await clearSessionTokens();
+    void clearCachedAuthenticatedImages();
     setUser(null);
     setAccessToken(null);
 

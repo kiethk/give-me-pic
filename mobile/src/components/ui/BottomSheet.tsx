@@ -62,8 +62,8 @@ export function BottomSheet({
           {title ? (
             <View style={styles.header}>
               <View style={styles.headerText}>
-                <Text style={styles.title}>{title}</Text>
-                {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+                <Text numberOfLines={1} style={styles.title}>{title}</Text>
+                {subtitle ? <Text numberOfLines={1} style={styles.subtitle}>{subtitle}</Text> : null}
               </View>
               <Pressable
                 accessibilityRole="button"

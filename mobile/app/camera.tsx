@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -7,7 +7,13 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CameraView, type FlashMode, useCameraPermissions } from 'expo-camera';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import {
+  CameraView,
+  type CameraOrientation,
+  type FlashMode,
+  useCameraPermissions,
+} from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import {
@@ -23,6 +29,29 @@ import { resolveFileSizeBytes } from '../src/lib/media-picker';
 import { colors, fontFamilies, radii, spacing } from '../src/theme/tokens';
 
 const FLASH_CYCLE: FlashMode[] = ['off', 'on', 'auto'];
+const MAX_CAMERA_ZOOM = 0.75;
+const ZOOM_PRESETS = [
+  { label: '1×', value: 0 },
+  { label: '2×', value: 0.12 },
+  { label: '3×', value: 0.25 },
+] as const;
+
+function clampZoom(value: number): number {
+  return Math.min(MAX_CAMERA_ZOOM, Math.max(0, value));
+}
+
+function orientationToDegrees(orientation: CameraOrientation): string {
+  switch (orientation) {
+    case 'landscapeLeft':
+      return '90deg';
+    case 'landscapeRight':
+      return '-90deg';
+    case 'portraitUpsideDown':
+      return '180deg';
+    default:
+      return '0deg';
+  }
+}
 
 export default function CameraCaptureScreen() {
   const router = useRouter();
@@ -33,9 +62,43 @@ export default function CameraCaptureScreen() {
 
   const [cameraReady, setCameraReady] = useState(false);
   const [flash, setFlash] = useState<FlashMode>('off');
+  const [zoom, setZoom] = useState(0);
+  const [deviceOrientation, setDeviceOrientation] =
+    useState<CameraOrientation>('portrait');
   const [capturing, setCapturing] = useState(false);
   const [capturedCount, setCapturedCount] = useState(0);
   const [captureError, setCaptureError] = useState<string | null>(null);
+
+  const zoomRef = useRef(0);
+  zoomRef.current = zoom;
+  const pinchBaseZoomRef = useRef(0);
+
+  const pinchGesture = useMemo(
+    () =>
+      Gesture.Pinch()
+        .runOnJS(true)
+        .onBegin(() => {
+          pinchBaseZoomRef.current = zoomRef.current;
+        })
+        .onUpdate((event) => {
+          const safeScale = Math.max(0.25, event.scale);
+          const nextZoom = clampZoom(
+            pinchBaseZoomRef.current + Math.log2(safeScale) * 0.16,
+          );
+          setZoom(nextZoom);
+        }),
+    [],
+  );
+
+  const hudRotateStyle = useMemo(
+    () => ({ transform: [{ rotate: orientationToDegrees(deviceOrientation) }] }),
+    [deviceOrientation],
+  );
+
+  const handleSelectZoomPreset = (value: number) => {
+    void Haptics.selectionAsync().catch(() => {});
+    setZoom(value);
+  };
 
   const cycleFlash = () => {
     const nextIndex = (FLASH_CYCLE.indexOf(flash) + 1) % FLASH_CYCLE.length;
@@ -125,13 +188,22 @@ export default function CameraCaptureScreen() {
 
   return (
     <View style={styles.root}>
-      <CameraView
-        ref={cameraRef}
-        facing="back"
-        flash={flash}
-        onCameraReady={() => setCameraReady(true)}
-        style={StyleSheet.absoluteFill}
-      />
+      <GestureDetector gesture={pinchGesture}>
+        <View style={StyleSheet.absoluteFill}>
+          <CameraView
+            ref={cameraRef}
+            facing="back"
+            flash={flash}
+            zoom={zoom}
+            responsiveOrientationWhenOrientationLocked
+            onResponsiveOrientationChanged={({ orientation }) =>
+              setDeviceOrientation(orientation)
+            }
+            onCameraReady={() => setCameraReady(true)}
+            style={StyleSheet.absoluteFill}
+          />
+        </View>
+      </GestureDetector>
 
       <View
         pointerEvents="box-none"
@@ -148,7 +220,11 @@ export default function CameraCaptureScreen() {
             accessibilityRole="button"
             accessibilityLabel="Back"
             onPress={() => router.back()}
-            style={({ pressed }) => [styles.hudBtn, pressed && styles.hudBtnPressed]}
+            style={({ pressed }) => [
+              styles.hudBtn,
+              hudRotateStyle,
+              pressed && styles.hudBtnPressed,
+            ]}
           >
             <ArrowLeft size={20} color={colors.surface} strokeWidth={1.75} />
           </Pressable>
@@ -158,7 +234,11 @@ export default function CameraCaptureScreen() {
               accessibilityRole="button"
               accessibilityLabel={`Flash ${flash}`}
               onPress={cycleFlash}
-              style={({ pressed }) => [styles.flashPill, pressed && styles.hudBtnPressed]}
+              style={({ pressed }) => [
+                styles.flashPill,
+                hudRotateStyle,
+                pressed && styles.hudBtnPressed,
+              ]}
             >
               {flash === 'off' ? (
                 <ZapOff size={16} color={colors.surface} strokeWidth={1.75} />
@@ -174,7 +254,11 @@ export default function CameraCaptureScreen() {
               <Pressable
                 accessibilityRole="button"
                 onPress={() => router.replace('/upload')}
-                style={({ pressed }) => [styles.counterPill, pressed && styles.counterPillPressed]}
+                style={({ pressed }) => [
+                  styles.counterPill,
+                  hudRotateStyle,
+                  pressed && styles.counterPillPressed,
+                ]}
               >
                 <Text style={styles.counterText}>{capturedCount}</Text>
                 <Check size={15} color={colors.surface} strokeWidth={1.75} />
@@ -194,8 +278,37 @@ export default function CameraCaptureScreen() {
             </Pressable>
           ) : null}
 
+          <View style={styles.zoomBar}>
+            {ZOOM_PRESETS.map((preset) => {
+              const isActive = Math.abs(zoom - preset.value) < 0.04;
+              return (
+                <Pressable
+                  key={preset.label}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Zoom ${preset.label}`}
+                  onPress={() => handleSelectZoomPreset(preset.value)}
+                  style={({ pressed }) => [
+                    styles.zoomPill,
+                    isActive && styles.zoomPillActive,
+                    hudRotateStyle,
+                    pressed && styles.hudBtnPressed,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.zoomPillText,
+                      isActive && styles.zoomPillTextActive,
+                    ]}
+                  >
+                    {preset.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
           <View style={styles.modeBanner}>
-            <Text style={styles.modeText}>Tap shutter to capture &amp; upload</Text>
+            <Text style={styles.modeText}>Pinch to zoom, rotate phone for landscape</Text>
           </View>
 
           <View style={styles.shutterRow}>
@@ -325,6 +438,34 @@ const styles = StyleSheet.create({
   bottomControls: {
     gap: spacing.md,
     alignItems: 'center',
+  },
+  zoomBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: radii.full,
+    backgroundColor: 'rgba(17, 28, 45, 0.65)',
+  },
+  zoomPill: {
+    width: 38,
+    height: 38,
+    borderRadius: radii.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  zoomPillActive: {
+    backgroundColor: colors.primary,
+  },
+  zoomPillText: {
+    fontFamily: fontFamilies.monoBold,
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
+    color: colors.surface,
+  },
+  zoomPillTextActive: {
+    color: colors.surface,
   },
   errorPill: {
     backgroundColor: 'rgba(220, 38, 38, 0.9)',

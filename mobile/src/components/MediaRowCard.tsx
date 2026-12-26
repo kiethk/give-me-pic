@@ -54,7 +54,6 @@ export function MediaRowCard({
   if (onMove) {
     sheetOptions.push({
       label: moveLabel,
-      subtitle: 'Change which subject this file belongs to',
       icon: <FolderInput size={18} color={colors.primary} strokeWidth={1.75} />,
       onPress: () => onMove(item),
     });
@@ -62,7 +61,6 @@ export function MediaRowCard({
   if (onDelete) {
     sheetOptions.push({
       label: 'Delete file',
-      subtitle: 'Remove permanently from your library',
       icon: <Trash2 size={18} color={colors.danger} strokeWidth={1.75} />,
       destructive: true,
       onPress: () => onDelete(item),

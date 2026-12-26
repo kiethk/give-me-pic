@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -15,6 +14,7 @@ import { ArrowLeft, Camera, FolderOpen, Pencil, UploadCloud } from 'lucide-react
 import { CaptureSheet } from '../../src/components/CaptureSheet';
 import { MediaDetailModal } from '../../src/components/MediaDetailModal';
 import { MediaRowCard } from '../../src/components/MediaRowCard';
+import { PhotoGrid } from '../../src/components/PhotoGrid';
 import { SubjectFormModal } from '../../src/components/SubjectFormModal';
 import { SubjectPickerSheet } from '../../src/components/SubjectPickerSheet';
 import { Badge, ConfirmSheet, EmptyState } from '../../src/components/ui';
@@ -28,6 +28,7 @@ import {
 } from '../../src/lib/media-api';
 import {
   filterMediaItems,
+  isDocumentMedia,
   isMediaProcessing,
   type MediaFilterKey,
 } from '../../src/lib/media-filters';
@@ -115,6 +116,16 @@ export default function SubjectDetailScreen() {
   const filteredMedia = useMemo(
     () => filterMediaItems(media, filter),
     [filter, media],
+  );
+
+  const photoItems = useMemo(
+    () => filteredMedia.filter((item) => !isDocumentMedia(item)),
+    [filteredMedia],
+  );
+
+  const docItems = useMemo(
+    () => filteredMedia.filter((item) => isDocumentMedia(item)),
+    [filteredMedia],
   );
 
   const handleMove = async (targetSubjectId: string | null) => {
@@ -250,30 +261,26 @@ export default function SubjectDetailScreen() {
           <ActivityIndicator size="large" color={colors.primary} />
         </View>
       ) : (
-        <FlatList
-          data={filteredMedia}
-          keyExtractor={(item) => item.id}
-          ListHeaderComponent={
-            error ? (
-              <View style={styles.errorBanner}>
-                <Text style={styles.errorText}>{error}</Text>
-              </View>
-            ) : undefined
-          }
-          renderItem={({ item }) => (
-            <MediaRowCard
-              item={item}
-              apiBaseUrl={apiBaseUrl}
-              accessToken={accessToken}
-              moveLabel="Move"
-              retrying={retryingId === item.id}
-              onPress={setDetailTarget}
-              onMove={setMoveTarget}
-              onRetry={handleRetry}
-              onDelete={setDeleteTarget}
+        <ScrollView
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: Math.max(insets.bottom, spacing.lg) },
+          ]}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => loadData(true)}
+              tintColor={colors.primary}
             />
-          )}
-          ListEmptyComponent={
+          }
+        >
+          {error ? (
+            <View style={styles.errorBanner}>
+              <Text style={styles.errorText}>{error}</Text>
+            </View>
+          ) : null}
+
+          {filteredMedia.length === 0 ? (
             <EmptyState
               icon={
                 filter === 'all' ? (
@@ -295,20 +302,56 @@ export default function SubjectDetailScreen() {
                   : () => setFilter('all')
               }
             />
-          }
-          contentContainerStyle={[
-            styles.listContent,
-            { paddingBottom: Math.max(insets.bottom, spacing.lg) },
-          ]}
-          ItemSeparatorComponent={() => <View style={styles.separator} />}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => loadData(true)}
-              tintColor={colors.primary}
-            />
-          }
-        />
+          ) : (
+            <View style={styles.gallerySections}>
+              {photoItems.length > 0 ? (
+                <View style={styles.sectionBlock}>
+                  {docItems.length > 0 ? (
+                    <Text style={styles.sectionLabel}>
+                      Photos ({photoItems.length})
+                    </Text>
+                  ) : null}
+                  <PhotoGrid
+                    items={photoItems}
+                    apiBaseUrl={apiBaseUrl}
+                    accessToken={accessToken}
+                    moveLabel="Move to subject"
+                    onPress={setDetailTarget}
+                    onMove={setMoveTarget}
+                    onRetry={handleRetry}
+                    onDelete={setDeleteTarget}
+                  />
+                </View>
+              ) : null}
+
+              {docItems.length > 0 ? (
+                <View style={styles.sectionBlock}>
+                  {photoItems.length > 0 ? (
+                    <Text style={styles.sectionLabel}>
+                      Documents ({docItems.length})
+                    </Text>
+                  ) : null}
+                  <View style={styles.docsList}>
+                    {docItems.map((item) => (
+                      <MediaRowCard
+                        key={item.id}
+                        item={item}
+                        apiBaseUrl={apiBaseUrl}
+                        accessToken={accessToken}
+                        moveLabel="Move"
+                        retrying={retryingId === item.id}
+                        onPress={setDetailTarget}
+                        onMove={setMoveTarget}
+                        onRetry={handleRetry}
+                        onDelete={setDeleteTarget}
+                      />
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+            </View>
+          )}
+        </ScrollView>
       )}
 
       <CaptureSheet
@@ -326,7 +369,9 @@ export default function SubjectDetailScreen() {
       <SubjectPickerSheet
         visible={Boolean(moveTarget)}
         title="Move to subject"
-        subtitle={moveTarget?.fileName}
+        subtitle={
+          moveTarget && isDocumentMedia(moveTarget) ? moveTarget.fileName : undefined
+        }
         subjects={subjects}
         selectedSubjectId={moveTarget?.subjectId ?? null}
         allowNullOption
@@ -339,15 +384,22 @@ export default function SubjectDetailScreen() {
       <MediaDetailModal
         visible={Boolean(detailTarget)}
         media={detailTarget}
+        moveLabel="Move to subject"
         onClose={() => setDetailTarget(null)}
         onRetry={handleRetry}
+        onMove={setMoveTarget}
+        onDelete={setDeleteTarget}
       />
 
       <ConfirmSheet
         visible={Boolean(deleteTarget)}
-        title="Delete file"
+        title={deleteTarget && !isDocumentMedia(deleteTarget) ? 'Delete photo' : 'Delete file'}
         message={
-          deleteTarget ? `Delete "${deleteTarget.fileName}" permanently?` : ''
+          deleteTarget
+            ? isDocumentMedia(deleteTarget)
+              ? `Delete "${deleteTarget.fileName}" permanently?`
+              : 'Delete this photo permanently?'
+            : ''
         }
         confirmLabel="Delete"
         cancelLabel="Cancel"
@@ -404,6 +456,7 @@ const styles = StyleSheet.create({
   },
   topBarCopy: {
     flex: 1,
+    minWidth: 0,
     gap: 4,
   },
   topBarTitle: {
@@ -412,11 +465,13 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   topBarMeta: {
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
   },
   monoCount: {
+    flexShrink: 0,
     fontFamily: fontFamilies.mono,
     fontSize: 12,
     fontVariant: ['tabular-nums'],
@@ -460,6 +515,23 @@ const styles = StyleSheet.create({
   },
   listContent: {
     padding: spacing.md,
+  },
+  gallerySections: {
+    gap: 18,
+  },
+  sectionBlock: {
+    gap: 8,
+  },
+  sectionLabel: {
+    fontFamily: fontFamilies.semibold,
+    fontSize: 12,
+    letterSpacing: 0.3,
+    textTransform: 'uppercase',
+    color: colors.inkMuted,
+    marginLeft: 2,
+  },
+  docsList: {
+    gap: 10,
   },
   errorBanner: {
     backgroundColor: colors.dangerSoft,

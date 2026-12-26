@@ -378,7 +378,9 @@ export function CaptureSheet({
                       {subject.name}
                     </Text>
                     {subject.semester ? (
-                      <Text style={styles.subjectSub}>{subject.semester}</Text>
+                      <Text numberOfLines={1} style={styles.subjectSub}>
+                        {subject.semester}
+                      </Text>
                     ) : null}
                   </View>
                   {selected ? (

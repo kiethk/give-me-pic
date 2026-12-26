@@ -318,20 +318,17 @@ export default function SubjectsScreen() {
       <ActionSheet
         visible={Boolean(actionSubject)}
         title={actionSubject?.name ?? 'Subject'}
-        subtitle={actionSubject?.semester ?? undefined}
         onClose={() => setActionSubject(null)}
         options={
           actionSubject
             ? [
                 {
                   label: 'Edit details',
-                  subtitle: 'Rename or update semester & description',
                   icon: <Pencil size={18} color={colors.primary} strokeWidth={1.75} />,
                   onPress: () => handleOpenEdit(actionSubject),
                 },
                 {
                   label: 'Archive subject',
-                  subtitle: 'Hide from list while keeping uploaded notes',
                   icon: <Archive size={18} color={colors.danger} strokeWidth={1.75} />,
                   destructive: true,
                   onPress: () => setArchiveTarget(actionSubject),
@@ -494,6 +491,7 @@ const styles = StyleSheet.create({
   },
   subjectBody: {
     flex: 1,
+    minWidth: 0,
     paddingLeft: 16,
     paddingRight: 8,
     paddingVertical: 14,
@@ -530,17 +528,21 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   metaLeft: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
   },
   monoCount: {
+    flexShrink: 0,
     fontFamily: fontFamilies.mono,
     fontSize: 11,
     fontVariant: ['tabular-nums'],
     color: colors.inkSecondary,
   },
   monoTime: {
+    flexShrink: 0,
     fontFamily: fontFamilies.mono,
     fontSize: 11,
     fontVariant: ['tabular-nums'],
