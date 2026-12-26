@@ -36,6 +36,74 @@ import { archiveSubject, listSubjects } from '../../src/lib/subjects-api';
 import { colors, fontFamilies, radii, spacing } from '../../src/theme/tokens';
 import type { Subject } from '../../src/types/api';
 
+interface SubjectCardProps {
+  subject: Subject;
+  itemCount: number;
+  onOpen: (id: string) => void;
+  onOpenActions: (subject: Subject) => void;
+}
+
+const SubjectCard = React.memo(function SubjectCard({
+  subject,
+  itemCount,
+  onOpen,
+  onOpenActions,
+}: SubjectCardProps) {
+  const semester = subject.semester?.trim() ?? '';
+  const hasSemester = semester.length > 0;
+
+  return (
+    <Card noPadding style={styles.subjectCard}>
+      <View style={styles.subjectContainer}>
+        <Pressable
+          accessibilityRole="button"
+          android_ripple={{ color: 'rgba(0, 80, 203, 0.06)' }}
+          onPress={() => onOpen(subject.id)}
+          style={({ pressed }) => [styles.subjectBody, pressed && styles.cardPressed]}
+        >
+          {hasSemester ? (
+            <Text numberOfLines={1} style={styles.subjectSemester}>
+              {semester}
+            </Text>
+          ) : null}
+
+          <Text
+            numberOfLines={2}
+            style={[
+              styles.subjectName,
+              hasSemester ? styles.subjectNameWithEyebrow : styles.subjectNameTop,
+            ]}
+          >
+            {subject.name}
+          </Text>
+
+          {subject.description ? (
+            <Text numberOfLines={2} style={styles.subjectDesc}>
+              {subject.description}
+            </Text>
+          ) : null}
+
+          <View style={styles.subjectFooter}>
+            <Text style={styles.footerCount}>
+              {`${itemCount} ${itemCount === 1 ? 'item' : 'items'}`}
+            </Text>
+            <Text style={styles.footerTime}>{formatRelativeTime(subject.updatedAt)}</Text>
+          </View>
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`More actions for ${subject.name}`}
+          onPress={() => onOpenActions(subject)}
+          style={({ pressed }) => [styles.moreBtn, pressed && styles.cardPressed]}
+        >
+          <MoreHorizontal size={18} color={colors.inkMuted} strokeWidth={1.75} />
+        </Pressable>
+      </View>
+    </Card>
+  );
+});
+
 export default function SubjectsScreen() {
   const router = useRouter();
   const { user } = useAuth();
@@ -130,9 +198,16 @@ export default function SubjectsScreen() {
     }
   };
 
-  const handleOpenSubjectActions = (subject: Subject) => {
+  const handleOpenSubject = useCallback(
+    (id: string) => {
+      router.push(`/subjects/${id}`);
+    },
+    [router],
+  );
+
+  const handleOpenSubjectActions = useCallback((subject: Subject) => {
     setActionSubject(subject);
-  };
+  }, []);
 
   const handleSubjectSaved = (saved: Subject) => {
     setSubjects((prev) => {
@@ -223,49 +298,16 @@ export default function SubjectsScreen() {
     </View>
   );
 
-  const renderSubjectCard = ({ item }: { item: Subject }) => (
-    <Card noPadding style={styles.subjectCard}>
-      <View style={styles.subjectRow}>
-        <Pressable
-          accessibilityRole="button"
-          android_ripple={{ color: 'rgba(0, 80, 203, 0.06)' }}
-          onPress={() => router.push(`/subjects/${item.id}`)}
-          style={({ pressed }) => [styles.subjectBody, pressed && styles.cardPressed]}
-        >
-          <Text numberOfLines={1} style={styles.subjectName}>
-            {item.name}
-          </Text>
-
-          {item.description ? (
-            <Text numberOfLines={2} style={styles.subjectDesc}>
-              {item.description}
-            </Text>
-          ) : null}
-
-          <View style={styles.metaRow}>
-            <View style={styles.metaLeft}>
-              {item.semester ? (
-                <Badge label={item.semester} variant="neutral" />
-              ) : null}
-              <Text style={styles.monoCount}>
-                {subjectCounts[item.id] ?? 0} {(subjectCounts[item.id] ?? 0) === 1 ? 'item' : 'items'}
-              </Text>
-            </View>
-            <Text style={styles.monoTime}>{formatRelativeTime(item.updatedAt)}</Text>
-          </View>
-        </Pressable>
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`More actions for ${item.name}`}
-          hitSlop={10}
-          onPress={() => handleOpenSubjectActions(item)}
-          style={({ pressed }) => [styles.moreBtn, pressed && styles.cardPressed]}
-        >
-          <MoreHorizontal size={18} color={colors.inkMuted} strokeWidth={1.75} />
-        </Pressable>
-      </View>
-    </Card>
+  const renderSubjectCard = useCallback(
+    ({ item }: { item: Subject }) => (
+      <SubjectCard
+        subject={item}
+        itemCount={subjectCounts[item.id] ?? 0}
+        onOpen={handleOpenSubject}
+        onOpenActions={handleOpenSubjectActions}
+      />
+    ),
+    [handleOpenSubject, handleOpenSubjectActions, subjectCounts],
   );
 
   if (loading) {
@@ -485,66 +527,75 @@ const styles = StyleSheet.create({
     borderRadius: radii.lg,
     overflow: 'hidden',
   },
-  subjectRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  subjectContainer: {
+    position: 'relative',
   },
   subjectBody: {
-    flex: 1,
-    minWidth: 0,
-    paddingLeft: 16,
-    paddingRight: 8,
-    paddingVertical: 14,
-    gap: 6,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 12,
   },
   cardPressed: {
     backgroundColor: colors.surfaceHover,
   },
+  subjectSemester: {
+    fontFamily: fontFamilies.medium,
+    fontSize: 12,
+    lineHeight: 16,
+    color: colors.inkMuted,
+    paddingRight: 36,
+  },
   subjectName: {
     fontFamily: fontFamilies.semibold,
-    fontSize: 16,
+    fontSize: 15.5,
     lineHeight: 22,
     color: colors.ink,
   },
+  subjectNameWithEyebrow: {
+    marginTop: 5,
+    paddingRight: 28,
+  },
+  subjectNameTop: {
+    paddingRight: 36,
+  },
   moreBtn: {
-    width: 40,
-    height: 40,
-    marginRight: 8,
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    width: 44,
+    height: 44,
     borderRadius: radii.full,
     alignItems: 'center',
     justifyContent: 'center',
   },
   subjectDesc: {
+    marginTop: 4,
     fontFamily: fontFamilies.regular,
     fontSize: 13,
     lineHeight: 19,
     color: colors.inkSecondary,
   },
-  metaRow: {
+  subjectFooter: {
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: spacing.sm,
-    marginTop: 4,
+    gap: 8,
   },
-  metaLeft: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  monoCount: {
-    flexShrink: 0,
-    fontFamily: fontFamilies.mono,
-    fontSize: 11,
+  footerCount: {
+    fontFamily: fontFamilies.medium,
+    fontSize: 13,
+    lineHeight: 18,
     fontVariant: ['tabular-nums'],
     color: colors.inkSecondary,
   },
-  monoTime: {
-    flexShrink: 0,
-    fontFamily: fontFamilies.mono,
-    fontSize: 11,
+  footerTime: {
+    fontFamily: fontFamilies.regular,
+    fontSize: 12,
+    lineHeight: 16,
     fontVariant: ['tabular-nums'],
     color: colors.inkMuted,
   },

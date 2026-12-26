@@ -217,6 +217,13 @@ describe('renderMarkdownMathToHtml — KaTeX & GFM fidelity', () => {
     assert.ok(html.includes('<ol start="2"><li>Second formula:</li></ol>'));
     assert.ok(html.includes('<ol start="3"><li>Third formula:</li></ol>'));
   });
+
+  it('repairs double-escaped LaTeX commands and bare percent signs from LLM output', () => {
+    const html = renderMarkdownMathToHtml("$$p' = \\\\frac{m}{c+v} \\\\cdot 100%$$");
+    assert.ok(html.includes('katex-display'));
+    assert.ok(html.includes('100%'));
+    assert.doesNotMatch(html, />\s*fracm/i);
+  });
 });
 
 describe('buildOfflineKatexDocumentHtml', () => {

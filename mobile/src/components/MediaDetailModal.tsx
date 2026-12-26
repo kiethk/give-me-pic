@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -16,6 +16,7 @@ import {
   AlertTriangle,
   Check,
   Copy,
+  Crown,
   ExternalLink,
   FileText,
   FolderInput,
@@ -28,6 +29,7 @@ import {
   ZoomOut,
 } from 'lucide-react-native';
 import { useAuth } from '../context/AuthContext';
+import { useBilling } from '../context/BillingContext';
 import { apiClient } from '../lib/api-client';
 import { getAuthImageHeaders } from '../lib/auth-headers';
 import { formatRelativeTime } from '../lib/format-time';
@@ -83,6 +85,8 @@ export function MediaDetailModal({
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { apiBaseUrl, accessToken } = useAuth();
+  const { openUpgradeModal } = useBilling();
+  const upgradeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [blocks, setBlocks] = useState<MediaBlock[]>([]);
   const [loadingBlocks, setLoadingBlocks] = useState(false);
   const [blocksError, setBlocksError] = useState<string | null>(null);
@@ -95,6 +99,15 @@ export function MediaDetailModal({
   const [photoActionsOpen, setPhotoActionsOpen] = useState(false);
 
   const isDoc = media ? isDocumentMedia(media) : false;
+
+  useEffect(() => {
+    return () => {
+      if (upgradeTimerRef.current) {
+        clearTimeout(upgradeTimerRef.current);
+        upgradeTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!visible || !media) return;
@@ -598,6 +611,26 @@ export function MediaDetailModal({
                 <Text style={styles.warningBody}>
                   Processed {media.processedPageCount ?? 0} of {media.totalPageCount ?? 0} pages. Upgrade to Pro for full-document indexing.
                 </Text>
+                <Button
+                  label="Upgrade to Pro"
+                  size="sm"
+                  variant="primary"
+                  icon={<Crown size={14} color={colors.surface} strokeWidth={1.75} />}
+                  onPress={() => {
+                    const notice = `Processed ${media.processedPageCount ?? 0} of ${media.totalPageCount ?? 0} pages on the Free plan. Upgrade to Pro for full-document indexing.`;
+                    onClose();
+                    if (upgradeTimerRef.current) {
+                      clearTimeout(upgradeTimerRef.current);
+                      upgradeTimerRef.current = null;
+                    }
+                    const delay = Platform.OS === 'ios' ? 220 : 0;
+                    upgradeTimerRef.current = setTimeout(() => {
+                      upgradeTimerRef.current = null;
+                      openUpgradeModal(notice);
+                    }, delay);
+                  }}
+                  style={styles.upgradeBtn}
+                />
               </View>
             </View>
           ) : null}
@@ -890,6 +923,10 @@ const styles = StyleSheet.create({
   bannerCopy: {
     flex: 1,
     gap: 2,
+  },
+  upgradeBtn: {
+    alignSelf: 'flex-start',
+    marginTop: 8,
   },
   warningTitle: {
     fontFamily: fontFamilies.semibold,

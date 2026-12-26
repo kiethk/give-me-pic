@@ -42,10 +42,10 @@ import {
   Badge,
   BottomSheet,
   Button,
-  ConfirmSheet,
   Input,
 } from '../../src/components/ui';
 import { useAuth } from '../../src/context/AuthContext';
+import { useBilling } from '../../src/context/BillingContext';
 import { ApiError, QuotaExceededError, apiClient } from '../../src/lib/api-client';
 import { getAuthImageHeaders } from '../../src/lib/auth-headers';
 import {
@@ -117,6 +117,7 @@ function mapHistoryToItems(history: ChatHistoryMessage[]): ChatMessageItem[] {
 export default function ChatScreen() {
   const insets = useSafeAreaInsets();
   const { user, apiBaseUrl, accessToken } = useAuth();
+  const { openUpgradeModal, refreshBilling } = useBilling();
 
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [sessions, setSessions] = useState<ChatSession[]>([]);
@@ -138,7 +139,6 @@ export default function ChatScreen() {
   const [renameError, setRenameError] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
 
-  const [quotaMessage, setQuotaMessage] = useState<string | null>(null);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
   const [expandedSourcesByMsgId, setExpandedSourcesByMsgId] = useState<Record<string, boolean>>({});
 
@@ -363,7 +363,7 @@ export default function ChatScreen() {
         recovery.resyncRunning = false;
       }
     },
-    [clearResyncTimer],
+    [clearResyncTimer, refreshSessionsVersioned],
   );
 
   useEffect(() => {
@@ -669,6 +669,7 @@ export default function ChatScreen() {
                     : msg,
                 ),
               );
+              void refreshBilling();
             },
             onError: (message) => {
               if (!isMountedRef.current || activeRequestIdRef.current !== requestId) {
@@ -739,7 +740,7 @@ export default function ChatScreen() {
             prev.filter((msg) => msg.id !== userMsgId && msg.id !== assistantMsgId),
           );
           setDraft(trimmed);
-          setQuotaMessage(
+          openUpgradeModal(
             err.message || 'You have reached your monthly question limit.',
           );
           return;
@@ -782,6 +783,8 @@ export default function ChatScreen() {
       isStreaming,
       loadingSession,
       messages,
+      openUpgradeModal,
+      refreshBilling,
       runForegroundResync,
       selectedSubjectId,
       sessions,
@@ -1386,14 +1389,6 @@ export default function ChatScreen() {
           </View>
         </View>
       </BottomSheet>
-
-      <ConfirmSheet
-        visible={Boolean(quotaMessage)}
-        title="Question limit reached"
-        message={quotaMessage ?? ''}
-        confirmLabel="Got it"
-        onClose={() => setQuotaMessage(null)}
-      />
     </KeyboardAvoidingView>
   );
 }

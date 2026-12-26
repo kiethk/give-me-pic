@@ -6,10 +6,8 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { AppState, StyleSheet, Text, View } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import * as Network from 'expo-network';
-import { Crown } from 'lucide-react-native';
-import { BottomSheet, Button } from '../components/ui';
 import { QuotaExceededError } from '../lib/api-client';
 import { listMedia } from '../lib/media-api';
 import {
@@ -19,14 +17,9 @@ import {
   type UploadQueueEngine,
 } from '../lib/upload-queue';
 import { createRuntimeUploadQueueEngine } from '../lib/upload-queue-storage';
-import { colors, fontFamilies, radii, spacing } from '../theme/tokens';
-import type { MediaItem, QuotaType } from '../types/api';
+import type { MediaItem } from '../types/api';
 import { useAuth } from './AuthContext';
-
-export interface QuotaPromptState {
-  message: string;
-  quotaType?: QuotaType;
-}
+import { useBilling } from './BillingContext';
 
 export interface UploadQueueContextValue {
   items: QueueItem[];
@@ -38,8 +31,6 @@ export interface UploadQueueContextValue {
   setCaption: (caption: string) => void;
   instantUpload: boolean;
   setInstantUpload: (enabled: boolean) => void;
-  quotaPrompt: QuotaPromptState | null;
-  dismissQuotaPrompt: () => void;
   rateLimitNotice: string | null;
   enqueuePhoto: (input: EnqueuePhotoInput) => Promise<QueueItem>;
   updateStagedDestination: (
@@ -66,6 +57,7 @@ function isNetworkOnline(state: Network.NetworkState): boolean {
 
 export function UploadQueueProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
+  const { openUpgradeModal } = useBilling();
   const currentUserId = user?.userId ?? null;
 
   const [items, setItems] = useState<QueueItem[]>([]);
@@ -74,20 +66,29 @@ export function UploadQueueProvider({ children }: { children: React.ReactNode })
   const [destinationSubjectId, setDestinationSubjectId] = useState<string | null>(null);
   const [caption, setCaption] = useState('');
   const [instantUpload, setInstantUpload] = useState(true);
-  const [quotaPrompt, setQuotaPrompt] = useState<QuotaPromptState | null>(null);
   const [rateLimitNotice, setRateLimitNotice] = useState<string | null>(null);
 
   const onlineRef = useRef(true);
   const activeUserIdRef = useRef<string | null>(currentUserId);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const quotaTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const openUpgradeModalRef = useRef(openUpgradeModal);
   const engineRef = useRef<UploadQueueEngine | null>(null);
 
   activeUserIdRef.current = currentUserId;
+  openUpgradeModalRef.current = openUpgradeModal;
 
   const clearRetryTimer = useCallback(() => {
     if (retryTimerRef.current) {
       clearTimeout(retryTimerRef.current);
       retryTimerRef.current = null;
+    }
+  }, []);
+
+  const clearQuotaTimer = useCallback(() => {
+    if (quotaTimerRef.current) {
+      clearTimeout(quotaTimerRef.current);
+      quotaTimerRef.current = null;
     }
   }, []);
 
@@ -110,12 +111,12 @@ export function UploadQueueProvider({ children }: { children: React.ReactNode })
   // Isolate upload queue engine, persisted state, and composer destination strictly per userId.
   useEffect(() => {
     clearRetryTimer();
+    clearQuotaTimer();
     engineRef.current = null;
     setItems([]);
     setRecentUploads([]);
     setDestinationSubjectId(null);
     setCaption('');
-    setQuotaPrompt(null);
     setRateLimitNotice(null);
 
     if (!currentUserId) {
@@ -127,10 +128,17 @@ export function UploadQueueProvider({ children }: { children: React.ReactNode })
       isOnline: () => onlineRef.current && activeUserIdRef.current === currentUserId,
       onQuotaExceeded: (err: QuotaExceededError) => {
         if (!active || activeUserIdRef.current !== currentUserId) return;
-        setQuotaPrompt({
-          message: err.message,
-          quotaType: err.quotaType,
-        });
+        clearQuotaTimer();
+        const message =
+          err.message ||
+          'You reached your current plan upload limit. Your queued photos stay safely stored on your device.';
+        // Defer opening UpgradeProModal so CaptureSheet finishes dismissing on 402.
+        const delay = Platform.OS === 'ios' ? 250 : 50;
+        quotaTimerRef.current = setTimeout(() => {
+          quotaTimerRef.current = null;
+          if (!active || activeUserIdRef.current !== currentUserId) return;
+          openUpgradeModalRef.current(message);
+        }, delay);
       },
       onRateLimited: (seconds: number) => {
         if (!active || activeUserIdRef.current !== currentUserId) return;
@@ -173,11 +181,12 @@ export function UploadQueueProvider({ children }: { children: React.ReactNode })
       active = false;
       unsubscribe();
       clearRetryTimer();
+      clearQuotaTimer();
       if (engineRef.current === engine) {
         engineRef.current = null;
       }
     };
-  }, [clearRetryTimer, currentUserId, refreshRecentUploads]);
+  }, [clearQuotaTimer, clearRetryTimer, currentUserId, refreshRecentUploads]);
 
   useEffect(() => {
     let active = true;
@@ -235,8 +244,6 @@ export function UploadQueueProvider({ children }: { children: React.ReactNode })
     setCaption,
     instantUpload,
     setInstantUpload,
-    quotaPrompt,
-    dismissQuotaPrompt: () => setQuotaPrompt(null),
     rateLimitNotice,
     enqueuePhoto: (input) => requireEngine().enqueuePhoto(input),
     updateStagedDestination: (id, subjId, cap) =>
@@ -253,32 +260,6 @@ export function UploadQueueProvider({ children }: { children: React.ReactNode })
   return (
     <UploadQueueContext.Provider value={value}>
       {children}
-      <BottomSheet
-        visible={Boolean(quotaPrompt)}
-        onClose={() => setQuotaPrompt(null)}
-        title="Free plan limit reached"
-        subtitle="Upgrade to Pro for expanded monthly uploads and full documents"
-      >
-        <View style={styles.quotaBody}>
-          <View style={styles.quotaNoticeCard}>
-            <View style={styles.quotaIconTile}>
-              <Crown size={20} color={colors.primary} strokeWidth={1.75} />
-            </View>
-            <Text style={styles.quotaText}>
-              {quotaPrompt?.message ||
-                'You reached your current plan upload limit. Your queued photos stay safely stored on your device.'}
-            </Text>
-          </View>
-          <Text style={styles.quotaHint}>
-            Pro unlocks higher photo, document, and AI study quotas (49,000đ/month). In-app VietQR billing arrives in Phase D3, or upgrade anytime on the Give Me Pic web app.
-          </Text>
-          <Button
-            label="Got it"
-            fullWidth
-            onPress={() => setQuotaPrompt(null)}
-          />
-        </View>
-      </BottomSheet>
     </UploadQueueContext.Provider>
   );
 }
@@ -290,40 +271,3 @@ export function useUploadQueue(): UploadQueueContextValue {
   }
   return ctx;
 }
-
-const styles = StyleSheet.create({
-  quotaBody: {
-    gap: spacing.md,
-  },
-  quotaNoticeCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: colors.warningSoft,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 14,
-  },
-  quotaIconTile: {
-    width: 38,
-    height: 38,
-    borderRadius: radii.md,
-    backgroundColor: colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quotaText: {
-    flex: 1,
-    fontFamily: fontFamilies.medium,
-    fontSize: 13,
-    lineHeight: 19,
-    color: colors.ink,
-  },
-  quotaHint: {
-    fontFamily: fontFamilies.regular,
-    fontSize: 13,
-    lineHeight: 19,
-    color: colors.inkSecondary,
-  },
-});

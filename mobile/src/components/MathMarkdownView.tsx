@@ -182,6 +182,7 @@ function MathMarkdownViewInner({
       <View style={styles.webContainer}>
         {React.createElement('div', {
           className: compact ? 'gmp-md-body gmp-md-compact' : 'gmp-md-body',
+          style: compact ? { textAlign: 'left', width: '100%' } : { width: '100%' },
           dangerouslySetInnerHTML: { __html: bodyHtml },
         })}
       </View>

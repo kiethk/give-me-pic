@@ -17,6 +17,7 @@ import {
   JetBrainsMono_700Bold,
 } from '@expo-google-fonts/jetbrains-mono';
 import { AuthProvider, useAuth } from '../src/context/AuthContext';
+import { BillingProvider } from '../src/context/BillingContext';
 import { UploadQueueProvider } from '../src/context/UploadQueueContext';
 import { colors } from '../src/theme/tokens';
 
@@ -75,6 +76,10 @@ function RootNavigator() {
         <Stack.Screen name="unsorted" />
         <Stack.Screen name="camera" />
         <Stack.Screen name="upload" />
+        <Stack.Screen name="studio/guides/[id]" />
+        <Stack.Screen name="studio/decks/[id]" />
+        <Stack.Screen name="studio/review" />
+        <Stack.Screen name="studio/quizzes/[id]" />
       </Stack>
     </>
   );
@@ -85,9 +90,11 @@ export default function RootLayout() {
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <AuthProvider>
-          <UploadQueueProvider>
-            <RootNavigator />
-          </UploadQueueProvider>
+          <BillingProvider>
+            <UploadQueueProvider>
+              <RootNavigator />
+            </UploadQueueProvider>
+          </BillingProvider>
         </AuthProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

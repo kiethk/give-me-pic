@@ -1,7 +1,15 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { AlertCircle, AlertTriangle, Eye, EyeOff, Lock, Mail } from 'lucide-react-native';
+import {
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Lock,
+  Mail,
+} from 'lucide-react-native';
 import { AuthBackdropShell } from '../../src/components/AuthBackdropShell';
 import { GoogleSignInButton } from '../../src/components/GoogleSignInButton';
 import { Button, Input } from '../../src/components/ui';
@@ -10,7 +18,7 @@ import { colors, fontFamilies, radii, spacing } from '../../src/theme/tokens';
 
 export default function LoginScreen() {
   const router = useRouter();
-  const { login, apiWarning } = useAuth();
+  const { login, apiWarning, authNotice, clearAuthNotice } = useAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -24,6 +32,7 @@ export default function LoginScreen() {
     setEmailError(null);
     setPasswordError(null);
     setServerError(null);
+    clearAuthNotice();
 
     const trimmedEmail = email.trim();
     let hasFieldError = false;
@@ -54,6 +63,18 @@ export default function LoginScreen() {
         <Text style={styles.heading}>Welcome back</Text>
         <Text style={styles.subheading}>Sign in to access your notes</Text>
       </View>
+
+      {authNotice ? (
+        <View style={styles.noticeBanner}>
+          <CheckCircle2
+            size={16}
+            color={colors.success}
+            strokeWidth={1.75}
+            style={styles.bannerIcon}
+          />
+          <Text style={styles.noticeText}>{authNotice}</Text>
+        </View>
+      ) : null}
 
       {apiWarning ? (
         <View style={styles.warningBanner}>
@@ -197,6 +218,24 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     padding: 10,
     marginBottom: 14,
+  },
+  noticeBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    backgroundColor: colors.successSoft,
+    borderWidth: 1,
+    borderColor: '#bbf7d0',
+    borderRadius: radii.md,
+    padding: 10,
+    marginBottom: 14,
+  },
+  noticeText: {
+    flex: 1,
+    fontFamily: fontFamilies.medium,
+    fontSize: 12,
+    lineHeight: 17,
+    color: colors.success,
   },
   warningText: {
     flex: 1,

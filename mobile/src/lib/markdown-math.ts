@@ -96,6 +96,17 @@ export const DAYLIGHT_PAPER_MARKDOWN_CSS = `
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
 }
+.gmp-md-body.gmp-md-compact .katex-display {
+  text-align: left !important;
+  margin: 2px 0;
+  padding: 1px 0;
+}
+.gmp-md-body.gmp-md-compact .katex-display > .katex {
+  text-align: left !important;
+}
+.gmp-md-body.gmp-md-compact .katex-display > .katex > .katex-html {
+  text-align: left !important;
+}
 `.trim();
 
 export function isSafeCropImageUrl(src: unknown): src is string {
@@ -127,8 +138,17 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
+function normalizeLatexForKatex(raw: string): string {
+  // Repair double-escaped LaTeX commands from JSON/LLM output (e.g. \\frac -> \frac)
+  // without touching explicit line breaks (\\ followed by space, newline, or [).
+  let normalized = raw.replace(/\\\\([a-zA-Z]+)/g, '\\$1');
+  // Escape bare unescaped % signs (e.g. 100% -> 100\%) so KaTeX does not treat them as comments.
+  normalized = normalized.replace(/(^|[^\\])%/g, '$1\\%');
+  return normalized;
+}
+
 function renderSafeKatex(latex: string, displayMode: boolean): string {
-  const safeLatex = latex.replace(JAVASCRIPT_URI_REGEX, '');
+  const safeLatex = normalizeLatexForKatex(latex.replace(JAVASCRIPT_URI_REGEX, ''));
   try {
     return katex.renderToString(safeLatex, {
       throwOnError: false,

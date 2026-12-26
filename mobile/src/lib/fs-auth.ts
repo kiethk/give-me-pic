@@ -1,4 +1,5 @@
 import {
+  EncodingType,
   FileSystemUploadType,
   cacheDirectory,
   copyAsync,
@@ -7,8 +8,10 @@ import {
   downloadAsync,
   getInfoAsync,
   makeDirectoryAsync,
+  readAsStringAsync,
   readDirectoryAsync,
   uploadAsync,
+  writeAsStringAsync,
 } from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import {
@@ -369,6 +372,7 @@ export async function shareCachedFile(
 }
 
 export {
+  EncodingType,
   FileSystemUploadType,
   cacheDirectory,
   copyAsync,
@@ -377,6 +381,8 @@ export {
   downloadAsync,
   getInfoAsync,
   makeDirectoryAsync,
+  readAsStringAsync,
   readDirectoryAsync,
   uploadAsync,
+  writeAsStringAsync,
 };

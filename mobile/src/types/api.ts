@@ -133,7 +133,7 @@ export type ApiErrorPayload = {
 };
 
 export type ChatCitation = {
-  chunkId: string;
+  chunkId: string | null;
   mediaId: string;
   fileName: string;
   imageUrl: string;
@@ -172,3 +172,141 @@ export type ChatStreamMetadataEvent = {
   messageId: string;
   citations: ChatCitation[];
 };
+
+export const MAX_SOURCE_MEDIA = 20;
+export const MAX_AVATAR_SIZE_BYTES = 5 * 1024 * 1024;
+export const MAX_DISPLAY_NAME_LENGTH = 100;
+export const MAX_PASSWORD_LENGTH = 128;
+
+export interface UpdateProfileInput {
+  displayName: string;
+  avatarUrl: string | null;
+}
+
+export interface SetPasswordInput {
+  currentPassword?: string;
+  newPassword: string;
+}
+
+export type StudioArtifactStatus = 'generating' | 'ready' | 'failed';
+export type StudioArtifactType = 'guide' | 'deck' | 'quiz';
+
+export interface StudyGuideSummary {
+  id: string;
+  subjectId: string;
+  title: string;
+  status: StudioArtifactStatus;
+  errorMessage: string | null;
+  updatedAt: string;
+}
+
+export interface StudyGuideDetail {
+  id: string;
+  subjectId: string;
+  title: string;
+  contentMarkdown: string;
+  sourceMediaIds: string[];
+  citations: ChatCitation[];
+  status: StudioArtifactStatus;
+  errorMessage: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FlashcardDeckSummary {
+  id: string;
+  subjectId: string;
+  title: string;
+  status: StudioArtifactStatus;
+  errorMessage: string | null;
+  cardCount: number;
+  dueCount: number;
+  updatedAt: string;
+}
+
+export type FlashcardRating = 'again' | 'hard' | 'good' | 'easy';
+
+export interface FlashcardItem {
+  id: string;
+  deckId: string;
+  cardIndex: number;
+  frontMarkdown: string;
+  backMarkdown: string;
+  easeFactor: number;
+  intervalDays: number;
+  repetitions: number;
+  nextReviewAt: string;
+  lastReviewedAt: string | null;
+  citation: ChatCitation | null;
+}
+
+export interface FlashcardDeckDetail {
+  id: string;
+  subjectId: string;
+  title: string;
+  sourceMediaIds: string[];
+  status: StudioArtifactStatus;
+  errorMessage: string | null;
+  cardCount: number;
+  dueCount: number;
+  cards: FlashcardItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface QuizSummary {
+  id: string;
+  subjectId: string;
+  title: string;
+  status: StudioArtifactStatus;
+  errorMessage: string | null;
+  questionCount: number;
+  lastScore: number | null;
+  lastTotal: number | null;
+  updatedAt: string;
+}
+
+export interface QuizQuestionItem {
+  id: string;
+  questionIndex: number;
+  questionMarkdown: string;
+  options: string[];
+  correctOptionIndex: number;
+  explanationMarkdown: string;
+  citation: ChatCitation | null;
+}
+
+export interface QuizAttemptAnswer {
+  questionId: string;
+  selectedOptionIndex: number;
+  correct: boolean;
+}
+
+export interface QuizAttemptItem {
+  id: string;
+  quizId: string;
+  score: number;
+  totalQuestions: number;
+  answers: QuizAttemptAnswer[];
+  completedAt: string;
+}
+
+export interface QuizDetail {
+  id: string;
+  subjectId: string;
+  title: string;
+  sourceMediaIds: string[];
+  status: StudioArtifactStatus;
+  errorMessage: string | null;
+  questions: QuizQuestionItem[];
+  attempts: QuizAttemptItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudioOverview {
+  dueFlashcardsCount: number;
+  guides: StudyGuideSummary[];
+  decks: FlashcardDeckSummary[];
+  quizzes: QuizSummary[];
+}

@@ -24,6 +24,9 @@ export interface AuthContextValue {
   isLoading: boolean;
   apiBaseUrl: string | null;
   apiWarning: string | null;
+  authNotice: string | null;
+  clearAuthNotice: () => void;
+  invalidateLocalSession: (notice?: string) => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
   loginWithGoogle: (idToken: string) => Promise<void>;
   register: (email: string, password: string, displayName: string) => Promise<void>;
@@ -38,6 +41,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+
+  const clearAuthNotice = useCallback(() => {
+    setAuthNotice(null);
+  }, []);
+
+  const invalidateLocalSession = useCallback(async (notice?: string) => {
+    await clearSessionTokens();
+    void clearCachedAuthenticatedImages();
+    setAuthNotice(notice ?? null);
+    setUser(null);
+    setAccessToken(null);
+  }, []);
 
   const syncAccessToken = useCallback(async () => {
     const tokens = await getStoredTokens();
@@ -106,6 +122,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (email: string, password: string) => {
       const auth = await loginRequest(email.trim(), password);
       await setSessionTokens(auth.accessToken, auth.refreshToken);
+      setAuthNotice(null);
       setAccessToken(auth.accessToken);
       try {
         const profile = await getMeRequest();
@@ -127,6 +144,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const loginWithGoogle = useCallback(async (idToken: string) => {
     const auth = await googleLoginRequest(idToken);
     await setSessionTokens(auth.accessToken, auth.refreshToken);
+    setAuthNotice(null);
     setAccessToken(auth.accessToken);
     try {
       const profile = await getMeRequest();
@@ -147,6 +165,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (email: string, password: string, displayName: string) => {
       const auth = await registerRequest(email.trim(), password, displayName.trim());
       await setSessionTokens(auth.accessToken, auth.refreshToken);
+      setAuthNotice(null);
       setAccessToken(auth.accessToken);
       try {
         const profile = await getMeRequest();
@@ -170,6 +189,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Bump authGeneration & wipe SecureStore first so any in-flight refresh cannot resurrect session.
     await clearSessionTokens();
     void clearCachedAuthenticatedImages();
+    setAuthNotice(null);
     setUser(null);
     setAccessToken(null);
 
@@ -190,6 +210,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isLoading,
         apiBaseUrl: resolution.url,
         apiWarning: resolution.warning,
+        authNotice,
+        clearAuthNotice,
+        invalidateLocalSession,
         login,
         loginWithGoogle,
         register,
