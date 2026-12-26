@@ -6,7 +6,7 @@
 
 ## Current Status
 
-Phase: Milestone D in progress — Phase D2 (Ask AI, SSE, offline KaTeX, Spatial BBox, native gallery/camera polish) complete; ready for Phase D3 (Study Studio & Profile/PayOS VietQR)
+Phase: Milestone D complete (Phases D1, D2, D3 — Full Web Feature Parity on Expo Go); ready for Bilingual VI/EN localization or Phase 6 Production Hardening
 Last updated: 2026-12-26
 
 ## Completed
@@ -36,10 +36,11 @@ Last updated: 2026-12-26
 - [x] Milestone C — Bilingual (`VI`/`EN`) Editorial Daylight Phone-in-Hand Scrollytelling Landing Page at `/` (auth-aware Server Component `frontend/app/page.tsx` with zero `/api/**` calls; `401 -> /login` dashboard redirect fix; lazily loaded GSAP `ScrollTrigger` Raise-to-Shoot classroom capture with `%`-locked hand/thumb layers, shutter flash & formula detection; borderless 3-step vertical rail showcasing real `390×800 @2x` Mobile PWA Retina screenshots of Upload, Ask AI with Sources, and Study Studio 3D Flashcards; exact `BillingPlan.java` Free/Pro pricing, accessible FAQ accordion, Mobile `375px` Tap-to-Capture, and `prefers-reduced-motion` parity; 22/22 unit tests + 15/15 Playwright E2E + live Chrome audit verified)
 - [x] Milestone D (Phase D1) — Native Mobile Foundation (`mobile/` — Expo SDK 54, Expo Go) & Backend Auth/Storage Contracts (Flyway `V17` unique/partial/expiry indexes on `refresh_tokens`; `POST /api/auth/refresh` rotation + replay revocation with `noRollbackFor` + IP-keyed `30 req/min` LRU rate limiter; DB revocation in `POST /api/auth/logout`; daily `@Scheduled` expired-token cleanup; multi-client Google verification; `AwsS3StorageService` presigner endpoint override; `GET /api/media/presigned-url` `contentType` + `MediaService` proxy URL across all 4 retry paths; Expo SDK 54 app with `DESIGN.md` tokens, `SecureStore` + `authGeneration` single-flight refresh client, `credentials: "omit"`, origin-guarded `<Image>` headers, Auth screens, Subjects/Unsorted/MediaDetailModal, `<CameraView>` + per-user `documentDirectory` offline photo queue; 165/165 backend tests + 35/35 mobile unit tests + `tsc --noEmit` + 18/18 `expo-doctor` + Android bundle verified)
 - [x] Milestone D (Phase D2) — Grounded Ask AI, Offline KaTeX, Spatial BBox Viewer & Native Polish (`expo/fetch` SSE streaming with trailing UTF-8 carry decoder, single-flight pre-stream `401` refresh, `402`/`429` handling, and bounded `AppState` foreground resync; locally bundled offline KaTeX CSS/WOFF2 + strict-CSP `<MathMarkdownView>`; full-screen dark `#000000` photo & BBox citation lightbox + document excerpt/native viewer; Antigravity subject-grouped chat history + inline rename + scope selector; 3-column phone `PhotoGrid` gallery; `<CameraView>` pinch-to-zoom & landscape capture; RN 0.88 Android Fabric authenticated image disk cache with `401` retry & logout purge; cleaned `ActionSheet` menus; 83/83 mobile unit tests + `tsc --noEmit` + 20/20 `expo-doctor` + live E2E verified)
+- [x] Milestone D (Phase D3) — AI Study Studio, Profile & PayOS VietQR Billing + Mobile UI Polish (Study Studio Hub with 3-row cards, subject filter, Today's Review banner & GenerateStudioModal; Study Guide Focus Canvas Read/Edit with internally scrollable offline-KaTeX WebView, capped 10×1.5 MB base64 crops, Outline jump, sanitized Sources, usePreventRemove guard, and .md/PDF expo-print export; 60fps Reanimated 3D Flashcards with Smart schedule toggle, 2-button SM-2 review, Cards in this set KaTeX preview, and Today's Review; Learn/Test/Retry-missed Quizzes; Profile avatar upload, display name, bottom-sheet Set/Change Password with invalidateLocalSession/authNotice, 5 mono usage meters, and app-wide PayOS VietQR UpgradeProModal; unified 3-row Subject cards; 120/120 mobile unit tests + tsc exit 0 + 20/20 expo-doctor + Android 4,369-module export + live 390×844 & 375×667 browser audit verified)
 
 ## In Progress
 
-- [ ] Milestone D (Phase D3): AI Study Studio (Study Guides Read/Edit + `.md`/PDF export, 3D Flashcards + Smart schedule, Learn/Test/Retry-missed Quizzes) & Profile / PayOS VietQR Billing
+- [ ] None — ready to pick next milestone (Bilingual VI/EN UI localization across Web & Mobile, or Phase 6 Production Hardening)
 
 ## Technical Debt / TODO
 
@@ -49,6 +50,10 @@ Last updated: 2026-12-26
 
 - [ ] Bilingual (`VI`/`EN`) UI localization across Web (`frontend/`) & Mobile (`mobile/`) after Milestone D Phase D3
 - [ ] Phase 6: Remaining Production Hardening (deploy `ingestion-service/`, paid Gemini quota, domain/DNS, Sentry/Actuator monitoring, Postgres backups, HNSW vector index at scale)
+- [ ] Phase 6 (Legal & Launch Compliance):
+  - Public Free/Beta: `/terms` & `/privacy` pages (disclosing cross-border Gemini API processing), explicit unchecked consent checkbox on register, self-service account & data deletion (DB + S3)
+  - Paid Pro Live (VN): business/household registration + tax ID, MoIT e-commerce notification (`online.gov.vn` + footer badge), PDPL (Law 91/2025/QH15) data/cross-border compliance before enabling live PayOS keys
+  - Mobile Store Submission (if publishing to App Store / Google Play): review/replace in-app VietQR digital subscription flow with store-compliant In-App Purchase (or web-only upgrade)
 
 ## Locked-in Decisions
 
