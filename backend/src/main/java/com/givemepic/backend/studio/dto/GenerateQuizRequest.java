@@ -20,6 +20,9 @@ public record GenerateQuizRequest(
 
         @Min(value = 5, message = "questionCount must be between 5 and 25")
         @Max(value = 25, message = "questionCount must be between 5 and 25")
-        Integer questionCount
+        Integer questionCount,
+
+        @Size(max = 16, message = "outputLanguage must not exceed 16 characters")
+        String outputLanguage
 ) {
 }

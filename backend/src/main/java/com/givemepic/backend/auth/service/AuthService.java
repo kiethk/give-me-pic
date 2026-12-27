@@ -8,6 +8,8 @@ import com.givemepic.backend.auth.dto.LoginRequest;
 import com.givemepic.backend.auth.dto.RegisterRequest;
 import com.givemepic.backend.auth.dto.ResetPasswordRequest;
 import com.givemepic.backend.auth.dto.SetPasswordRequest;
+import com.givemepic.backend.auth.dto.UiLocale;
+import com.givemepic.backend.auth.dto.UpdateLanguageRequest;
 import com.givemepic.backend.auth.dto.UpdateProfileRequest;
 import com.givemepic.backend.auth.dto.UserProfileResponse;
 import com.givemepic.backend.auth.dto.UserQuotaSnapshot;
@@ -229,6 +231,18 @@ public class AuthService {
     }
 
     @Transactional
+    public UserProfileResponse updateLanguage(UUID userId, UpdateLanguageRequest request) {
+        UiLocale locale = UiLocale.fromCode(request.language());
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+
+        user.setPreferredLanguage(locale.code());
+        userRepository.save(user);
+
+        return toProfileResponse(user);
+    }
+
+    @Transactional
     public PasswordUpdateResult setOrChangePassword(UUID userId, SetPasswordRequest request) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
@@ -289,7 +303,8 @@ public class AuthService {
                 user.getDisplayName(),
                 user.getAvatarUrl(),
                 user.getSubscriptionTier(),
-                hasPassword
+                hasPassword,
+                user.getPreferredLanguage()
         );
     }
 

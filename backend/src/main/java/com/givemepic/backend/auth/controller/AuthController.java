@@ -9,6 +9,7 @@ import com.givemepic.backend.auth.dto.RefreshTokenRequest;
 import com.givemepic.backend.auth.dto.RegisterRequest;
 import com.givemepic.backend.auth.dto.ResetPasswordRequest;
 import com.givemepic.backend.auth.dto.SetPasswordRequest;
+import com.givemepic.backend.auth.dto.UpdateLanguageRequest;
 import com.givemepic.backend.auth.dto.UpdateProfileRequest;
 import com.givemepic.backend.auth.dto.UserProfileResponse;
 import com.givemepic.backend.auth.service.AuthService;
@@ -81,6 +82,13 @@ public class AuthController {
             @AuthenticationPrincipal UUID userId,
             @Valid @RequestBody UpdateProfileRequest request) {
         return ResponseEntity.ok(authService.updateProfile(userId, request));
+    }
+
+    @PatchMapping("/language")
+    public ResponseEntity<UserProfileResponse> updateLanguage(
+            @AuthenticationPrincipal UUID userId,
+            @Valid @RequestBody UpdateLanguageRequest request) {
+        return ResponseEntity.ok(authService.updateLanguage(userId, request));
     }
 
     @PostMapping("/avatar")

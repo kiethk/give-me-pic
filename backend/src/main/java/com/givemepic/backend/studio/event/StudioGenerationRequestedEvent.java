@@ -10,6 +10,7 @@ public record StudioGenerationRequestedEvent(
         UUID subjectId,
         List<UUID> sourceMediaIds,
         int requestedCount,
-        String quotaYearMonth
+        String quotaYearMonth,
+        String outputLanguage
 ) {
 }

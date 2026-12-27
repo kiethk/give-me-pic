@@ -31,6 +31,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -455,6 +456,88 @@ class AuthControllerIntegrationTests {
 
         assertThat(refreshTokenRepository.findByTokenHash(oldHash)).isEmpty();
         assertThat(refreshTokenRepository.findByTokenHash(recentHash)).isPresent();
+    }
+
+    @Test
+    void updateLanguagePersistsNormalizedLocaleAndPreservesProfileFields() throws Exception {
+        String email = "lang-" + UUID.randomUUID() + "@example.com";
+        MockHttpServletResponse registerRes = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Original User\"}"))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse();
+
+        Cookie accessCookie = registerRes.getCookie("access_token");
+
+        mockMvc.perform(get("/api/auth/me")
+                        .cookie(accessCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.preferredLanguage").value(org.hamcrest.Matchers.nullValue()));
+
+        mockMvc.perform(patch("/api/auth/me")
+                        .cookie(accessCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"displayName\":\"Renamed User\",\"avatarUrl\":\"https://example.com/pic.png\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(patch("/api/auth/language")
+                        .cookie(accessCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"language\":\" VI \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.preferredLanguage").value("vi"))
+                .andExpect(jsonPath("$.displayName").value("Renamed User"))
+                .andExpect(jsonPath("$.avatarUrl").value("https://example.com/pic.png"))
+                .andExpect(jsonPath("$.hasPassword").value(true));
+
+        mockMvc.perform(get("/api/auth/me")
+                        .cookie(accessCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.preferredLanguage").value("vi"));
+
+        mockMvc.perform(patch("/api/auth/language")
+                        .cookie(accessCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"language\":\"en\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.preferredLanguage").value("en"));
+    }
+
+    @Test
+    void updateLanguageRejectsInvalidBlankAndUnauthenticated() throws Exception {
+        mockMvc.perform(patch("/api/auth/language")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"language\":\"vi\"}"))
+                .andExpect(status().isUnauthorized());
+
+        String email = "lang-invalid-" + UUID.randomUUID() + "@example.com";
+        MockHttpServletResponse registerRes = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Lang User\"}"))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse();
+
+        Cookie accessCookie = registerRes.getCookie("access_token");
+
+        mockMvc.perform(patch("/api/auth/language")
+                        .cookie(accessCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"language\":\"fr\"}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(patch("/api/auth/language")
+                        .cookie(accessCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"language\":\"\"}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(patch("/api/auth/language")
+                        .cookie(accessCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"language\":\"en; DROP TABLE users\"}"))
+                .andExpect(status().isBadRequest());
     }
 
     private String sha256Base64(String rawToken) throws Exception {

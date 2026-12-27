@@ -8,6 +8,7 @@ public record UserProfileResponse(
         String displayName,
         String avatarUrl,
         String subscriptionTier,
-        boolean hasPassword
+        boolean hasPassword,
+        String preferredLanguage
 ) {
 }

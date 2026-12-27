@@ -8,6 +8,7 @@ import com.givemepic.backend.auth.dto.LoginRequest;
 import com.givemepic.backend.auth.dto.RegisterRequest;
 import com.givemepic.backend.auth.dto.ResetPasswordRequest;
 import com.givemepic.backend.auth.dto.SetPasswordRequest;
+import com.givemepic.backend.auth.dto.UpdateLanguageRequest;
 import com.givemepic.backend.auth.dto.UserProfileResponse;
 import com.givemepic.backend.auth.entity.PasswordResetToken;
 import com.givemepic.backend.auth.entity.RefreshToken;
@@ -496,5 +497,38 @@ class AuthServiceTests {
 
         verify(userRepository, never()).save(any());
         verify(refreshTokenRepository, never()).revokeAllActiveByUserId(any());
+    }
+
+    @Test
+    void updateLanguage_normalizesCodeAndPreservesOtherProfileFields() {
+        testUser.setDisplayName("Test User");
+        testUser.setAvatarUrl("https://cdn.example/a.png");
+        testUser.setPasswordHash("hashed-password");
+        testUser.setPreferredLanguage(null);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(testUser));
+
+        UserProfileResponse response = authService.updateLanguage(userId, new UpdateLanguageRequest(" VI "));
+
+        assertThat(response.preferredLanguage()).isEqualTo("vi");
+        assertThat(response.displayName()).isEqualTo("Test User");
+        assertThat(response.avatarUrl()).isEqualTo("https://cdn.example/a.png");
+        assertThat(response.hasPassword()).isTrue();
+
+        ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(userCaptor.capture());
+        assertThat(userCaptor.getValue().getPreferredLanguage()).isEqualTo("vi");
+    }
+
+    @Test
+    void updateLanguage_rejectsUnsupportedOrBlankLocale() {
+        assertThatThrownBy(() -> authService.updateLanguage(userId, new UpdateLanguageRequest("fr")))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasFieldOrPropertyWithValue("status", HttpStatus.BAD_REQUEST);
+
+        assertThatThrownBy(() -> authService.updateLanguage(userId, new UpdateLanguageRequest("  ")))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasFieldOrPropertyWithValue("status", HttpStatus.BAD_REQUEST);
+
+        verify(userRepository, never()).save(any());
     }
 }

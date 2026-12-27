@@ -20,6 +20,9 @@ public record GenerateDeckRequest(
 
         @Min(value = 5, message = "cardCount must be between 5 and 25")
         @Max(value = 25, message = "cardCount must be between 5 and 25")
-        Integer cardCount
+        Integer cardCount,
+
+        @Size(max = 16, message = "outputLanguage must not exceed 16 characters")
+        String outputLanguage
 ) {
 }

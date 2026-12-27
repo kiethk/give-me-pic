@@ -15,6 +15,7 @@ import com.givemepic.backend.studio.dto.QuizAttemptResponse;
 import com.givemepic.backend.studio.dto.QuizDetailResponse;
 import com.givemepic.backend.studio.dto.QuizQuestionResponse;
 import com.givemepic.backend.studio.dto.QuizSummary;
+import com.givemepic.backend.studio.dto.StudioOutputLanguage;
 import com.givemepic.backend.studio.dto.StudioOverviewResponse;
 import com.givemepic.backend.studio.dto.StudyGuideResponse;
 import com.givemepic.backend.studio.dto.StudyGuideSummary;
@@ -127,6 +128,7 @@ public class StudioService {
 
     @Transactional
     public StudyGuideResponse generateGuide(UUID userId, GenerateGuideRequest request) {
+        StudioOutputLanguage outputLanguage = StudioOutputLanguage.fromCode(request.outputLanguage());
         assertConcurrentLimit(userId);
         List<UUID> resolvedMediaIds = studioContextBuilder.validateAndResolveMediaIds(
                 userId, request.subjectId(), request.mediaIds());
@@ -151,7 +153,8 @@ public class StudioService {
                 request.subjectId(),
                 resolvedMediaIds,
                 0,
-                quotaYearMonth
+                quotaYearMonth,
+                outputLanguage.code()
         ));
 
         return toStudyGuideResponse(guide, List.of());
@@ -209,6 +212,7 @@ public class StudioService {
 
     @Transactional
     public FlashcardDeckDetailResponse generateDeck(UUID userId, GenerateDeckRequest request) {
+        StudioOutputLanguage outputLanguage = StudioOutputLanguage.fromCode(request.outputLanguage());
         assertConcurrentLimit(userId);
         List<UUID> resolvedMediaIds = studioContextBuilder.validateAndResolveMediaIds(
                 userId, request.subjectId(), request.mediaIds());
@@ -232,7 +236,8 @@ public class StudioService {
                 request.subjectId(),
                 resolvedMediaIds,
                 requestedCount,
-                quotaYearMonth
+                quotaYearMonth,
+                outputLanguage.code()
         ));
 
         return new FlashcardDeckDetailResponse(
@@ -304,6 +309,7 @@ public class StudioService {
 
     @Transactional
     public QuizDetailResponse generateQuiz(UUID userId, GenerateQuizRequest request) {
+        StudioOutputLanguage outputLanguage = StudioOutputLanguage.fromCode(request.outputLanguage());
         assertConcurrentLimit(userId);
         List<UUID> resolvedMediaIds = studioContextBuilder.validateAndResolveMediaIds(
                 userId, request.subjectId(), request.mediaIds());
@@ -327,7 +333,8 @@ public class StudioService {
                 request.subjectId(),
                 resolvedMediaIds,
                 requestedCount,
-                quotaYearMonth
+                quotaYearMonth,
+                outputLanguage.code()
         ));
 
         return new QuizDetailResponse(

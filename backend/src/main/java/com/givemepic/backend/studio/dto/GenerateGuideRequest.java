@@ -14,6 +14,9 @@ public record GenerateGuideRequest(
         List<UUID> mediaIds,
 
         @Size(max = 255, message = "Title must not exceed 255 characters")
-        String title
+        String title,
+
+        @Size(max = 16, message = "outputLanguage must not exceed 16 characters")
+        String outputLanguage
 ) {
 }

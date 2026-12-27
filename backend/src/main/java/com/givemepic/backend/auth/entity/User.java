@@ -42,6 +42,9 @@ public class User {
     @Column(name = "avatar_url", length = 500)
     private String avatarUrl;
 
+    @Column(name = "preferred_language", length = 16)
+    private String preferredLanguage;
+
     @Column(name = "subscription_tier", nullable = false, length = 20)
     @Builder.Default
     private String subscriptionTier = "free";

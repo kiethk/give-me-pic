@@ -157,7 +157,7 @@ class StudioGenerationServiceTests {
         when(studyGuideRepository.findById(guideId)).thenReturn(Optional.of(guide));
 
         generationService.processGeneration(new StudioGenerationRequestedEvent(
-                StudioGenerationService.TYPE_GUIDE, guideId, userId, subjectId, List.of(mediaId), 0, "2026-12"));
+                StudioGenerationService.TYPE_GUIDE, guideId, userId, subjectId, List.of(mediaId), 0, "2026-12", "auto"));
 
         verify(studyGuideRepository).save(guide);
         assertThat(guide.getStatus()).isEqualTo("ready");
@@ -195,7 +195,7 @@ class StudioGenerationServiceTests {
                 """);
 
         generationService.processGeneration(new StudioGenerationRequestedEvent(
-                StudioGenerationService.TYPE_DECK, deckId, userId, subjectId, List.of(mediaId), 10, "2026-12"));
+                StudioGenerationService.TYPE_DECK, deckId, userId, subjectId, List.of(mediaId), 10, "2026-12", "auto"));
 
         ArgumentCaptor<List<Flashcard>> cardsCaptor = ArgumentCaptor.forClass(List.class);
         verify(flashcardRepository).saveAll(cardsCaptor.capture());
@@ -248,7 +248,7 @@ class StudioGenerationServiceTests {
                 """);
 
         generationService.processGeneration(new StudioGenerationRequestedEvent(
-                StudioGenerationService.TYPE_QUIZ, quizId, userId, subjectId, List.of(mediaId), 10, "2026-12"));
+                StudioGenerationService.TYPE_QUIZ, quizId, userId, subjectId, List.of(mediaId), 10, "2026-12", "auto"));
 
         ArgumentCaptor<List<QuizQuestion>> questionsCaptor = ArgumentCaptor.forClass(List.class);
         verify(quizQuestionRepository).saveAll(questionsCaptor.capture());
@@ -282,7 +282,7 @@ class StudioGenerationServiceTests {
                 .thenReturn(0);
 
         generationService.processGeneration(new StudioGenerationRequestedEvent(
-                StudioGenerationService.TYPE_GUIDE, guideId, userId, subjectId, List.of(mediaId), 0, "2026-12"));
+                StudioGenerationService.TYPE_GUIDE, guideId, userId, subjectId, List.of(mediaId), 0, "2026-12", "auto"));
 
         // Second concurrent failure transition affects 0 rows -> must NOT trigger another refund
         stateService.markFailedAndRefund(StudioGenerationService.TYPE_GUIDE, guideId, userId, "Duplicate failure");
@@ -311,8 +311,101 @@ class StudioGenerationServiceTests {
         }).when(studioTaskExecutor).execute(any());
 
         generationService.onGenerationRequested(new StudioGenerationRequestedEvent(
-                StudioGenerationService.TYPE_DECK, deckId, userId, subjectId, List.of(mediaId), 10, "2026-12"));
+                StudioGenerationService.TYPE_DECK, deckId, userId, subjectId, List.of(mediaId), 10, "2026-12", "auto"));
 
         verify(quotaService, times(1)).refundStudioGenerationQuota(userId, "2026-12");
+    }
+
+    @Test
+    void promptBuildersRespectOutputLanguageAllowlist() {
+        when(contextBuilder.build(userId, subjectId, List.of(mediaId))).thenReturn(sampleContext());
+
+        UUID guideAutoId = UUID.randomUUID();
+        UUID guideViId = UUID.randomUUID();
+        UUID deckJaId = UUID.randomUUID();
+        UUID quizKoId = UUID.randomUUID();
+
+        when(studyGuideRepository.findById(guideAutoId)).thenReturn(Optional.of(StudyGuide.builder()
+                .id(guideAutoId).userId(userId).subjectId(subjectId).title("Pending").quotaYearMonth("2026-12").status("generating").build()));
+        when(studyGuideRepository.findById(guideViId)).thenReturn(Optional.of(StudyGuide.builder()
+                .id(guideViId).userId(userId).subjectId(subjectId).title("Pending").quotaYearMonth("2026-12").status("generating").build()));
+        when(flashcardDeckRepository.findById(deckJaId)).thenReturn(Optional.of(FlashcardDeck.builder()
+                .id(deckJaId).userId(userId).subjectId(subjectId).title("Pending").quotaYearMonth("2026-12").status("generating").build()));
+        when(quizRepository.findById(quizKoId)).thenReturn(Optional.of(Quiz.builder()
+                .id(quizKoId).userId(userId).subjectId(subjectId).title("Pending").quotaYearMonth("2026-12").status("generating").build()));
+
+        String guideJson = """
+                {
+                  "title": "Guide",
+                  "sections": [{ "heading": "H", "bodyMarkdown": "Body", "embeddedFigureRefs": [], "sourceRefs": ["B1"] }]
+                }
+                """;
+        String deckJson = """
+                {
+                  "title": "Deck",
+                  "cards": [{ "frontMarkdown": "Q", "backMarkdown": "A", "sourceRef": "B1" }]
+                }
+                """;
+        String quizJson = """
+                {
+                  "title": "Quiz",
+                  "questions": [{ "questionMarkdown": "Q", "options": ["A", "B", "C", "D"], "correctOptionIndex": 0, "explanationMarkdown": "E", "sourceRef": "B1" }]
+                }
+                """;
+        when(llmProvider.generateJson(anyString())).thenReturn(guideJson, guideJson, deckJson, quizJson);
+
+        generationService.processGeneration(new StudioGenerationRequestedEvent(
+                StudioGenerationService.TYPE_GUIDE, guideAutoId, userId, subjectId, List.of(mediaId), 0, "2026-12", "auto"));
+        generationService.processGeneration(new StudioGenerationRequestedEvent(
+                StudioGenerationService.TYPE_GUIDE, guideViId, userId, subjectId, List.of(mediaId), 0, "2026-12", "vi"));
+        generationService.processGeneration(new StudioGenerationRequestedEvent(
+                StudioGenerationService.TYPE_DECK, deckJaId, userId, subjectId, List.of(mediaId), 10, "2026-12", "ja"));
+        generationService.processGeneration(new StudioGenerationRequestedEvent(
+                StudioGenerationService.TYPE_QUIZ, quizKoId, userId, subjectId, List.of(mediaId), 10, "2026-12", "ko"));
+
+        ArgumentCaptor<String> promptCaptor = ArgumentCaptor.forClass(String.class);
+        verify(llmProvider, times(4)).generateJson(promptCaptor.capture());
+        List<String> prompts = promptCaptor.getAllValues();
+
+        assertThat(prompts.get(0)).contains("Write in the same language as the student's study notes");
+        assertThat(prompts.get(1)).contains("in Vietnamese, even if the source study notes are in another language");
+        assertThat(prompts.get(2)).contains("in Japanese, even if the source study notes are in another language");
+        assertThat(prompts.get(3)).contains("in Korean, even if the source study notes are in another language");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void quizEmptyExplanationFallbackUsesVietnameseWhenOutputLanguageIsVi() {
+        UUID quizId = UUID.randomUUID();
+        when(contextBuilder.build(userId, subjectId, List.of(mediaId))).thenReturn(sampleContext());
+
+        Quiz quiz = Quiz.builder()
+                .id(quizId).userId(userId).subjectId(subjectId).title("Pending").quotaYearMonth("2026-12").status("generating").build();
+        when(quizRepository.findById(quizId)).thenReturn(Optional.of(quiz));
+
+        when(llmProvider.generateJson(anyString())).thenReturn("""
+                {
+                  "title": "Mechanics Quiz",
+                  "questions": [
+                    {
+                      "questionMarkdown": "Định luật Newton 2?",
+                      "options": ["F = ma", "F = mv", "F = m/a", "F = a/m"],
+                      "correctOptionIndex": 0,
+                      "explanationMarkdown": "",
+                      "sourceRef": "B1"
+                    }
+                  ]
+                }
+                """);
+
+        generationService.processGeneration(new StudioGenerationRequestedEvent(
+                StudioGenerationService.TYPE_QUIZ, quizId, userId, subjectId, List.of(mediaId), 10, "2026-12", "vi"));
+
+        ArgumentCaptor<List<QuizQuestion>> questionsCaptor = ArgumentCaptor.forClass(List.class);
+        verify(quizQuestionRepository).saveAll(questionsCaptor.capture());
+        assertThat(questionsCaptor.getValue())
+                .hasSize(1)
+                .extracting(QuizQuestion::getExplanationMarkdown)
+                .containsExactly("Xem lại tài liệu nguồn để biết thêm chi tiết.");
     }
 }
