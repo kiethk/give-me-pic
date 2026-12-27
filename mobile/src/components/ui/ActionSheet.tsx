@@ -1,6 +1,7 @@
 import React from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { useI18n } from '../../context/I18nContext';
 import { colors, fontFamilies, radii, spacing } from '../../theme/tokens';
 import { BottomSheet } from './BottomSheet';
 import { Button } from './Button';
@@ -28,6 +29,7 @@ export function ActionSheet({
   options,
   onClose,
 }: ActionSheetProps) {
+  const { t } = useI18n();
   const handleSelect = (option: ActionSheetOption) => {
     if (Platform.OS !== 'web') {
       void Haptics.selectionAsync().catch(() => {});
@@ -93,7 +95,7 @@ export function ActionSheet({
       </View>
 
       <View style={styles.cancelWrap}>
-        <Button label="Cancel" variant="outline" fullWidth onPress={onClose} />
+        <Button label={t('common.cancel')} variant="outline" fullWidth onPress={onClose} />
       </View>
     </BottomSheet>
   );
@@ -115,13 +117,15 @@ export function ConfirmSheet({
   visible,
   title,
   message,
-  confirmLabel = 'OK',
+  confirmLabel,
   cancelLabel,
   destructive = false,
   loading = false,
   onConfirm,
   onClose,
 }: ConfirmSheetProps) {
+  const { t } = useI18n();
+  const resolvedConfirmLabel = confirmLabel ?? t('common.ok');
   const handleConfirm = async () => {
     if (!onConfirm) {
       onClose();
@@ -145,7 +149,7 @@ export function ConfirmSheet({
             />
           ) : null}
           <Button
-            label={confirmLabel}
+            label={resolvedConfirmLabel}
             variant={destructive ? 'danger' : 'primary'}
             loading={loading}
             onPress={() => void handleConfirm()}

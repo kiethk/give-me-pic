@@ -33,8 +33,10 @@ import {
   EmptyState,
 } from '../src/components/ui';
 import { useAuth } from '../src/context/AuthContext';
+import { useI18n } from '../src/context/I18nContext';
 import { useUploadQueue } from '../src/context/UploadQueueContext';
 import { formatBytes } from '../src/lib/format-time';
+import type { TranslateFn } from '../src/lib/i18n';
 import { deleteMedia, retryMedia, updateMediaSubject } from '../src/lib/media-api';
 import { isDocumentMedia, isMediaProcessing } from '../src/lib/media-filters';
 import { listSubjects } from '../src/lib/subjects-api';
@@ -42,22 +44,39 @@ import type { QueueItem, QueueItemStatus } from '../src/lib/upload-queue';
 import { colors, fontFamilies, radii, spacing } from '../src/theme/tokens';
 import type { MediaItem, Subject } from '../src/types/api';
 
-const QUEUE_STATUS_BADGES: Record<
-  QueueItemStatus,
-  { label: string; variant: BadgeVariant }
-> = {
-  staged: { label: 'Ready', variant: 'neutral' },
-  queued: { label: 'Waiting', variant: 'warning' },
-  uploading: { label: 'Uploading', variant: 'primary' },
-  done: { label: 'Done', variant: 'success' },
-  failed: { label: 'Failed', variant: 'danger' },
-  quota_exceeded: { label: 'Quota Limit', variant: 'danger' },
-};
+function localizeQueueError(rawError: string, t: TranslateFn): string {
+  if (rawError === 'Upload was interrupted. Tap Retry to resume.') {
+    return t('upload.interruptedError');
+  }
+  if (rawError === 'Upload failed. Tap Retry.') {
+    return t('upload.failedTapRetry');
+  }
+  const rateMatch = /^Rate limited — retrying after (\d+)s$/.exec(rawError);
+  if (rateMatch) {
+    return t('upload.rateLimitedItemError', { seconds: Number(rateMatch[1]) });
+  }
+  return rawError;
+}
 
 export default function UploadQueueScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { apiBaseUrl, accessToken } = useAuth();
+  const { t } = useI18n();
+
+  const queueStatusBadges = useMemo<
+    Record<QueueItemStatus, { label: string; variant: BadgeVariant }>
+  >(
+    () => ({
+      staged: { label: t('upload.statusStaged'), variant: 'neutral' },
+      queued: { label: t('upload.statusQueued'), variant: 'warning' },
+      uploading: { label: t('upload.statusUploading'), variant: 'primary' },
+      done: { label: t('upload.statusDone'), variant: 'success' },
+      failed: { label: t('upload.statusFailed'), variant: 'danger' },
+      quota_exceeded: { label: t('upload.statusQuotaExceeded'), variant: 'danger' },
+    }),
+    [t],
+  );
   const {
     items,
     recentUploads,
@@ -134,7 +153,7 @@ export default function UploadQueueScreen() {
       await refreshRecentUploads();
     } catch (err) {
       setErrorBanner(
-        err instanceof Error ? err.message : 'Unable to reassign subject.',
+        err instanceof Error ? err.message : t('upload.reassignFailed'),
       );
     }
   };
@@ -145,7 +164,7 @@ export default function UploadQueueScreen() {
       await retryMedia(media.id);
       await refreshRecentUploads();
     } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : 'Unable to retry OCR.');
+      setErrorBanner(err instanceof Error ? err.message : t('upload.retryOcrFailed'));
     } finally {
       setRetryingMediaId(null);
     }
@@ -160,7 +179,7 @@ export default function UploadQueueScreen() {
       setDeleteTarget(null);
     } catch (err) {
       setErrorBanner(
-        err instanceof Error ? err.message : 'Unable to delete file.',
+        err instanceof Error ? err.message : t('media.deleteItemFailed'),
       );
       setDeleteTarget(null);
     } finally {
@@ -169,9 +188,9 @@ export default function UploadQueueScreen() {
   };
 
   const renderQueueCard = (item: QueueItem) => {
-    const statusBadge = QUEUE_STATUS_BADGES[item.status];
+    const statusBadge = queueStatusBadges[item.status];
     const subjectName =
-      subjects.find((s) => s.id === item.subjectId)?.name ?? 'Auto-sort by AI';
+      subjects.find((s) => s.id === item.subjectId)?.name ?? t('subjects.autoSortByAi');
 
     return (
       <Card key={item.id} noPadding style={styles.queueCard}>
@@ -185,19 +204,19 @@ export default function UploadQueueScreen() {
               <Badge label={statusBadge.label} variant={statusBadge.variant} dot />
             </View>
             <View style={styles.queueSubRow}>
-              <Text style={styles.queueSub}>Photo capture</Text>
+              <Text style={styles.queueSub}>{t('upload.photoCapture')}</Text>
               <Text style={styles.queueSize}>{formatBytes(item.sizeBytes)}</Text>
             </View>
             {item.error ? (
               <Text numberOfLines={2} style={styles.queueError}>
-                {item.error}
+                {localizeQueueError(item.error, t)}
               </Text>
             ) : null}
           </View>
           {item.status !== 'uploading' ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Dismiss ${item.fileName}`}
+              accessibilityLabel={t('upload.dismissItemAria', { name: item.fileName })}
               hitSlop={8}
               onPress={() => void dismissItem(item.id)}
               style={({ pressed }) => [styles.dismissBtn, pressed && styles.pressed]}
@@ -213,14 +232,14 @@ export default function UploadQueueScreen() {
           <View style={styles.queueActions}>
             {item.status === 'staged' ? (
               <Button
-                label="Upload now"
+                label={t('upload.uploadNow')}
                 size="sm"
                 onPress={() => void uploadStagedItems()}
                 icon={<UploadCloud size={14} color={colors.surface} strokeWidth={1.75} />}
               />
             ) : (
               <Button
-                label="Retry"
+                label={t('common.retry')}
                 size="sm"
                 variant="secondary"
                 onPress={() => void retryItem(item.id)}
@@ -228,7 +247,7 @@ export default function UploadQueueScreen() {
               />
             )}
             <Button
-              label="Remove"
+              label={t('common.remove')}
               size="sm"
               variant="ghost"
               onPress={() => void dismissItem(item.id)}
@@ -245,7 +264,7 @@ export default function UploadQueueScreen() {
       <View style={styles.topBar}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Back"
+          accessibilityLabel={t('common.back')}
           hitSlop={8}
           onPress={() => router.back()}
           style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
@@ -253,7 +272,7 @@ export default function UploadQueueScreen() {
           <ArrowLeft size={20} color={colors.ink} strokeWidth={1.75} />
         </Pressable>
         <View style={styles.topBarCopy}>
-          <Text style={styles.topBarTitle}>Uploads</Text>
+          <Text style={styles.topBarTitle}>{t('upload.uploadsTitle')}</Text>
           <View style={styles.statusRow}>
             <View
               style={[
@@ -262,19 +281,19 @@ export default function UploadQueueScreen() {
               ]}
             />
             <Text style={styles.topBarSub}>
-              {isOnline ? 'Auto-sync on' : 'Offline, saving on device'}
+              {isOnline ? t('upload.autoSyncOn') : t('upload.offlineSaving')}
             </Text>
           </View>
         </View>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Add notes"
+          accessibilityLabel={t('upload.addNotes')}
           hitSlop={6}
           onPress={() => setCaptureOpen(true)}
           style={({ pressed }) => [styles.addPill, pressed && styles.addPillPressed]}
         >
           <Plus size={15} color={colors.surface} strokeWidth={2} />
-          <Text style={styles.addPillText}>Add</Text>
+          <Text style={styles.addPillText}>{t('upload.addNotesShort')}</Text>
         </Pressable>
       </View>
 
@@ -295,7 +314,7 @@ export default function UploadQueueScreen() {
           <View style={styles.warningBanner}>
             <WifiOff size={18} color={colors.warning} strokeWidth={1.75} />
             <Text style={styles.warningText}>
-              You are offline. Photos stay safely on your device and sync automatically when reconnected.
+              {t('upload.offlineDetail')}
             </Text>
           </View>
         ) : null}
@@ -315,17 +334,19 @@ export default function UploadQueueScreen() {
         {items.length > 0 ? (
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>In Queue ({items.length})</Text>
+              <Text style={styles.sectionTitle}>
+                {t('upload.inQueueCount', { count: items.length })}
+              </Text>
               <View style={styles.sectionActions}>
                 {stagedItems.length > 0 ? (
                   <Button
-                    label={`Upload (${stagedItems.length})`}
+                    label={t('upload.uploadCount', { count: stagedItems.length })}
                     size="sm"
                     onPress={() => void uploadStagedItems()}
                   />
                 ) : null}
                 <Button
-                  label="Clear all"
+                  label={t('upload.clearAll')}
                   size="sm"
                   variant="ghost"
                   onPress={() => setClearQueueOpen(true)}
@@ -339,14 +360,14 @@ export default function UploadQueueScreen() {
         {recentUploads.length > 0 ? (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>
-              Recent Uploads ({recentUploads.length})
+              {t('upload.recentUploadsCount', { count: recentUploads.length })}
             </Text>
             {recentPhotos.length > 0 ? (
               <PhotoGrid
                 items={recentPhotos}
                 apiBaseUrl={apiBaseUrl}
                 accessToken={accessToken}
-                moveLabel="Move to subject"
+                moveLabel={t('media.moveToSubject')}
                 onPress={setDetailTarget}
                 onMove={setReassignTarget}
                 onRetry={handleRetryMedia}
@@ -361,7 +382,7 @@ export default function UploadQueueScreen() {
                     item={media}
                     apiBaseUrl={apiBaseUrl}
                     accessToken={accessToken}
-                    moveLabel="Move to subject"
+                    moveLabel={t('media.moveToSubject')}
                     retrying={retryingMediaId === media.id}
                     onPress={setDetailTarget}
                     onMove={setReassignTarget}
@@ -375,9 +396,9 @@ export default function UploadQueueScreen() {
         ) : items.length === 0 ? (
           <EmptyState
             icon={<UploadCloud size={22} color={colors.primary} strokeWidth={1.75} />}
-            title="No uploads yet"
-            description="Snap whiteboards or pick lecture slides to start building your study library."
-            actionLabel="Add Notes"
+            title={t('upload.noUploadsTitle')}
+            description={t('upload.noUploadsBody')}
+            actionLabel={t('upload.addNotes')}
             onAction={() => setCaptureOpen(true)}
           />
         ) : null}
@@ -391,7 +412,7 @@ export default function UploadQueueScreen() {
 
       <SubjectPickerSheet
         visible={Boolean(reassignTarget)}
-        title="Move to subject"
+        title={t('media.moveToSubject')}
         subtitle={
           reassignTarget && isDocumentMedia(reassignTarget)
             ? reassignTarget.fileName
@@ -400,8 +421,8 @@ export default function UploadQueueScreen() {
         subjects={subjects}
         selectedSubjectId={reassignTarget?.subjectId ?? null}
         allowNullOption
-        nullOptionLabel="Unsorted Inbox"
-        nullOptionSubtitle="Leave unassigned"
+        nullOptionLabel={t('subjects.unsortedTitle')}
+        nullOptionSubtitle={t('subjects.unsortedLeaveUnassigned')}
         onSelect={handleReassignMedia}
         onClose={() => setReassignTarget(null)}
       />
@@ -409,7 +430,7 @@ export default function UploadQueueScreen() {
       <MediaDetailModal
         visible={Boolean(detailTarget)}
         media={detailTarget}
-        moveLabel="Move to subject"
+        moveLabel={t('media.moveToSubject')}
         onClose={() => setDetailTarget(null)}
         onRetry={handleRetryMedia}
         onMove={setReassignTarget}
@@ -418,10 +439,10 @@ export default function UploadQueueScreen() {
 
       <ConfirmSheet
         visible={clearQueueOpen}
-        title="Clear upload queue"
-        message="Remove all items waiting in your local queue?"
-        confirmLabel="Clear all"
-        cancelLabel="Cancel"
+        title={t('upload.clearQueueTitle')}
+        message={t('upload.clearQueueBody')}
+        confirmLabel={t('upload.clearAll')}
+        cancelLabel={t('common.cancel')}
         destructive
         onConfirm={handleConfirmClearAll}
         onClose={() => setClearQueueOpen(false)}
@@ -429,16 +450,20 @@ export default function UploadQueueScreen() {
 
       <ConfirmSheet
         visible={Boolean(deleteTarget)}
-        title={deleteTarget && !isDocumentMedia(deleteTarget) ? 'Delete photo' : 'Delete file'}
+        title={
+          deleteTarget && !isDocumentMedia(deleteTarget)
+            ? t('media.deletePhoto')
+            : t('media.deleteFile')
+        }
         message={
           deleteTarget
             ? isDocumentMedia(deleteTarget)
-              ? `Delete "${deleteTarget.fileName}" permanently?`
-              : 'Delete this photo permanently?'
+              ? t('media.deleteFileConfirm', { name: deleteTarget.fileName })
+              : t('media.deletePhotoConfirm')
             : ''
         }
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
         destructive
         loading={deleting}
         onConfirm={handleConfirmDeleteMedia}

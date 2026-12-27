@@ -34,7 +34,8 @@ import {
 } from '../../src/components/ui';
 import { useAuth } from '../../src/context/AuthContext';
 import { useBilling } from '../../src/context/BillingContext';
-import { formatRelativeTime } from '../../src/lib/format-time';
+import { useI18n } from '../../src/context/I18nContext';
+import { formatRelativeTimeLocalized } from '../../src/lib/i18n-format';
 import {
   deleteFlashcardDeck,
   deleteQuiz,
@@ -90,13 +91,14 @@ const StudioArtifactCard = React.memo(function StudioArtifactCard({
   onOpen,
   onDelete,
 }: StudioArtifactCardProps) {
+  const { t, bcp47 } = useI18n();
   const { item } = entry;
   const isGenerating = item.status === 'generating';
   const isFailed = item.status === 'failed';
   const isReady = item.status === 'ready';
   const isReadyGuide = entry.kind === 'guide' && isReady;
 
-  const updatedLabel = formatRelativeTime(item.updatedAt);
+  const updatedLabel = formatRelativeTimeLocalized(item.updatedAt, t, bcp47);
 
   const quizScoreVariant =
     entry.kind === 'quiz' &&
@@ -140,7 +142,7 @@ const StudioArtifactCard = React.memo(function StudioArtifactCard({
 
           {isFailed ? (
             <Text numberOfLines={2} style={styles.failedMessage}>
-              {item.errorMessage || 'Generation failed. Try again.'}
+              {item.errorMessage || t('studio.generationFailedRetry')}
             </Text>
           ) : null}
 
@@ -149,14 +151,14 @@ const StudioArtifactCard = React.memo(function StudioArtifactCard({
               <>
                 <View style={styles.footerLeft}>
                   <ActivityIndicator size="small" color={colors.primary} />
-                  <Badge label="Generating" variant="primary" />
+                  <Badge label={t('studio.statusGenerating')} variant="primary" />
                 </View>
                 <Text style={styles.footerDate}>{updatedLabel}</Text>
               </>
             ) : isFailed ? (
               <>
                 <View style={styles.footerLeft}>
-                  <Badge label="Failed" variant="danger" />
+                  <Badge label={t('studio.statusFailed')} variant="danger" />
                 </View>
                 <Text style={styles.footerDate}>{updatedLabel}</Text>
               </>
@@ -169,10 +171,10 @@ const StudioArtifactCard = React.memo(function StudioArtifactCard({
               <>
                 <View style={styles.footerLeft}>
                   <Text style={styles.footerCount}>
-                    {`${entry.item.cardCount} ${entry.item.cardCount === 1 ? 'card' : 'cards'}`}
+                    {t('flashcards.cardCount', { count: entry.item.cardCount })}
                   </Text>
                   {entry.item.dueCount > 0 ? (
-                    <Badge label={`${entry.item.dueCount} due`} variant="primary" />
+                    <Badge label={t('studio.dueBadge', { count: entry.item.dueCount })} variant="primary" />
                   ) : null}
                 </View>
                 <Text style={styles.footerDate}>{updatedLabel}</Text>
@@ -181,7 +183,7 @@ const StudioArtifactCard = React.memo(function StudioArtifactCard({
               <>
                 <View style={styles.footerLeft}>
                   <Text style={styles.footerCount}>
-                    {`${entry.item.questionCount} ${entry.item.questionCount === 1 ? 'question' : 'questions'}`}
+                    {t('quiz.questionCount', { count: entry.item.questionCount })}
                   </Text>
                   {entry.item.lastScore !== null &&
                   entry.item.lastTotal !== null ? (
@@ -199,7 +201,7 @@ const StudioArtifactCard = React.memo(function StudioArtifactCard({
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Delete ${item.title}`}
+          accessibilityLabel={t('studio.deleteItemAria', { title: item.title })}
           disabled={isGenerating}
           onPress={() => onDelete({ type: entry.kind, id: item.id, title: item.title })}
           style={({ pressed }) => [
@@ -223,6 +225,7 @@ export default function StudioScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { openUpgradeModal, refreshBilling } = useBilling();
+  const { t } = useI18n();
 
   const [overview, setOverview] = useState<StudioOverview>(EMPTY_OVERVIEW);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -259,6 +262,9 @@ export default function StudioScreen() {
     };
   }, []);
 
+  const tRef = useRef(t);
+  tRef.current = t;
+
   const loadAll = useCallback(
     async (isRefresh = false, isCancelled?: () => boolean) => {
       if (!user) {
@@ -287,7 +293,7 @@ export default function StudioScreen() {
       } catch (err) {
         if (isCancelled?.() || overviewReqIdRef.current !== reqId) return;
         setError(
-          err instanceof Error ? err.message : 'Unable to load Study Studio.',
+          err instanceof Error ? err.message : tRef.current('studio.loadFailed'),
         );
       } finally {
         if (!isCancelled?.() && isMountedRef.current && overviewReqIdRef.current === reqId) {
@@ -458,10 +464,10 @@ export default function StudioScreen() {
     activeSubjectMap.has(effectiveFilter);
 
   const selectedFilterLabel = useMemo(() => {
-    if (effectiveFilter === 'all') return 'All subjects';
-    if (effectiveFilter === 'unassigned') return 'Unassigned';
-    return activeSubjectMap.get(effectiveFilter)?.name ?? 'All subjects';
-  }, [activeSubjectMap, effectiveFilter]);
+    if (effectiveFilter === 'all') return t('subjects.allSubjects');
+    if (effectiveFilter === 'unassigned') return t('studio.unassigned');
+    return activeSubjectMap.get(effectiveFilter)?.name ?? t('subjects.allSubjects');
+  }, [activeSubjectMap, effectiveFilter, t]);
 
   const handleOpenReviewToday = () => {
     if (isActiveSubjectFilter) {
@@ -522,7 +528,7 @@ export default function StudioScreen() {
       setDeleteTarget(null);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Unable to delete item.',
+        err instanceof Error ? err.message : t('studio.deleteItemFailed'),
       );
       setDeleteTarget(null);
     } finally {
@@ -530,14 +536,17 @@ export default function StudioScreen() {
     }
   };
 
-  const getSubjectLabel = (subjectId: string): string => {
-    return allSubjectNameMap.get(subjectId) ?? 'Unassigned';
-  };
+  const getSubjectLabel = useCallback(
+    (subjectId: string): string => {
+      return allSubjectNameMap.get(subjectId) ?? t('studio.unassigned');
+    },
+    [allSubjectNameMap, t],
+  );
 
   const getDeleteTitle = (type: StudioArtifactType): string => {
-    if (type === 'guide') return 'Delete study guide';
-    if (type === 'deck') return 'Delete flashcard deck';
-    return 'Delete quiz';
+    if (type === 'guide') return t('studio.deleteGuideTitle');
+    if (type === 'deck') return t('studio.deleteDeckTitle');
+    return t('studio.deleteQuizTitle');
   };
 
   const listHeaderElement = (
@@ -545,7 +554,7 @@ export default function StudioScreen() {
       <View style={styles.topActionBar}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Filter by subject: ${selectedFilterLabel}`}
+          accessibilityLabel={t('studio.filterBySubjectAria', { label: selectedFilterLabel })}
           onPress={() => setFilterOpen(true)}
           style={({ pressed }) => [
             styles.filterButton,
@@ -564,7 +573,7 @@ export default function StudioScreen() {
         </Pressable>
 
         <Button
-          label="Generate"
+          label={t('studio.generateButton')}
           size="sm"
           icon={<Plus size={16} color={colors.surface} strokeWidth={2} />}
           onPress={() => setGenerateOpen(true)}
@@ -578,14 +587,13 @@ export default function StudioScreen() {
             <Layers size={20} color={colors.surface} strokeWidth={1.75} />
           </View>
           <View style={styles.reviewCopy}>
-            <Text style={styles.reviewTitle}>Today's Review</Text>
+            <Text style={styles.reviewTitle}>{t('studio.todayReviewTitle')}</Text>
             <Text style={styles.reviewCount}>
-              <Text style={styles.reviewCountNum}>{dueCountForFilter}</Text>
-              {` ${dueCountForFilter === 1 ? 'card' : 'cards'} to review`}
+              {t('studio.reviewCardsToReview', { count: dueCountForFilter })}
             </Text>
           </View>
           <Button
-            label="Review today"
+            label={t('studio.reviewTodayCta')}
             size="sm"
             onPress={handleOpenReviewToday}
           />
@@ -603,17 +611,17 @@ export default function StudioScreen() {
           [
             {
               key: 'guide' as const,
-              label: 'Study Guides',
+              label: t('studio.tabGuides'),
               count: filteredGuides.length,
             },
             {
               key: 'deck' as const,
-              label: 'Flashcards',
+              label: t('studio.tabDecks'),
               count: filteredDecks.length,
             },
             {
               key: 'quiz' as const,
-              label: 'Quizzes',
+              label: t('studio.tabQuizzes'),
               count: filteredQuizzes.length,
             },
           ]
@@ -691,9 +699,9 @@ export default function StudioScreen() {
       return (
         <EmptyState
           icon={<BookOpen size={22} color={colors.primary} strokeWidth={1.75} />}
-          title="No study guides yet"
-          description="Generate a structured study guide with formulas and citations from your processed notes."
-          actionLabel="Generate"
+          title={t('studio.emptyGuidesTitle')}
+          description={t('studio.emptyGuidesBody')}
+          actionLabel={t('studio.generateButton')}
           onAction={() => setGenerateOpen(true)}
         />
       );
@@ -702,9 +710,9 @@ export default function StudioScreen() {
       return (
         <EmptyState
           icon={<Layers size={22} color={colors.primary} strokeWidth={1.75} />}
-          title="No flashcard decks yet"
-          description="Create spaced-repetition flashcards directly from your lecture captures and documents."
-          actionLabel="Generate"
+          title={t('studio.emptyDecksTitle')}
+          description={t('studio.emptyDecksBody')}
+          actionLabel={t('studio.generateButton')}
           onAction={() => setGenerateOpen(true)}
         />
       );
@@ -712,9 +720,9 @@ export default function StudioScreen() {
     return (
       <EmptyState
         icon={<HelpCircle size={22} color={colors.primary} strokeWidth={1.75} />}
-        title="No quizzes yet"
-        description="Build multiple-choice quizzes with explanations grounded in your course materials."
-        actionLabel="Generate"
+        title={t('studio.emptyQuizzesTitle')}
+        description={t('studio.emptyQuizzesBody')}
+        actionLabel={t('studio.generateButton')}
         onAction={() => setGenerateOpen(true)}
       />
     );
@@ -750,7 +758,7 @@ export default function StudioScreen() {
       <BottomSheet
         visible={filterOpen}
         onClose={() => setFilterOpen(false)}
-        title="Filter by subject"
+        title={t('studio.filterBySubject')}
         scrollable
       >
         <View style={styles.filterList}>
@@ -774,7 +782,7 @@ export default function StudioScreen() {
                   effectiveFilter === 'all' && styles.filterRowTitleActive,
                 ]}
               >
-                All subjects
+                {t('subjects.allSubjects')}
               </Text>
             </View>
             <Text style={styles.filterRowCount}>{countsBySubject.total}</Text>
@@ -849,7 +857,7 @@ export default function StudioScreen() {
                   effectiveFilter === 'unassigned' && styles.filterRowTitleActive,
                 ]}
               >
-                Unassigned
+                {t('studio.unassigned')}
               </Text>
             </View>
             <Text style={styles.filterRowCount}>{countsBySubject.unassigned}</Text>
@@ -874,14 +882,14 @@ export default function StudioScreen() {
 
       <ConfirmSheet
         visible={Boolean(deleteTarget)}
-        title={deleteTarget ? getDeleteTitle(deleteTarget.type) : 'Delete item'}
+        title={deleteTarget ? getDeleteTitle(deleteTarget.type) : t('studio.deleteItemTitle')}
         message={
           deleteTarget
-            ? `Delete "${deleteTarget.title}"? This action cannot be undone.`
+            ? t('studio.deleteConfirmNamed', { title: deleteTarget.title })
             : ''
         }
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
         destructive
         loading={deleting}
         onConfirm={handleConfirmDelete}
@@ -972,12 +980,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     color: colors.inkSecondary,
-  },
-  reviewCountNum: {
-    fontFamily: fontFamilies.monoBold,
-    fontSize: 12.5,
-    fontVariant: ['tabular-nums'],
-    color: colors.primary,
   },
   checkSlot: {
     width: 18,

@@ -30,9 +30,10 @@ import {
 } from 'lucide-react-native';
 import { useAuth } from '../context/AuthContext';
 import { useBilling } from '../context/BillingContext';
+import { useI18n } from '../context/I18nContext';
 import { apiClient } from '../lib/api-client';
 import { getAuthImageHeaders } from '../lib/auth-headers';
-import { formatRelativeTime } from '../lib/format-time';
+import { formatRelativeTimeLocalized } from '../lib/i18n-format';
 import {
   cleanupOldCachedDocs,
   downloadAuthenticatedFile,
@@ -41,7 +42,11 @@ import {
   shareCachedFile,
 } from '../lib/fs-auth';
 import { listMediaBlocks } from '../lib/media-api';
-import { getMediaStatusBadge, isDocumentMedia } from '../lib/media-filters';
+import {
+  getMediaStatusBadge,
+  isDocumentMedia,
+  type MediaStatusBadge,
+} from '../lib/media-filters';
 import { colors, fontFamilies, radii, spacing } from '../theme/tokens';
 import type { MediaBlock, MediaItem } from '../types/api';
 import {
@@ -76,16 +81,20 @@ type DocTab = 'content' | 'figures';
 export function MediaDetailModal({
   visible,
   media,
-  moveLabel = 'Move to subject',
+  moveLabel,
   onClose,
   onRetry,
   onMove,
   onDelete,
 }: MediaDetailModalProps) {
+  const { t, bcp47 } = useI18n();
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { apiBaseUrl, accessToken } = useAuth();
   const { openUpgradeModal } = useBilling();
+  const resolvedMoveLabel = moveLabel ?? t('media.moveToSubject');
+  const tRef = useRef(t);
+  tRef.current = t;
   const upgradeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [blocks, setBlocks] = useState<MediaBlock[]>([]);
   const [loadingBlocks, setLoadingBlocks] = useState(false);
@@ -136,7 +145,7 @@ export function MediaDetailModal({
       .catch((err) => {
         if (active) {
           setBlocksError(
-            err instanceof Error ? err.message : 'Unable to load extracted blocks.',
+            err instanceof Error ? err.message : tRef.current('media.loadBlocksFailed'),
           );
         }
       })
@@ -179,6 +188,16 @@ export function MediaDetailModal({
   }
 
   const badge = getMediaStatusBadge(media.ocrStatus, media.embeddingStatus);
+  const getBadgeLabel = (label: MediaStatusBadge['label']): string => {
+    switch (label) {
+      case 'Failed':
+        return t('media.statusFailed');
+      case 'Processing':
+        return t('media.statusProcessing');
+      case 'Pending':
+        return t('media.statusPending');
+    }
+  };
   const imageUri = !isDoc && media.url ? apiClient.resolveUrl(media.url) : null;
   const imageHeaders = imageUri
     ? getAuthImageHeaders(imageUri, apiBaseUrl, accessToken)
@@ -189,14 +208,14 @@ export function MediaDetailModal({
     const photoActionOptions: ActionSheetOption[] = [];
     if (badge?.label === 'Failed' && onRetry) {
       photoActionOptions.push({
-        label: 'Retry processing',
+        label: t('media.retryProcessing'),
         icon: <RotateCw size={18} color={colors.primary} strokeWidth={1.75} />,
         onPress: () => onRetry(media),
       });
     }
     if (onMove) {
       photoActionOptions.push({
-        label: moveLabel,
+        label: resolvedMoveLabel,
         icon: <FolderInput size={18} color={colors.primary} strokeWidth={1.75} />,
         onPress: () => {
           onClose();
@@ -206,7 +225,7 @@ export function MediaDetailModal({
     }
     if (onDelete) {
       photoActionOptions.push({
-        label: 'Delete photo',
+        label: t('media.deletePhoto'),
         icon: <Trash2 size={18} color={colors.danger} strokeWidth={1.75} />,
         destructive: true,
         onPress: () => {
@@ -237,7 +256,7 @@ export function MediaDetailModal({
             contentContainerStyle={styles.lightboxScrollContent}
           >
             <Pressable
-              accessibilityLabel={zoomed ? 'Fit photo to screen' : 'Zoom in photo'}
+              accessibilityLabel={zoomed ? t('media.fitPhotoAria') : t('media.zoomInAria')}
               onPress={() => {
                 if (photoStatus === 'loaded') {
                   setZoomed((prev) => !prev);
@@ -268,7 +287,7 @@ export function MediaDetailModal({
           >
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Close photo"
+              accessibilityLabel={t('media.closePhoto')}
               hitSlop={10}
               onPress={onClose}
               style={({ pressed }) => [
@@ -280,13 +299,13 @@ export function MediaDetailModal({
             </Pressable>
 
             <Text style={styles.lightboxDate}>
-              {formatRelativeTime(media.createdAt)}
+              {formatRelativeTimeLocalized(media.createdAt, t, bcp47)}
             </Text>
 
             {photoActionOptions.length > 0 ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Photo options"
+                accessibilityLabel={t('media.photoOptions')}
                 hitSlop={10}
                 onPress={() => setPhotoActionsOpen(true)}
                 style={({ pressed }) => [
@@ -312,7 +331,7 @@ export function MediaDetailModal({
               <View style={styles.lightboxErrorBanner}>
                 <AlertTriangle size={16} color="#fecaca" strokeWidth={2} />
                 <Text numberOfLines={2} style={styles.lightboxErrorText}>
-                  {media.ocrError || media.embeddingError || 'Processing failed.'}
+                  {media.ocrError || media.embeddingError || t('media.processingFailedShort')}
                 </Text>
                 {onRetry ? (
                   <Pressable
@@ -321,14 +340,14 @@ export function MediaDetailModal({
                     style={styles.lightboxRetryBtn}
                   >
                     <RotateCw size={14} color="#ffffff" strokeWidth={2} />
-                    <Text style={styles.lightboxRetryText}>Retry</Text>
+                    <Text style={styles.lightboxRetryText}>{t('common.retry')}</Text>
                   </Pressable>
                 ) : null}
               </View>
             ) : badge ? (
               <View style={styles.lightboxStatusPill}>
                 <ActivityIndicator size="small" color="#ffffff" />
-                <Text style={styles.lightboxStatusText}>{badge.label}...</Text>
+                <Text style={styles.lightboxStatusText}>{`${getBadgeLabel(badge.label)}...`}</Text>
               </View>
             ) : null}
 
@@ -347,7 +366,7 @@ export function MediaDetailModal({
                   <ZoomIn size={16} color="#ffffff" strokeWidth={1.75} />
                 )}
                 <Text style={styles.lightboxZoomText}>
-                  {zoomed ? 'Fit screen' : 'Zoom in'}
+                  {zoomed ? t('media.fitScreen') : t('media.zoomIn')}
                 </Text>
               </Pressable>
             ) : null}
@@ -355,7 +374,7 @@ export function MediaDetailModal({
 
           <ActionSheet
             visible={photoActionsOpen}
-            title="Photo options"
+            title={t('media.photoOptions')}
             options={photoActionOptions}
             onClose={() => setPhotoActionsOpen(false)}
           />
@@ -397,7 +416,7 @@ export function MediaDetailModal({
       void cleanupOldCachedDocs();
     } catch (err) {
       setOpenDocError(
-        err instanceof Error ? err.message : 'Unable to open document.',
+        err instanceof Error ? err.message : t('media.openDocFailed'),
       );
     } finally {
       setOpeningDoc(false);
@@ -417,8 +436,8 @@ export function MediaDetailModal({
     const pageKey = `page-${group.pageNumber}`;
     const pageLabel =
       media.sourceType === 'pptx'
-        ? `Slide ${group.pageNumber}`
-        : `Page ${group.pageNumber}`;
+        ? t('media.slideLabel', { number: group.pageNumber })
+        : t('media.pageLabel', { number: group.pageNumber });
     const combinedText = group.blocks
       .map((b) => b.contentMarkdown?.trim())
       .filter(Boolean)
@@ -431,7 +450,7 @@ export function MediaDetailModal({
           {combinedText ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Copy ${pageLabel} text`}
+              accessibilityLabel={t('media.copyPageAria', { page: pageLabel })}
               hitSlop={8}
               onPress={() => void handleCopyText(pageKey, combinedText)}
               style={styles.copyBtn}
@@ -442,7 +461,7 @@ export function MediaDetailModal({
                 <Copy size={14} color={colors.inkMuted} strokeWidth={1.75} />
               )}
               <Text style={styles.copyBtnText}>
-                {copiedBlockId === pageKey ? 'Copied' : 'Copy page'}
+                {copiedBlockId === pageKey ? t('common.copied') : t('media.copyPage')}
               </Text>
             </Pressable>
           ) : null}
@@ -494,8 +513,8 @@ export function MediaDetailModal({
       : undefined;
     const pageLabel =
       media.sourceType === 'pptx'
-        ? `Slide ${block.pageNumber}`
-        : `Page ${block.pageNumber}`;
+        ? t('media.slideLabel', { number: block.pageNumber })
+        : t('media.pageLabel', { number: block.pageNumber });
 
     return (
       <Card key={block.id} style={styles.blockCard}>
@@ -510,7 +529,7 @@ export function MediaDetailModal({
           {block.contentMarkdown ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Copy extracted text"
+              accessibilityLabel={t('media.copyExtractedAria')}
               hitSlop={8}
               onPress={() => void handleCopyText(block.id, block.contentMarkdown)}
               style={styles.copyBtn}
@@ -521,7 +540,7 @@ export function MediaDetailModal({
                 <Copy size={14} color={colors.inkMuted} strokeWidth={1.75} />
               )}
               <Text style={styles.copyBtnText}>
-                {copiedBlockId === block.id ? 'Copied' : 'Copy'}
+                {copiedBlockId === block.id ? t('common.copied') : t('media.copy')}
               </Text>
             </Pressable>
           ) : null}
@@ -568,12 +587,14 @@ export function MediaDetailModal({
               <Text style={styles.headerType}>
                 {(media.sourceType ?? 'doc').toUpperCase()}
               </Text>
-              {badge ? <Badge label={badge.label} variant={badge.variant} dot /> : null}
+              {badge ? (
+                <Badge label={getBadgeLabel(badge.label)} variant={badge.variant} dot />
+              ) : null}
             </View>
           </View>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Close detail"
+            accessibilityLabel={t('media.closeDetail')}
             onPress={onClose}
             style={({ pressed }) => [styles.closeBtn, pressed && styles.closeBtnPressed]}
           >
@@ -586,14 +607,14 @@ export function MediaDetailModal({
             <View style={styles.dangerBanner}>
               <AlertTriangle size={18} color={colors.dangerInk} strokeWidth={1.75} />
               <View style={styles.bannerCopy}>
-                <Text style={styles.dangerTitle}>Processing failed</Text>
+                <Text style={styles.dangerTitle}>{t('media.processingFailed')}</Text>
                 <Text style={styles.dangerBody}>
-                  {media.ocrError || media.embeddingError || 'OCR or indexing did not complete.'}
+                  {media.ocrError || media.embeddingError || t('media.ocrDidNotComplete')}
                 </Text>
               </View>
               {onRetry ? (
                 <Button
-                  label="Retry"
+                  label={t('common.retry')}
                   size="sm"
                   variant="secondary"
                   onPress={() => onRetry(media)}
@@ -607,17 +628,23 @@ export function MediaDetailModal({
             <View style={styles.warningBanner}>
               <AlertTriangle size={18} color={colors.warning} strokeWidth={1.75} />
               <View style={styles.bannerCopy}>
-                <Text style={styles.warningTitle}>Document truncated on Free plan</Text>
+                <Text style={styles.warningTitle}>{t('media.truncatedTitle')}</Text>
                 <Text style={styles.warningBody}>
-                  Processed {media.processedPageCount ?? 0} of {media.totalPageCount ?? 0} pages. Upgrade to Pro for full-document indexing.
+                  {t('media.truncatedBody', {
+                    processed: media.processedPageCount ?? 0,
+                    total: media.totalPageCount ?? 0,
+                  })}
                 </Text>
                 <Button
-                  label="Upgrade to Pro"
+                  label={t('media.upgradeToPro')}
                   size="sm"
                   variant="primary"
                   icon={<Crown size={14} color={colors.surface} strokeWidth={1.75} />}
                   onPress={() => {
-                    const notice = `Processed ${media.processedPageCount ?? 0} of ${media.totalPageCount ?? 0} pages on the Free plan. Upgrade to Pro for full-document indexing.`;
+                    const notice = t('media.truncatedNotice', {
+                      processed: media.processedPageCount ?? 0,
+                      total: media.totalPageCount ?? 0,
+                    });
                     onClose();
                     if (upgradeTimerRef.current) {
                       clearTimeout(upgradeTimerRef.current);
@@ -639,7 +666,7 @@ export function MediaDetailModal({
             <View style={styles.warningBanner}>
               <AlertTriangle size={18} color={colors.warning} strokeWidth={1.75} />
               <View style={styles.bannerCopy}>
-                <Text style={styles.warningTitle}>OCR notice</Text>
+                <Text style={styles.warningTitle}>{t('media.ocrNotice')}</Text>
                 <Text style={styles.warningBody}>{media.ocrWarning}</Text>
               </View>
             </View>
@@ -647,7 +674,7 @@ export function MediaDetailModal({
 
           <View style={styles.docActions}>
             <Button
-              label="Open Full Document"
+              label={t('media.openFullDocument')}
               loading={openingDoc}
               fullWidth
               onPress={handleOpenFullDocument}
@@ -675,7 +702,7 @@ export function MediaDetailModal({
                     docTab === 'content' && styles.segmentTextActive,
                   ]}
                 >
-                  Content ({pageGroups.length})
+                  {t('media.contentTabCount', { count: pageGroups.length })}
                 </Text>
               </Pressable>
               <Pressable
@@ -697,7 +724,7 @@ export function MediaDetailModal({
                     docTab === 'figures' && styles.segmentTextActive,
                   ]}
                 >
-                  Figures ({figureBlocks.length})
+                  {t('media.figuresTabCount', { count: figureBlocks.length })}
                 </Text>
               </Pressable>
             </View>
@@ -706,7 +733,7 @@ export function MediaDetailModal({
           {loadingBlocks ? (
             <View style={styles.loadingRow}>
               <ActivityIndicator size="small" color={colors.primary} />
-              <Text style={styles.loadingText}>Loading extracted blocks...</Text>
+              <Text style={styles.loadingText}>{t('media.loadingBlocks')}</Text>
             </View>
           ) : blocksError ? (
             <Card>
@@ -716,10 +743,10 @@ export function MediaDetailModal({
             <Card>
               <Text style={styles.emptyText}>
                 {docTab === 'figures'
-                  ? 'No extracted figure crops found in this document.'
+                  ? t('media.noFigures')
                   : badge
-                    ? 'Content blocks will appear once OCR completes.'
-                    : 'No extracted blocks available for this item.'}
+                    ? t('media.blocksPending')
+                    : t('media.noBlocks')}
               </Text>
             </Card>
           ) : (

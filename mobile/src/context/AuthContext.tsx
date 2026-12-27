@@ -15,6 +15,7 @@ import {
   registerRequest,
 } from '../lib/auth-api';
 import { clearCachedAuthenticatedImages } from '../lib/fs-auth';
+import type { TranslationKey } from '../lib/i18n';
 import { getRuntimeApiBaseUrlResolution } from '../lib/runtime-env';
 import type { UserProfile } from '../types/api';
 
@@ -24,9 +25,10 @@ export interface AuthContextValue {
   isLoading: boolean;
   apiBaseUrl: string | null;
   apiWarning: string | null;
-  authNotice: string | null;
+  authNotice: TranslationKey | null;
   clearAuthNotice: () => void;
-  invalidateLocalSession: (notice?: string) => Promise<void>;
+  invalidateLocalSession: (notice?: TranslationKey) => Promise<void>;
+  updateUserPreferredLanguage: (language: string | null) => void;
   login: (email: string, password: string) => Promise<void>;
   loginWithGoogle: (idToken: string) => Promise<void>;
   register: (email: string, password: string, displayName: string) => Promise<void>;
@@ -41,18 +43,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [authNotice, setAuthNotice] = useState<TranslationKey | null>(null);
 
   const clearAuthNotice = useCallback(() => {
     setAuthNotice(null);
   }, []);
 
-  const invalidateLocalSession = useCallback(async (notice?: string) => {
+  const invalidateLocalSession = useCallback(async (notice?: TranslationKey) => {
     await clearSessionTokens();
     void clearCachedAuthenticatedImages();
     setAuthNotice(notice ?? null);
     setUser(null);
     setAccessToken(null);
+  }, []);
+
+  const updateUserPreferredLanguage = useCallback((language: string | null) => {
+    setUser((prev) => (prev ? { ...prev, preferredLanguage: language } : prev));
   }, []);
 
   const syncAccessToken = useCallback(async () => {
@@ -135,6 +141,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           avatarUrl: null,
           subscriptionTier: 'free',
           hasPassword: true,
+          preferredLanguage: null,
         });
       }
     },
@@ -157,6 +164,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         avatarUrl: null,
         subscriptionTier: 'free',
         hasPassword: false,
+        preferredLanguage: null,
       });
     }
   }, []);
@@ -178,6 +186,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           avatarUrl: null,
           subscriptionTier: 'free',
           hasPassword: true,
+          preferredLanguage: null,
         });
       }
     },
@@ -213,6 +222,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         authNotice,
         clearAuthNotice,
         invalidateLocalSession,
+        updateUserPreferredLanguage,
         login,
         loginWithGoogle,
         register,

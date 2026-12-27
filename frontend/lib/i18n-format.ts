@@ -180,3 +180,29 @@ export function computeEarliestNextReviewLocalized(
 
   return earliestIso ? formatNextReviewLocalized(earliestIso, t, nowMs) : null;
 }
+
+export function computeEarliestReviewInLocalized(
+  cards: ReadonlyArray<{ nextReviewAt: string }>,
+  t: (key: Sm2FormatKey, params?: TranslationParams) => string,
+  nowMs: number = Date.now(),
+): string | null {
+  if (cards.length === 0) {
+    return null;
+  }
+
+  let earliestIso: string | null = null;
+  let earliestMs = Number.POSITIVE_INFINITY;
+
+  for (const card of cards) {
+    const targetMs = Date.parse(card.nextReviewAt);
+    if (!card.nextReviewAt || !Number.isFinite(targetMs) || targetMs <= nowMs) {
+      return null;
+    }
+    if (targetMs < earliestMs) {
+      earliestMs = targetMs;
+      earliestIso = card.nextReviewAt;
+    }
+  }
+
+  return earliestIso ? formatReviewInLocalized(earliestIso, t, nowMs) : null;
+}

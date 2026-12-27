@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -19,6 +19,7 @@ import { SubjectFormModal } from '../../src/components/SubjectFormModal';
 import { SubjectPickerSheet } from '../../src/components/SubjectPickerSheet';
 import { Badge, ConfirmSheet, EmptyState } from '../../src/components/ui';
 import { useAuth } from '../../src/context/AuthContext';
+import { useI18n } from '../../src/context/I18nContext';
 import { useUploadQueue } from '../../src/context/UploadQueueContext';
 import {
   deleteMedia,
@@ -36,22 +37,26 @@ import { getSubject, listSubjects } from '../../src/lib/subjects-api';
 import { colors, fontFamilies, radii, spacing } from '../../src/theme/tokens';
 import type { MediaItem, Subject } from '../../src/types/api';
 
-const FILTER_CHIPS: Array<{ key: MediaFilterKey; label: string }> = [
-  { key: 'all', label: 'All' },
-  { key: 'photos', label: 'Photos' },
-  { key: 'docs', label: 'Docs' },
-  { key: 'processing', label: 'Processing' },
-  { key: 'failed', label: 'Failed' },
-  { key: 'pending', label: 'Pending' },
-];
-
 export default function SubjectDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const subjectId = Array.isArray(id) ? id[0] : id;
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { apiBaseUrl, accessToken } = useAuth();
+  const { t } = useI18n();
   const { setDestinationSubjectId } = useUploadQueue();
+
+  const filterChips = useMemo<Array<{ key: MediaFilterKey; label: string }>>(
+    () => [
+      { key: 'all', label: t('media.filterAll') },
+      { key: 'photos', label: t('media.filterPhotos') },
+      { key: 'docs', label: t('media.filterDocs') },
+      { key: 'processing', label: t('media.filterProcessing') },
+      { key: 'failed', label: t('media.filterFailed') },
+      { key: 'pending', label: t('media.filterPending') },
+    ],
+    [t],
+  );
 
   const [subject, setSubject] = useState<Subject | null>(null);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -69,6 +74,9 @@ export default function SubjectDetailScreen() {
   const [deleting, setDeleting] = useState(false);
   const [retryingId, setRetryingId] = useState<string | null>(null);
 
+  const tRef = useRef(t);
+  tRef.current = t;
+
   const loadData = useCallback(
     async (isRefresh = false) => {
       if (!subjectId) return;
@@ -84,7 +92,7 @@ export default function SubjectDetailScreen() {
         setSubjects(allSubjects);
         setError(null);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unable to load subject.');
+        setError(err instanceof Error ? err.message : tRef.current('subjects.loadFailed'));
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -137,7 +145,7 @@ export default function SubjectDetailScreen() {
         setMedia((prev) => prev.filter((item) => item.id !== mediaId));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to move item.');
+      setError(err instanceof Error ? err.message : t('media.moveFailed'));
     }
   };
 
@@ -153,7 +161,7 @@ export default function SubjectDetailScreen() {
         ),
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to retry processing.');
+      setError(err instanceof Error ? err.message : t('media.retryFailed'));
     } finally {
       setRetryingId(null);
     }
@@ -167,19 +175,36 @@ export default function SubjectDetailScreen() {
       setMedia((prev) => prev.filter((entry) => entry.id !== deleteTarget.id));
       setDeleteTarget(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to delete item.');
+      setError(err instanceof Error ? err.message : t('media.deleteItemFailed'));
       setDeleteTarget(null);
     } finally {
       setDeleting(false);
     }
   };
 
+  const emptyFilterTitle = (() => {
+    switch (filter) {
+      case 'all':
+        return t('media.noCapturesInSubject');
+      case 'photos':
+        return t('media.noFilterPhotos');
+      case 'docs':
+        return t('media.noFilterDocs');
+      case 'processing':
+        return t('media.noFilterProcessing');
+      case 'failed':
+        return t('media.noFilterFailed');
+      case 'pending':
+        return t('media.noFilterPending');
+    }
+  })();
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.topBar}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Back"
+          accessibilityLabel={t('common.back')}
           onPress={() => router.back()}
           style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
         >
@@ -188,14 +213,14 @@ export default function SubjectDetailScreen() {
 
         <View style={styles.topBarCopy}>
           <Text numberOfLines={1} style={styles.topBarTitle}>
-            {subject?.name ?? 'Subject'}
+            {subject?.name ?? t('subjects.subjectFallback')}
           </Text>
           <View style={styles.topBarMeta}>
             {subject?.semester ? (
               <Badge label={subject.semester} variant="neutral" />
             ) : null}
             <Text style={styles.monoCount}>
-              {media.length} {media.length === 1 ? 'item' : 'items'}
+              {t('subjects.itemCount', { count: media.length })}
             </Text>
           </View>
         </View>
@@ -204,7 +229,7 @@ export default function SubjectDetailScreen() {
           <View style={styles.topBarActions}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Capture into ${subject.name}`}
+              accessibilityLabel={t('subjects.captureInto', { name: subject.name })}
               hitSlop={6}
               onPress={() => {
                 setDestinationSubjectId(subject.id);
@@ -216,7 +241,7 @@ export default function SubjectDetailScreen() {
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Edit subject"
+              accessibilityLabel={t('subjects.editSubject')}
               hitSlop={6}
               onPress={() => setEditOpen(true)}
               style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
@@ -233,7 +258,7 @@ export default function SubjectDetailScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.filterRow}
         >
-          {FILTER_CHIPS.filter((chip) => {
+          {filterChips.filter((chip) => {
             if (chip.key === 'all' || chip.key === 'photos' || chip.key === 'docs') return true;
             return filterMediaItems(media, chip.key).length > 0 || filter === chip.key;
           }).map((chip) => {
@@ -248,7 +273,7 @@ export default function SubjectDetailScreen() {
                 style={[styles.chip, active && styles.chipActive]}
               >
                 <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  {chip.key === 'all' ? `${chip.label} (${count})` : chip.label}
+                  {chip.key === 'all' ? t('media.filterAllCount', { count }) : chip.label}
                 </Text>
               </Pressable>
             );
@@ -289,13 +314,13 @@ export default function SubjectDetailScreen() {
                   <FolderOpen size={22} color={colors.primary} strokeWidth={1.75} />
                 )
               }
-              title={filter === 'all' ? 'No captures in this subject' : `No ${filter} items`}
+              title={emptyFilterTitle}
               description={
                 filter === 'all'
-                  ? 'Capture whiteboard photos or upload PDF, DOCX, and PPTX files into this subject.'
-                  : 'Switch filter chips above to view other materials.'
+                  ? t('media.noCapturesInSubjectBody')
+                  : t('media.switchFilterHint')
               }
-              actionLabel={filter === 'all' ? 'Upload materials' : 'Show all'}
+              actionLabel={filter === 'all' ? t('media.uploadMaterials') : t('media.showAll')}
               onAction={
                 filter === 'all'
                   ? () => router.push('/upload')
@@ -308,14 +333,14 @@ export default function SubjectDetailScreen() {
                 <View style={styles.sectionBlock}>
                   {docItems.length > 0 ? (
                     <Text style={styles.sectionLabel}>
-                      Photos ({photoItems.length})
+                      {t('media.photosCount', { count: photoItems.length })}
                     </Text>
                   ) : null}
                   <PhotoGrid
                     items={photoItems}
                     apiBaseUrl={apiBaseUrl}
                     accessToken={accessToken}
-                    moveLabel="Move to subject"
+                    moveLabel={t('media.moveToSubject')}
                     onPress={setDetailTarget}
                     onMove={setMoveTarget}
                     onRetry={handleRetry}
@@ -328,7 +353,7 @@ export default function SubjectDetailScreen() {
                 <View style={styles.sectionBlock}>
                   {photoItems.length > 0 ? (
                     <Text style={styles.sectionLabel}>
-                      Documents ({docItems.length})
+                      {t('media.documentsCount', { count: docItems.length })}
                     </Text>
                   ) : null}
                   <View style={styles.docsList}>
@@ -338,7 +363,7 @@ export default function SubjectDetailScreen() {
                         item={item}
                         apiBaseUrl={apiBaseUrl}
                         accessToken={accessToken}
-                        moveLabel="Move"
+                        moveLabel={t('media.move')}
                         retrying={retryingId === item.id}
                         onPress={setDetailTarget}
                         onMove={setMoveTarget}
@@ -368,15 +393,15 @@ export default function SubjectDetailScreen() {
 
       <SubjectPickerSheet
         visible={Boolean(moveTarget)}
-        title="Move to subject"
+        title={t('media.moveToSubject')}
         subtitle={
           moveTarget && isDocumentMedia(moveTarget) ? moveTarget.fileName : undefined
         }
         subjects={subjects}
         selectedSubjectId={moveTarget?.subjectId ?? null}
         allowNullOption
-        nullOptionLabel="Unsorted Inbox"
-        nullOptionSubtitle="Move out of this subject"
+        nullOptionLabel={t('subjects.unsortedTitle')}
+        nullOptionSubtitle={t('subjects.unsortedMoveOut')}
         onSelect={handleMove}
         onClose={() => setMoveTarget(null)}
       />
@@ -384,7 +409,7 @@ export default function SubjectDetailScreen() {
       <MediaDetailModal
         visible={Boolean(detailTarget)}
         media={detailTarget}
-        moveLabel="Move to subject"
+        moveLabel={t('media.moveToSubject')}
         onClose={() => setDetailTarget(null)}
         onRetry={handleRetry}
         onMove={setMoveTarget}
@@ -393,16 +418,20 @@ export default function SubjectDetailScreen() {
 
       <ConfirmSheet
         visible={Boolean(deleteTarget)}
-        title={deleteTarget && !isDocumentMedia(deleteTarget) ? 'Delete photo' : 'Delete file'}
+        title={
+          deleteTarget && !isDocumentMedia(deleteTarget)
+            ? t('media.deletePhoto')
+            : t('media.deleteFile')
+        }
         message={
           deleteTarget
             ? isDocumentMedia(deleteTarget)
-              ? `Delete "${deleteTarget.fileName}" permanently?`
-              : 'Delete this photo permanently?'
+              ? t('media.deleteFileConfirm', { name: deleteTarget.fileName })
+              : t('media.deletePhotoConfirm')
             : ''
         }
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
         destructive
         loading={deleting}
         onConfirm={handleConfirmDelete}

@@ -19,6 +19,7 @@ export interface UserProfile {
   avatarUrl?: string | null;
   subscriptionTier: string;
   hasPassword: boolean;
+  preferredLanguage?: string | null;
 }
 
 export type BillingPlanCode = 'pro_monthly' | 'pro_yearly';

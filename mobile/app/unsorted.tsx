@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -17,6 +17,7 @@ import { PhotoGrid } from '../src/components/PhotoGrid';
 import { SubjectPickerSheet } from '../src/components/SubjectPickerSheet';
 import { Button, Card, ConfirmSheet, EmptyState, Input } from '../src/components/ui';
 import { useAuth } from '../src/context/AuthContext';
+import { useI18n } from '../src/context/I18nContext';
 import {
   deleteMedia,
   listUnassignedMedia,
@@ -32,6 +33,7 @@ export default function UnsortedInboxScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { apiBaseUrl, accessToken } = useAuth();
+  const { t } = useI18n();
 
   const [items, setItems] = useState<MediaItem[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -48,6 +50,9 @@ export default function UnsortedInboxScreen() {
   const [deleting, setDeleting] = useState(false);
   const [retryingId, setRetryingId] = useState<string | null>(null);
 
+  const tRef = useRef(t);
+  tRef.current = t;
+
   const loadData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     try {
@@ -59,7 +64,7 @@ export default function UnsortedInboxScreen() {
       setSubjects(subjectList);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load Unsorted inbox.');
+      setError(err instanceof Error ? err.message : tRef.current('subjects.unsortedLoadFailed'));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -96,7 +101,7 @@ export default function UnsortedInboxScreen() {
       setSubjects((prev) => [created, ...prev]);
       setQuickName('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to create subject.');
+      setError(err instanceof Error ? err.message : t('subjects.createFailed'));
     } finally {
       setCreatingSubject(false);
     }
@@ -109,7 +114,7 @@ export default function UnsortedInboxScreen() {
       await updateMediaSubject(targetId, subjectId);
       setItems((prev) => prev.filter((item) => item.id !== targetId));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to assign subject.');
+      setError(err instanceof Error ? err.message : t('subjects.assignFailed'));
     }
   };
 
@@ -125,7 +130,7 @@ export default function UnsortedInboxScreen() {
         ),
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to retry processing.');
+      setError(err instanceof Error ? err.message : t('media.retryFailed'));
     } finally {
       setRetryingId(null);
     }
@@ -139,7 +144,7 @@ export default function UnsortedInboxScreen() {
       setItems((prev) => prev.filter((item) => item.id !== deleteTarget.id));
       setDeleteTarget(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to delete item.');
+      setError(err instanceof Error ? err.message : t('media.deleteItemFailed'));
       setDeleteTarget(null);
     } finally {
       setDeleting(false);
@@ -160,16 +165,16 @@ export default function UnsortedInboxScreen() {
       <View style={styles.topBar}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Back"
+          accessibilityLabel={t('common.back')}
           onPress={() => router.back()}
           style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
         >
           <ArrowLeft size={20} color={colors.ink} strokeWidth={1.75} />
         </Pressable>
         <View style={styles.topBarCopy}>
-          <Text style={styles.topBarTitle}>Unsorted Inbox</Text>
+          <Text style={styles.topBarTitle}>{t('subjects.unsortedTitle')}</Text>
           <Text style={styles.topBarSub}>
-            {items.length} {items.length === 1 ? 'item' : 'items'} unassigned
+            {t('subjects.unsortedCount', { count: items.length })}
           </Text>
         </View>
       </View>
@@ -196,10 +201,10 @@ export default function UnsortedInboxScreen() {
             <View style={styles.headerSection}>
               {items.length > 0 ? (
                 <Card style={styles.quickCreateCard}>
-                  <Text style={styles.quickLabel}>Quick-create subject</Text>
+                  <Text style={styles.quickLabel}>{t('subjects.quickCreateSubject')}</Text>
                   <View style={styles.quickRow}>
                     <Input
-                      placeholder="e.g. Calculus II"
+                      placeholder={t('subjects.namePlaceholder')}
                       value={quickName}
                       onChangeText={setQuickName}
                       containerStyle={styles.quickInput}
@@ -207,7 +212,7 @@ export default function UnsortedInboxScreen() {
                       onSubmitEditing={handleQuickCreateSubject}
                     />
                     <Button
-                      label="Create"
+                      label={t('common.create')}
                       loading={creatingSubject}
                       disabled={!quickName.trim()}
                       onPress={handleQuickCreateSubject}
@@ -228,9 +233,9 @@ export default function UnsortedInboxScreen() {
           {items.length === 0 ? (
             <EmptyState
               icon={<Inbox size={22} color={colors.primary} strokeWidth={1.75} />}
-              title="Inbox is clear"
-              description="Any captures queued for AI sorting or left unassigned will appear here for quick organization."
-              actionLabel="Back to Subjects"
+              title={t('media.emptyUnsortedTitle')}
+              description={t('subjects.unsortedEmptyBody')}
+              actionLabel={t('subjects.backToSubjects')}
               onAction={() => router.back()}
             />
           ) : (
@@ -239,14 +244,14 @@ export default function UnsortedInboxScreen() {
                 <View style={styles.sectionBlock}>
                   {docItems.length > 0 ? (
                     <Text style={styles.sectionLabel}>
-                      Photos ({photoItems.length})
+                      {t('media.photosCount', { count: photoItems.length })}
                     </Text>
                   ) : null}
                   <PhotoGrid
                     items={photoItems}
                     apiBaseUrl={apiBaseUrl}
                     accessToken={accessToken}
-                    moveLabel="Assign to subject"
+                    moveLabel={t('subjects.assignToSubject')}
                     onPress={setDetailTarget}
                     onMove={setReassignTarget}
                     onRetry={handleRetry}
@@ -259,7 +264,7 @@ export default function UnsortedInboxScreen() {
                 <View style={styles.sectionBlock}>
                   {photoItems.length > 0 ? (
                     <Text style={styles.sectionLabel}>
-                      Documents ({docItems.length})
+                      {t('media.documentsCount', { count: docItems.length })}
                     </Text>
                   ) : null}
                   <View style={styles.docsList}>
@@ -269,7 +274,7 @@ export default function UnsortedInboxScreen() {
                         item={item}
                         apiBaseUrl={apiBaseUrl}
                         accessToken={accessToken}
-                        moveLabel="Assign"
+                        moveLabel={t('subjects.assign')}
                         retrying={retryingId === item.id}
                         onPress={setDetailTarget}
                         onMove={setReassignTarget}
@@ -287,7 +292,7 @@ export default function UnsortedInboxScreen() {
 
       <SubjectPickerSheet
         visible={Boolean(reassignTarget)}
-        title="Assign to subject"
+        title={t('subjects.assignToSubject')}
         subtitle={
           reassignTarget && isDocumentMedia(reassignTarget)
             ? reassignTarget.fileName
@@ -303,7 +308,7 @@ export default function UnsortedInboxScreen() {
       <MediaDetailModal
         visible={Boolean(detailTarget)}
         media={detailTarget}
-        moveLabel="Assign to subject"
+        moveLabel={t('subjects.assignToSubject')}
         onClose={() => setDetailTarget(null)}
         onRetry={handleRetry}
         onMove={setReassignTarget}
@@ -312,16 +317,20 @@ export default function UnsortedInboxScreen() {
 
       <ConfirmSheet
         visible={Boolean(deleteTarget)}
-        title={deleteTarget && !isDocumentMedia(deleteTarget) ? 'Delete photo' : 'Delete file'}
+        title={
+          deleteTarget && !isDocumentMedia(deleteTarget)
+            ? t('media.deletePhoto')
+            : t('media.deleteFile')
+        }
         message={
           deleteTarget
             ? isDocumentMedia(deleteTarget)
-              ? `Delete "${deleteTarget.fileName}" permanently?`
-              : 'Delete this photo permanently?'
+              ? t('media.deleteFileConfirm', { name: deleteTarget.fileName })
+              : t('media.deletePhotoConfirm')
             : ''
         }
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
         destructive
         loading={deleting}
         onConfirm={handleConfirmDelete}

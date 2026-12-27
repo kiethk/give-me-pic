@@ -7,22 +7,9 @@ import { Camera, FolderOpen, MessageSquare, Sparkles, User } from 'lucide-react-
 import { CaptureSheet } from '../../src/components/CaptureSheet';
 import { HeaderBar } from '../../src/components/ui';
 import { useAuth } from '../../src/context/AuthContext';
+import { useI18n } from '../../src/context/I18nContext';
 import { useUploadQueue } from '../../src/context/UploadQueueContext';
 import { colors, fontFamilies, radii, shadows } from '../../src/theme/tokens';
-
-const TAB_TITLES: Record<string, string> = {
-  chat: 'Ask AI',
-  subjects: 'Subjects',
-  studio: 'Study Studio',
-  profile: 'Profile',
-};
-
-function resolveTitleFromPathname(pathname: string): string {
-  if (pathname.includes('/chat')) return TAB_TITLES.chat;
-  if (pathname.includes('/studio')) return TAB_TITLES.studio;
-  if (pathname.includes('/profile')) return TAB_TITLES.profile;
-  return TAB_TITLES.subjects;
-}
 
 type ExpoTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
@@ -32,6 +19,7 @@ type CustomTabBarProps = ExpoTabBarProps & {
 
 function QuietStudyTabBar({ state, emitter, navigateToTab, onPressCameraFab }: CustomTabBarProps) {
   const insets = useSafeAreaInsets();
+  const { t } = useI18n();
 
   const renderTabButton = (routeName: string, label: string, Icon: typeof MessageSquare) => {
     const routeIndex = state.routes.findIndex((r) => r.name === routeName);
@@ -84,13 +72,13 @@ function QuietStudyTabBar({ state, emitter, navigateToTab, onPressCameraFab }: C
 
   return (
     <View style={[styles.tabBar, { paddingBottom: Math.max(insets.bottom, 10) }]}>
-      {renderTabButton('chat', 'Ask AI', MessageSquare)}
-      {renderTabButton('subjects', 'Subjects', FolderOpen)}
+      {renderTabButton('chat', t('nav.chat'), MessageSquare)}
+      {renderTabButton('subjects', t('nav.subjects'), FolderOpen)}
 
       <View style={styles.fabSlot}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Capture photo or upload document"
+          accessibilityLabel={t('nav.captureFabLabel')}
           hitSlop={6}
           onPress={handleFabPress}
           style={({ pressed }) => [
@@ -103,20 +91,34 @@ function QuietStudyTabBar({ state, emitter, navigateToTab, onPressCameraFab }: C
         </Pressable>
       </View>
 
-      {renderTabButton('studio', 'Studio', Sparkles)}
-      {renderTabButton('profile', 'Profile', User)}
+      {renderTabButton('studio', t('nav.studio'), Sparkles)}
+      {renderTabButton('profile', t('nav.profile'), User)}
     </View>
   );
 }
 
 export default function TabsLayout() {
   const { user, accessToken } = useAuth();
+  const { t } = useI18n();
   const { setDestinationSubjectId } = useUploadQueue();
   const pathname = usePathname();
   const router = useRouter();
   const [captureOpen, setCaptureOpen] = useState(false);
 
-  const headerTitle = resolveTitleFromPathname(pathname);
+  const tabTitles = {
+    chat: t('chat.title'),
+    subjects: t('subjects.title'),
+    studio: t('studio.title'),
+    profile: t('profile.title'),
+  };
+
+  const headerTitle = pathname.includes('/chat')
+    ? tabTitles.chat
+    : pathname.includes('/studio')
+      ? tabTitles.studio
+      : pathname.includes('/profile')
+        ? tabTitles.profile
+        : tabTitles.subjects;
   const isProfileTab = pathname.includes('/profile');
 
   const handleOpenRootCapture = () => {
@@ -146,10 +148,10 @@ export default function TabsLayout() {
           />
         )}
       >
-        <Tabs.Screen name="chat" options={{ title: 'Ask AI' }} />
-        <Tabs.Screen name="subjects" options={{ title: 'Subjects' }} />
-        <Tabs.Screen name="studio" options={{ title: 'Studio' }} />
-        <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
+        <Tabs.Screen name="chat" options={{ title: t('nav.chat') }} />
+        <Tabs.Screen name="subjects" options={{ title: t('nav.subjects') }} />
+        <Tabs.Screen name="studio" options={{ title: t('nav.studio') }} />
+        <Tabs.Screen name="profile" options={{ title: t('nav.profile') }} />
       </Tabs>
 
       <CaptureSheet

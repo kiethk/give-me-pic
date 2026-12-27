@@ -13,6 +13,7 @@ import {
   Target,
   XCircle,
 } from 'lucide-react-native';
+import { useI18n } from '../context/I18nContext';
 import { colors, fontFamilies, radii, spacing } from '../theme/tokens';
 import type {
   ChatCitation,
@@ -38,31 +39,25 @@ export interface QuizResultsSummaryProps {
 }
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
-const SHORT_MONTHS = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
 
-function formatAttemptTimestamp(iso: string): string {
+function formatAttemptTimestamp(iso: string, bcp47: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
     return iso;
   }
-  const month = SHORT_MONTHS[date.getMonth()] ?? '';
-  const day = date.getDate();
-  const hours = String(date.getHours()).padStart(2, '0');
-  const minutes = String(date.getMinutes()).padStart(2, '0');
-  return `${month} ${day}, ${hours}:${minutes}`;
+  try {
+    return new Intl.DateTimeFormat(bcp47, {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(date);
+  } catch {
+    const hours = String(date.getHours()).padStart(2, '0');
+    const minutes = String(date.getMinutes()).padStart(2, '0');
+    return `${date.toLocaleDateString()} ${hours}:${minutes}`;
+  }
 }
 
 export function QuizResultsSummary({
@@ -79,6 +74,7 @@ export function QuizResultsSummary({
   onPreviewCitation,
   onBack,
 }: QuizResultsSummaryProps) {
+  const { t, bcp47 } = useI18n();
   const [reviewFilter, setReviewFilter] = useState<'all' | 'missed'>('all');
 
   const localCorrect = useMemo(
@@ -100,10 +96,10 @@ export function QuizResultsSummary({
 
   const headline =
     percent >= 80
-      ? 'Great job!'
+      ? t('quiz.headlineGreat')
       : percent >= 50
-        ? 'Solid progress'
-        : 'Keep practicing';
+        ? t('quiz.headlineSolid')
+        : t('quiz.headlineKeepGoing');
 
   const scoreAccentColor =
     percent >= 80
@@ -138,7 +134,7 @@ export function QuizResultsSummary({
             </View>
             {onRetrySubmit ? (
               <Button
-                label="Retry save"
+                label={t('quiz.retrySave')}
                 variant="outline"
                 size="sm"
                 loading={isSubmitting}
@@ -163,29 +159,29 @@ export function QuizResultsSummary({
 
           <View style={styles.heroCopy}>
             {isDrillRound ? (
-              <Badge label="Missed questions drill" variant="primary" />
+              <Badge label={t('quiz.drillBadgeLong')} variant="primary" />
             ) : latestAttempt ? (
-              <Badge label="Score saved" variant="success" />
+              <Badge label={t('quiz.scoreSaved')} variant="success" />
             ) : isSubmitting ? (
-              <Badge label="Saving score..." variant="neutral" />
+              <Badge label={t('quiz.savingScore')} variant="neutral" />
             ) : (
-              <Badge label="Local score" variant="neutral" />
+              <Badge label={t('quiz.localScore')} variant="neutral" />
             )}
 
             <Text style={styles.heroHeadline}>{headline}</Text>
 
             <Text style={styles.heroSubtitle}>
-              {'You scored '}
+              {t('quiz.youScoredPrefix')}
               <Text style={styles.heroScoreMono}>
                 {`${displayScore} / ${totalQuestions}`}
               </Text>
-              {isDrillRound ? ' in this focused drill.' : ' correct.'}
+              {isDrillRound ? t('quiz.drillScoreSuffix') : t('quiz.fullScoreSuffix')}
             </Text>
 
             <View style={styles.pillRow}>
-              <Badge label={`Correct: ${displayScore}`} variant="success" />
+              <Badge label={t('quiz.correctCount', { count: displayScore })} variant="success" />
               <Badge
-                label={`Missed: ${missedDisplayCount}`}
+                label={t('quiz.missedCountLabel', { count: missedDisplayCount })}
                 variant={missedDisplayCount > 0 ? 'warning' : 'neutral'}
               />
             </View>
@@ -195,7 +191,7 @@ export function QuizResultsSummary({
         <View style={styles.heroActions}>
           {missedQuestions.length > 0 && onRetryMissed ? (
             <Button
-              label={`Retry missed (${missedQuestions.length})`}
+              label={t('quiz.retryMissedCount', { count: missedQuestions.length })}
               variant="primary"
               fullWidth
               onPress={() => onRetryMissed(missedQuestions)}
@@ -204,7 +200,7 @@ export function QuizResultsSummary({
           ) : null}
 
           <Button
-            label="Retake full quiz"
+            label={t('quiz.retakeFullQuiz')}
             variant={missedQuestions.length > 0 && onRetryMissed ? 'outline' : 'primary'}
             fullWidth
             onPress={onRetakeFull}
@@ -222,7 +218,7 @@ export function QuizResultsSummary({
           />
 
           <Button
-            label="Back to Study Studio"
+            label={t('flashcards.backToStudio')}
             variant="ghost"
             fullWidth
             onPress={onBack}
@@ -233,7 +229,7 @@ export function QuizResultsSummary({
       {/* Answer Review Section */}
       <View style={styles.section}>
         <View style={styles.reviewHeader}>
-          <Text style={styles.sectionTitle}>Answer review</Text>
+          <Text style={styles.sectionTitle}>{t('quiz.answerReviewTitle')}</Text>
           <View style={styles.filterRow}>
             <Pressable
               accessibilityRole="button"
@@ -251,7 +247,7 @@ export function QuizResultsSummary({
                   reviewFilter === 'all' && styles.filterChipTextActive,
                 ]}
               >
-                {`All (${totalQuestions})`}
+                {t('quiz.allCount', { count: totalQuestions })}
               </Text>
             </Pressable>
 
@@ -271,7 +267,7 @@ export function QuizResultsSummary({
                   reviewFilter === 'missed' && styles.filterChipTextActive,
                 ]}
               >
-                {`Missed only (${missedQuestions.length})`}
+                {t('quiz.missedOnlyCount', { count: missedQuestions.length })}
               </Text>
             </Pressable>
           </View>
@@ -280,7 +276,7 @@ export function QuizResultsSummary({
         {reviewItems.length === 0 ? (
           <Card style={styles.emptyReviewCard}>
             <Text style={styles.emptyReviewText}>
-              You answered every question correctly in this round.
+              {t('quiz.allCorrectReview')}
             </Text>
           </Card>
         ) : (
@@ -308,7 +304,7 @@ export function QuizResultsSummary({
                       <Text style={styles.qBadgeText}>{`Q${number}`}</Text>
                     </View>
                     <Badge
-                      label={isCorrect ? 'Correct' : 'Missed'}
+                      label={isCorrect ? t('quiz.correct') : t('quiz.missedBadge')}
                       variant={isCorrect ? 'success' : 'danger'}
                     />
                   </View>
@@ -330,7 +326,7 @@ export function QuizResultsSummary({
                           isCorrect ? styles.answerLabelCorrect : styles.answerLabelWrong,
                         ]}
                       >
-                        YOUR ANSWER
+                        {t('quiz.yourAnswerLabel')}
                       </Text>
                       {hasChoice ? (
                         <View style={styles.answerBodyRow}>
@@ -372,14 +368,14 @@ export function QuizResultsSummary({
                           )}
                         </View>
                       ) : (
-                        <Text style={styles.noAnswerText}>No answer selected</Text>
+                        <Text style={styles.noAnswerText}>{t('quiz.noAnswerSelected')}</Text>
                       )}
                     </View>
 
                     {!isCorrect ? (
                       <View style={[styles.answerBox, styles.answerBoxCorrect]}>
                         <Text style={[styles.answerLabel, styles.answerLabelCorrect]}>
-                          CORRECT ANSWER
+                          {t('quiz.correctAnswerLabel')}
                         </Text>
                         <View style={styles.answerBodyRow}>
                           <View style={[styles.letterPill, styles.letterPillCorrect]}>
@@ -396,7 +392,7 @@ export function QuizResultsSummary({
                   </View>
 
                   <View style={styles.explanationBox}>
-                    <Text style={styles.explanationLabel}>EXPLANATION</Text>
+                    <Text style={styles.explanationLabel}>{t('quiz.explanationUpperLabel')}</Text>
                     <View style={styles.promptWrap}>
                       <MathMarkdownView
                         content={question.explanationMarkdown}
@@ -407,7 +403,7 @@ export function QuizResultsSummary({
                     {question.citation ? (
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel={`View source for question ${number}`}
+                        accessibilityLabel={t('quiz.viewSourceForQuestionAria', { number })}
                         onPress={() => onPreviewCitation(question.citation!)}
                         style={({ pressed }) => [
                           styles.sourceBtn,
@@ -415,7 +411,7 @@ export function QuizResultsSummary({
                         ]}
                       >
                         <BookOpen size={15} color={colors.primary} strokeWidth={1.75} />
-                        <Text style={styles.sourceBtnText}>View source</Text>
+                        <Text style={styles.sourceBtnText}>{t('flashcards.viewSource')}</Text>
                       </Pressable>
                     ) : null}
                   </View>
@@ -429,17 +425,17 @@ export function QuizResultsSummary({
       {/* Recent Attempts Table */}
       {!isDrillRound && attempts.length > 0 ? (
         <Card style={styles.attemptsCard}>
-          <Text style={styles.attemptsTitle}>Recent attempts</Text>
+          <Text style={styles.attemptsTitle}>{t('quiz.recentAttemptsTitle')}</Text>
           <View style={styles.attemptsTable}>
             <View style={styles.attemptsHeaderRow}>
               <Text style={[styles.attemptsColHeader, styles.colDate]}>
-                ATTEMPTED
+                {t('quiz.colAttempted')}
               </Text>
               <Text style={[styles.attemptsColHeader, styles.colScore]}>
-                SCORE
+                {t('quiz.colScore')}
               </Text>
               <Text style={[styles.attemptsColHeader, styles.colPct]}>
-                ACCURACY
+                {t('quiz.colAccuracy')}
               </Text>
             </View>
             {attempts.map((item, idx) => {
@@ -455,7 +451,7 @@ export function QuizResultsSummary({
                   ]}
                 >
                   <Text style={[styles.attemptDate, styles.colDate]}>
-                    {formatAttemptTimestamp(item.completedAt)}
+                    {formatAttemptTimestamp(item.completedAt, bcp47)}
                   </Text>
                   <Text style={[styles.attemptScore, styles.colScore]}>
                     {`${item.score} / ${item.totalQuestions}`}

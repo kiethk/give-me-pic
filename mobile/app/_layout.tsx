@@ -18,6 +18,7 @@ import {
 } from '@expo-google-fonts/jetbrains-mono';
 import { AuthProvider, useAuth } from '../src/context/AuthContext';
 import { BillingProvider } from '../src/context/BillingContext';
+import { I18nProvider, useI18n } from '../src/context/I18nContext';
 import { UploadQueueProvider } from '../src/context/UploadQueueContext';
 import { colors } from '../src/theme/tokens';
 
@@ -25,6 +26,7 @@ void SplashScreen.preventAutoHideAsync();
 
 function RootNavigator() {
   const { user, isLoading } = useAuth();
+  const { isHydrated: isI18nHydrated } = useI18n();
   const segments = useSegments();
   const router = useRouter();
 
@@ -37,11 +39,11 @@ function RootNavigator() {
     JetBrainsMono_700Bold,
   });
 
-  const isReady = (fontsLoaded || Boolean(fontError)) && !isLoading;
+  const isReady = (fontsLoaded || Boolean(fontError)) && !isLoading && isI18nHydrated;
 
   useEffect(() => {
     if (isReady) {
-      void SplashScreen.hideAsync();
+      SplashScreen.hideAsync().catch(() => {});
     }
   }, [isReady]);
 
@@ -90,11 +92,13 @@ export default function RootLayout() {
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <AuthProvider>
-          <BillingProvider>
-            <UploadQueueProvider>
-              <RootNavigator />
-            </UploadQueueProvider>
-          </BillingProvider>
+          <I18nProvider>
+            <BillingProvider>
+              <UploadQueueProvider>
+                <RootNavigator />
+              </UploadQueueProvider>
+            </BillingProvider>
+          </I18nProvider>
         </AuthProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

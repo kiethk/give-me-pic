@@ -29,12 +29,13 @@ import {
   ConfirmSheet,
   EmptyState,
 } from '../../../src/components/ui';
+import { useI18n } from '../../../src/context/I18nContext';
 import { normalizeUuidParam } from '../../../src/lib/billing-helpers';
 import {
-  computeEarliestNextReviewLabel,
-  formatNextReviewBadge,
-  isFlashcardDue,
-} from '../../../src/lib/sm2-preview';
+  computeEarliestReviewInLocalized,
+  formatNextReviewLocalized,
+} from '../../../src/lib/i18n-format';
+import { isFlashcardDue } from '../../../src/lib/sm2-preview';
 import { deleteFlashcardDeck, getFlashcardDeck } from '../../../src/lib/studio-api';
 import { colors, fontFamilies, radii, spacing } from '../../../src/theme/tokens';
 import type {
@@ -59,6 +60,9 @@ function toCardSnippet(raw: string): string {
 export default function FlashcardDeckDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const deckId = useMemo(() => normalizeUuidParam(params.id), [params.id]);
 
@@ -131,7 +135,7 @@ export default function FlashcardDeckDetailScreen() {
 
     if (!deckId) {
       setLoading(false);
-      setLoadError('Invalid flashcard deck link.');
+      setLoadError(tRef.current('flashcards.invalidDeckLink'));
       return;
     }
 
@@ -144,7 +148,7 @@ export default function FlashcardDeckDetailScreen() {
     } catch (err) {
       if (!isMountedRef.current || requestId !== loadRequestIdRef.current) return;
       setLoadError(
-        err instanceof Error ? err.message : 'Unable to load this flashcard deck.',
+        err instanceof Error ? err.message : tRef.current('flashcards.loadFailed'),
       );
     } finally {
       if (isMountedRef.current && requestId === loadRequestIdRef.current) {
@@ -197,10 +201,8 @@ export default function FlashcardDeckDetailScreen() {
 
   const earliestNextLabel = useMemo(() => {
     if (!deck || dueCards.length > 0) return null;
-    const badge = computeEarliestNextReviewLabel(deck.cards);
-    if (!badge || badge === 'Due') return null;
-    return `Next review ${badge.replace(/^In /, 'in ')}`;
-  }, [deck, dueCards.length]);
+    return computeEarliestReviewInLocalized(deck.cards, t);
+  }, [deck, dueCards.length, t]);
 
   const filteredCards = useMemo(() => {
     if (!deck) return [];
@@ -276,14 +278,14 @@ export default function FlashcardDeckDetailScreen() {
       router.back();
     } catch (err) {
       setDeleteError(
-        err instanceof Error ? err.message : 'Unable to delete flashcard deck.',
+        err instanceof Error ? err.message : t('flashcards.deleteDeckFailed'),
       );
     } finally {
       if (isMountedRef.current) {
         setDeleting(false);
       }
     }
-  }, [deck, deleting, router]);
+  }, [deck, deleting, router, t]);
 
   const progressFraction =
     deck?.status === 'ready' && progress.total > 0
@@ -297,7 +299,7 @@ export default function FlashcardDeckDetailScreen() {
         <View style={styles.headerRow}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Go back"
+            accessibilityLabel={t('common.back')}
             onPress={() => router.back()}
             style={({ pressed }) => [styles.iconBtn, pressed && styles.iconBtnPressed]}
           >
@@ -306,7 +308,7 @@ export default function FlashcardDeckDetailScreen() {
 
           <View style={styles.headerCenter}>
             <Text numberOfLines={1} style={styles.headerTitle}>
-              {deck?.title || 'Flashcards'}
+              {deck?.title || t('flashcards.title')}
             </Text>
           </View>
 
@@ -318,7 +320,7 @@ export default function FlashcardDeckDetailScreen() {
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Delete flashcard set"
+            accessibilityLabel={t('flashcards.deleteDeckAria')}
             disabled={!deck || deck.status === 'generating'}
             onPress={() => {
               setDeleteError(null);
@@ -355,30 +357,30 @@ export default function FlashcardDeckDetailScreen() {
         {loading ? (
           <View style={styles.centerState}>
             <ActivityIndicator size="small" color={colors.primary} />
-            <Text style={styles.stateText}>Loading flashcard set...</Text>
+            <Text style={styles.stateText}>{t('flashcards.loadingDeck')}</Text>
           </View>
         ) : loadError || !deck ? (
           <EmptyState
             icon={<AlertCircle size={24} color={colors.danger} strokeWidth={1.75} />}
-            title="Could not open flashcards"
-            description={loadError ?? 'This flashcard set could not be found.'}
-            actionLabel={deckId ? 'Try again' : 'Back to Study Studio'}
+            title={t('flashcards.openDeckFailedTitle')}
+            description={loadError ?? t('flashcards.openDeckFailedBody')}
+            actionLabel={deckId ? t('flashcards.tryAgain') : t('flashcards.backToStudio')}
             onAction={deckId ? () => void loadDeck() : () => router.back()}
           />
         ) : deck.status === 'generating' ? (
           <Card style={styles.statusCard}>
             <ActivityIndicator size="small" color={colors.primary} />
-            <Text style={styles.statusTitle}>Generating flashcards...</Text>
+            <Text style={styles.statusTitle}>{t('flashcards.generatingTitle')}</Text>
             <Text style={styles.statusDescription}>
-              We are building question and answer cards from your study materials. This updates automatically.
+              {t('flashcards.generatingBody')}
             </Text>
           </Card>
         ) : deck.status === 'failed' ? (
           <EmptyState
             icon={<AlertCircle size={24} color={colors.danger} strokeWidth={1.75} />}
-            title="Generation failed"
-            description={deck.errorMessage || 'Could not generate flashcards for this set.'}
-            actionLabel="Back to Study Studio"
+            title={t('flashcards.generationFailedTitle')}
+            description={deck.errorMessage || t('flashcards.generationFailedBody')}
+            actionLabel={t('flashcards.backToStudio')}
             onAction={() => router.back()}
           />
         ) : (
@@ -388,26 +390,26 @@ export default function FlashcardDeckDetailScreen() {
               <View style={styles.modeRow}>
                 <View style={styles.modeCopy}>
                   <View style={styles.modeTitleRow}>
-                    <Text style={styles.modeTitle}>Smart schedule</Text>
+                    <Text style={styles.modeTitle}>{t('flashcards.smartSchedule')}</Text>
                     {dueCards.length === 0 ? (
-                      <Badge label="Done for today" variant="success" />
+                      <Badge label={t('flashcards.doneForToday')} variant="success" />
                     ) : (
-                      <Badge label={`${dueCards.length} due`} variant="primary" />
+                      <Badge label={t('flashcards.dueBadge', { count: dueCards.length })} variant="primary" />
                     )}
                   </View>
                   <Text style={styles.modeDescription}>
                     {dueCards.length === 0 && earliestNextLabel
                       ? mode === 'due'
-                        ? `Spaced repetition complete (${earliestNextLabel}).`
-                        : `Free practice mode (${earliestNextLabel}).`
+                        ? t('flashcards.smartScheduleDoneWithNext', { next: earliestNextLabel })
+                        : t('flashcards.freePracticeWithNext', { next: earliestNextLabel })
                       : mode === 'due'
-                        ? 'Spaced repetition queue prioritized for recall.'
-                        : 'Free practice through every card in this set.'}
+                        ? t('flashcards.smartScheduleActive')
+                        : t('flashcards.freePracticeActive')}
                   </Text>
                 </View>
 
                 <Switch
-                  accessibilityLabel="Smart schedule mode"
+                  accessibilityLabel={t('flashcards.smartScheduleAria')}
                   value={mode === 'due'}
                   onValueChange={handleToggleMode}
                   trackColor={{ false: colors.borderStrong, true: colors.primary }}
@@ -423,13 +425,13 @@ export default function FlashcardDeckDetailScreen() {
               cards={sessionCards}
               mode={mode}
               initialCardId={jumpCardId}
-              emptyTitle={mode === 'due' ? 'Done for today' : 'No cards yet'}
+              emptyTitle={mode === 'due' ? t('flashcards.doneForToday') : t('flashcards.emptyDeck')}
               emptyDescription={
                 mode === 'due'
                   ? earliestNextLabel
-                    ? `Every card is scheduled ahead (${earliestNextLabel}).`
-                    : 'You have reviewed every due card in this deck.'
-                  : 'This deck does not contain any flashcards yet.'
+                    ? t('flashcards.emptyDueDescWithNext', { next: earliestNextLabel })
+                    : t('flashcards.emptyDueDesc')
+                  : t('flashcards.emptyDeck')
               }
               onCardReviewed={handleCardReviewed}
               onProgressChange={handleProgressChange}
@@ -444,7 +446,7 @@ export default function FlashcardDeckDetailScreen() {
               <View style={styles.listHeader}>
                 <View style={styles.listTitleRow}>
                   <Layers size={16} color={colors.inkSecondary} strokeWidth={1.75} />
-                  <Text style={styles.listTitle}>Cards in this set</Text>
+                  <Text style={styles.listTitle}>{t('flashcards.cardsInSet')}</Text>
                 </View>
 
                 <View style={styles.filterRow}>
@@ -464,7 +466,7 @@ export default function FlashcardDeckDetailScreen() {
                         cardFilter === 'all' && styles.filterChipTextActive,
                       ]}
                     >
-                      {`All (${deck.cards.length})`}
+                      {t('flashcards.allCount', { count: deck.cards.length })}
                     </Text>
                   </Pressable>
 
@@ -484,7 +486,7 @@ export default function FlashcardDeckDetailScreen() {
                         cardFilter === 'due' && styles.filterChipTextActive,
                       ]}
                     >
-                      {`To review (${dueCards.length})`}
+                      {t('flashcards.toReviewCount', { count: dueCards.length })}
                     </Text>
                   </Pressable>
                 </View>
@@ -493,7 +495,7 @@ export default function FlashcardDeckDetailScreen() {
               {filteredCards.length === 0 ? (
                 <Card style={styles.emptyFilterCard}>
                   <Text style={styles.emptyFilterText}>
-                    No cards are due for review right now.
+                    {t('flashcards.noDueCardsInFilter')}
                   </Text>
                 </Card>
               ) : (
@@ -501,15 +503,18 @@ export default function FlashcardDeckDetailScreen() {
                   {filteredCards.map((card) => {
                     const due = isFlashcardDue(card.nextReviewAt);
                     const reviewBadge = due
-                      ? 'Due'
-                      : formatNextReviewBadge(card.nextReviewAt);
-                    const snippet = toCardSnippet(card.frontMarkdown) || 'Untitled card';
+                      ? t('time.due')
+                      : formatNextReviewLocalized(card.nextReviewAt, t);
+                    const snippet = toCardSnippet(card.frontMarkdown) || t('flashcards.untitledCard');
 
                     return (
                       <View key={card.id} style={styles.cardRow}>
                         <Pressable
                           accessibilityRole="button"
-                          accessibilityLabel={`Practice card ${card.cardIndex + 1}: ${snippet}`}
+                          accessibilityLabel={t('flashcards.practiceCardAria', {
+                            number: card.cardIndex + 1,
+                            snippet,
+                          })}
                           onPress={() => handleOpenCardInPractice(card.id)}
                           style={({ pressed }) => [
                             styles.cardRowMain,
@@ -539,7 +544,9 @@ export default function FlashcardDeckDetailScreen() {
                         {card.citation ? (
                           <Pressable
                             accessibilityRole="button"
-                            accessibilityLabel={`View source for card ${card.cardIndex + 1}`}
+                            accessibilityLabel={t('flashcards.viewSourceForCardAria', {
+                              number: card.cardIndex + 1,
+                            })}
                             onPress={() => setCitationPreview(card.citation)}
                             style={({ pressed }) => [
                               styles.cardRowSourceBtn,
@@ -561,14 +568,10 @@ export default function FlashcardDeckDetailScreen() {
 
       <ConfirmSheet
         visible={deleteOpen}
-        title="Delete flashcard set?"
-        message={
-          deleteError
-            ? deleteError
-            : 'This removes the deck and all review history. This cannot be undone.'
-        }
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
+        title={t('flashcards.deleteDeckTitle')}
+        message={deleteError ? deleteError : t('flashcards.deleteDeckBody')}
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
         destructive
         loading={deleting}
         onConfirm={handleConfirmDelete}

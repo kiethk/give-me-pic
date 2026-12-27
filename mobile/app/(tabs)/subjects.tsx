@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -30,7 +30,9 @@ import {
   Input,
 } from '../../src/components/ui';
 import { useAuth } from '../../src/context/AuthContext';
-import { formatRelativeTime } from '../../src/lib/format-time';
+import { useI18n } from '../../src/context/I18nContext';
+import type { TranslateFn } from '../../src/lib/i18n';
+import { formatRelativeTimeLocalized } from '../../src/lib/i18n-format';
 import { listMedia } from '../../src/lib/media-api';
 import { archiveSubject, listSubjects } from '../../src/lib/subjects-api';
 import { colors, fontFamilies, radii, spacing } from '../../src/theme/tokens';
@@ -39,6 +41,8 @@ import type { Subject } from '../../src/types/api';
 interface SubjectCardProps {
   subject: Subject;
   itemCount: number;
+  t: TranslateFn;
+  bcp47: string;
   onOpen: (id: string) => void;
   onOpenActions: (subject: Subject) => void;
 }
@@ -46,6 +50,8 @@ interface SubjectCardProps {
 const SubjectCard = React.memo(function SubjectCard({
   subject,
   itemCount,
+  t,
+  bcp47,
   onOpen,
   onOpenActions,
 }: SubjectCardProps) {
@@ -85,15 +91,17 @@ const SubjectCard = React.memo(function SubjectCard({
 
           <View style={styles.subjectFooter}>
             <Text style={styles.footerCount}>
-              {`${itemCount} ${itemCount === 1 ? 'item' : 'items'}`}
+              {t('subjects.itemCount', { count: itemCount })}
             </Text>
-            <Text style={styles.footerTime}>{formatRelativeTime(subject.updatedAt)}</Text>
+            <Text style={styles.footerTime}>
+              {formatRelativeTimeLocalized(subject.updatedAt, t, bcp47)}
+            </Text>
           </View>
         </Pressable>
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`More actions for ${subject.name}`}
+          accessibilityLabel={t('subjects.moreActionsFor', { name: subject.name })}
           onPress={() => onOpenActions(subject)}
           style={({ pressed }) => [styles.moreBtn, pressed && styles.cardPressed]}
         >
@@ -107,6 +115,7 @@ const SubjectCard = React.memo(function SubjectCard({
 export default function SubjectsScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const { t, bcp47 } = useI18n();
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [subjectCounts, setSubjectCounts] = useState<Record<string, number>>({});
   const [unassignedCount, setUnassignedCount] = useState(0);
@@ -119,6 +128,9 @@ export default function SubjectsScreen() {
   const [actionSubject, setActionSubject] = useState<Subject | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<Subject | null>(null);
   const [archiving, setArchiving] = useState(false);
+
+  const tRef = useRef(t);
+  tRef.current = t;
 
   const loadData = useCallback(
     async (isRefresh = false) => {
@@ -148,7 +160,7 @@ export default function SubjectsScreen() {
         setSubjectCounts(counts);
         setUnassignedCount(unassigned);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unable to load subjects.');
+        setError(err instanceof Error ? err.message : tRef.current('subjects.loadFailed'));
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -191,7 +203,7 @@ export default function SubjectsScreen() {
       setSubjects((prev) => prev.filter((item) => item.id !== archiveTarget.id));
       setArchiveTarget(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to archive subject.');
+      setError(err instanceof Error ? err.message : t('subjects.archiveFailed'));
       setArchiveTarget(null);
     } finally {
       setArchiving(false);
@@ -224,7 +236,7 @@ export default function SubjectsScreen() {
   const listHeaderElement = (
     <View style={styles.listHeader}>
       <Input
-        placeholder="Search subjects or semesters"
+        placeholder={t('subjects.searchPlaceholder')}
         value={searchQuery}
         onChangeText={setSearchQuery}
         leftAccessory={<Search size={17} color={colors.inkMuted} strokeWidth={1.75} />}
@@ -232,7 +244,7 @@ export default function SubjectsScreen() {
           searchQuery ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Clear search"
+              accessibilityLabel={t('subjects.clearSearch')}
               hitSlop={10}
               onPress={() => setSearchQuery('')}
             >
@@ -256,18 +268,18 @@ export default function SubjectsScreen() {
         </View>
         <View style={styles.unsortedCopy}>
           <Text style={unassignedCount === 0 ? styles.unsortedTitleCompact : styles.unsortedTitle}>
-            Unsorted Inbox
+            {t('subjects.unsortedTitle')}
           </Text>
           {unassignedCount > 0 ? (
             <Text style={styles.unsortedSub}>
-              {unassignedCount} {unassignedCount === 1 ? 'item' : 'items'} waiting for a subject
+              {t('subjects.unsortedWaiting', { count: unassignedCount })}
             </Text>
           ) : null}
         </View>
         {unassignedCount > 0 ? (
           <Badge label={String(unassignedCount)} variant="primary" />
         ) : (
-          <Text style={styles.unsortedClearLabel}>All sorted</Text>
+          <Text style={styles.unsortedClearLabel}>{t('subjects.allSorted')}</Text>
         )}
         <ChevronRight size={17} color={colors.inkMuted} strokeWidth={1.75} />
       </Pressable>
@@ -281,18 +293,20 @@ export default function SubjectsScreen() {
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>
           {isSearching
-            ? `Matching Subjects (${filteredSubjects.length})`
-            : `Your Subjects${subjects.length > 0 ? ` (${subjects.length})` : ''}`}
+            ? t('subjects.matchingSubjects', { count: filteredSubjects.length })
+            : subjects.length > 0
+              ? t('subjects.yourSubjectsCount', { count: subjects.length })
+              : t('subjects.yourSubjects')}
         </Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Create new subject"
+          accessibilityLabel={t('subjects.createNewSubject')}
           hitSlop={8}
           onPress={handleOpenCreate}
           style={({ pressed }) => [styles.newPill, pressed && styles.newPillPressed]}
         >
           <Plus size={15} color={colors.primary} strokeWidth={2} />
-          <Text style={styles.newPillText}>New</Text>
+          <Text style={styles.newPillText}>{t('subjects.newPill')}</Text>
         </Pressable>
       </View>
     </View>
@@ -303,11 +317,13 @@ export default function SubjectsScreen() {
       <SubjectCard
         subject={item}
         itemCount={subjectCounts[item.id] ?? 0}
+        t={t}
+        bcp47={bcp47}
         onOpen={handleOpenSubject}
         onOpenActions={handleOpenSubjectActions}
       />
     ),
-    [handleOpenSubject, handleOpenSubjectActions, subjectCounts],
+    [bcp47, handleOpenSubject, handleOpenSubjectActions, subjectCounts, t],
   );
 
   if (loading) {
@@ -329,13 +345,13 @@ export default function SubjectsScreen() {
         ListEmptyComponent={
           <EmptyState
             icon={<FolderOpen size={22} color={colors.primary} strokeWidth={1.75} />}
-            title={searchQuery ? 'No matching subjects' : 'No subjects yet'}
+            title={searchQuery ? t('subjects.noMatchingTitle') : t('subjects.emptyTitle')}
             description={
               searchQuery
-                ? 'Try a different course name or semester keyword.'
-                : 'Create your first subject to organize lecture captures, slides, and AI study sets.'
+                ? t('subjects.noMatchingBody')
+                : t('subjects.emptyBodyFull')
             }
-            actionLabel={searchQuery ? 'Clear search' : 'Create subject'}
+            actionLabel={searchQuery ? t('subjects.clearSearch') : t('subjects.createSubject')}
             onAction={searchQuery ? () => setSearchQuery('') : handleOpenCreate}
           />
         }
@@ -359,18 +375,18 @@ export default function SubjectsScreen() {
 
       <ActionSheet
         visible={Boolean(actionSubject)}
-        title={actionSubject?.name ?? 'Subject'}
+        title={actionSubject?.name ?? t('subjects.subjectFallback')}
         onClose={() => setActionSubject(null)}
         options={
           actionSubject
             ? [
                 {
-                  label: 'Edit details',
+                  label: t('subjects.editDetails'),
                   icon: <Pencil size={18} color={colors.primary} strokeWidth={1.75} />,
                   onPress: () => handleOpenEdit(actionSubject),
                 },
                 {
-                  label: 'Archive subject',
+                  label: t('subjects.archiveSubject'),
                   icon: <Archive size={18} color={colors.danger} strokeWidth={1.75} />,
                   destructive: true,
                   onPress: () => setArchiveTarget(actionSubject),
@@ -382,14 +398,14 @@ export default function SubjectsScreen() {
 
       <ConfirmSheet
         visible={Boolean(archiveTarget)}
-        title="Archive subject"
+        title={t('subjects.archiveConfirmTitle')}
         message={
           archiveTarget
-            ? `Archive "${archiveTarget.name}"? Its uploaded notes remain accessible from search and Unsorted.`
+            ? t('subjects.archiveConfirmBody', { name: archiveTarget.name })
             : ''
         }
-        confirmLabel="Archive"
-        cancelLabel="Cancel"
+        confirmLabel={t('subjects.archive')}
+        cancelLabel={t('common.cancel')}
         destructive
         loading={archiving}
         onConfirm={handleConfirmArchive}

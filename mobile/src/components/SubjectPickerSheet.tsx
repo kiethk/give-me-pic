@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Check, FolderOpen, Sparkles } from 'lucide-react-native';
+import { useI18n } from '../context/I18nContext';
 import { colors, fontFamilies, radii, spacing } from '../theme/tokens';
 import type { Subject } from '../types/api';
 import { BottomSheet } from './ui';
@@ -20,18 +21,29 @@ export interface SubjectPickerSheetProps {
 
 export function SubjectPickerSheet({
   visible,
-  title = 'Choose subject',
+  title,
   subtitle,
   subjects,
   selectedSubjectId,
   allowNullOption = true,
-  nullOptionLabel = 'Unsorted Inbox',
-  nullOptionSubtitle = 'Keep unassigned until sorted later',
+  nullOptionLabel,
+  nullOptionSubtitle,
   onSelect,
   onClose,
 }: SubjectPickerSheetProps) {
+  const { t } = useI18n();
+  const resolvedTitle = title ?? t('subjects.pickSubject');
+  const resolvedNullLabel = nullOptionLabel ?? t('subjects.unsortedTitle');
+  const resolvedNullSubtitle = nullOptionSubtitle ?? t('subjects.unsortedSubtitleDefault');
+
   return (
-    <BottomSheet visible={visible} onClose={onClose} title={title} subtitle={subtitle} scrollable>
+    <BottomSheet
+      visible={visible}
+      onClose={onClose}
+      title={resolvedTitle}
+      subtitle={subtitle}
+      scrollable
+    >
       <View style={styles.list}>
         {allowNullOption ? (
           <Pressable
@@ -50,8 +62,8 @@ export function SubjectPickerSheet({
               <Sparkles size={16} color={colors.primary} strokeWidth={1.75} />
             </View>
             <View style={styles.copy}>
-              <Text style={styles.rowTitle}>{nullOptionLabel}</Text>
-              <Text style={styles.rowSub}>{nullOptionSubtitle}</Text>
+              <Text style={styles.rowTitle}>{resolvedNullLabel}</Text>
+              <Text style={styles.rowSub}>{resolvedNullSubtitle}</Text>
             </View>
             {selectedSubjectId === null ? (
               <Check size={18} color={colors.primary} strokeWidth={1.75} />
@@ -96,7 +108,7 @@ export function SubjectPickerSheet({
         })}
 
         {subjects.length === 0 && !allowNullOption ? (
-          <Text style={styles.emptyText}>No subjects created yet.</Text>
+          <Text style={styles.emptyText}>{t('subjects.noSubjectsCreated')}</Text>
         ) : null}
       </View>
     </BottomSheet>

@@ -6,11 +6,13 @@ import { AuthBackdropShell } from '../../src/components/AuthBackdropShell';
 import { GoogleSignInButton } from '../../src/components/GoogleSignInButton';
 import { Button, Input } from '../../src/components/ui';
 import { useAuth } from '../../src/context/AuthContext';
+import { useI18n } from '../../src/context/I18nContext';
 import { colors, fontFamilies, radii, spacing } from '../../src/theme/tokens';
 
 export default function RegisterScreen() {
   const router = useRouter();
   const { register } = useAuth();
+  const { t } = useI18n();
 
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
@@ -37,19 +39,19 @@ export default function RegisterScreen() {
     let hasError = false;
 
     if (!trimmedName) {
-      setNameError('Enter your name.');
+      setNameError(t('auth.displayNameRequired'));
       hasError = true;
     }
     if (!trimmedEmail || !trimmedEmail.includes('@')) {
-      setEmailError('Enter a valid email address.');
+      setEmailError(t('auth.invalidEmail'));
       hasError = true;
     }
     if (password.length < 8) {
-      setPasswordError('Password must be at least 8 characters.');
+      setPasswordError(t('auth.passwordTooShort'));
       hasError = true;
     }
     if (password !== confirmPassword) {
-      setConfirmError('Passwords do not match.');
+      setConfirmError(t('auth.passwordsMismatch'));
       hasError = true;
     }
     if (hasError) return;
@@ -58,7 +60,7 @@ export default function RegisterScreen() {
     try {
       await register(trimmedEmail, password, trimmedName);
     } catch (err) {
-      setServerError(err instanceof Error ? err.message : 'Unable to create account.');
+      setServerError(err instanceof Error ? err.message : t('auth.registerFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -67,8 +69,8 @@ export default function RegisterScreen() {
   return (
     <AuthBackdropShell>
       <View style={styles.header}>
-        <Text style={styles.heading}>Create account</Text>
-        <Text style={styles.subheading}>Set up your study archive</Text>
+        <Text style={styles.heading}>{t('auth.registerTitle')}</Text>
+        <Text style={styles.subheading}>{t('auth.registerSubtitle')}</Text>
       </View>
 
       {serverError ? (
@@ -80,8 +82,8 @@ export default function RegisterScreen() {
 
       <View style={styles.form}>
         <Input
-          label="Display name"
-          placeholder="e.g. Minh Anh"
+          label={t('auth.displayNameLabel')}
+          placeholder={t('auth.displayNamePlaceholder')}
           surfaceVariant="tinted"
           value={displayName}
           onChangeText={(value) => {
@@ -96,8 +98,8 @@ export default function RegisterScreen() {
         />
 
         <Input
-          label="Email"
-          placeholder="name@email.com"
+          label={t('auth.emailLabel')}
+          placeholder={t('auth.emailPlaceholder')}
           surfaceVariant="tinted"
           value={email}
           onChangeText={(value) => {
@@ -113,9 +115,9 @@ export default function RegisterScreen() {
         />
 
         <Input
-          label="Password"
-          placeholder="Choose a password"
-          helperText="At least 8 characters."
+          label={t('auth.passwordLabel')}
+          placeholder={t('auth.passwordPlaceholder')}
+          helperText={t('auth.newPasswordHelper')}
           surfaceVariant="tinted"
           value={password}
           onChangeText={(value) => {
@@ -131,7 +133,7 @@ export default function RegisterScreen() {
           rightAccessory={
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+              accessibilityLabel={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
               onPress={() => setShowPassword((prev) => !prev)}
               hitSlop={10}
             >
@@ -145,8 +147,8 @@ export default function RegisterScreen() {
         />
 
         <Input
-          label="Confirm password"
-          placeholder="Re-enter password"
+          label={t('auth.confirmPasswordLabel')}
+          placeholder={t('auth.confirmPasswordPlaceholder')}
           surfaceVariant="tinted"
           value={confirmPassword}
           onChangeText={(value) => {
@@ -164,7 +166,11 @@ export default function RegisterScreen() {
           rightAccessory={
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+              accessibilityLabel={
+                showConfirmPassword
+                  ? t('auth.hideConfirmPassword')
+                  : t('auth.showConfirmPassword')
+              }
               onPress={() => setShowConfirmPassword((prev) => !prev)}
               hitSlop={10}
             >
@@ -178,7 +184,7 @@ export default function RegisterScreen() {
         />
 
         <Button
-          label={submitting ? 'Creating account...' : 'Create account'}
+          label={submitting ? t('auth.registering') : t('auth.registerButton')}
           size="lg"
           fullWidth
           loading={submitting}
@@ -188,7 +194,7 @@ export default function RegisterScreen() {
 
         <View style={styles.dividerRow}>
           <View style={styles.dividerLine} />
-          <Text style={styles.dividerText}>OR</Text>
+          <Text style={styles.dividerText}>{t('common.or').toUpperCase()}</Text>
           <View style={styles.dividerLine} />
         </View>
 
@@ -199,13 +205,13 @@ export default function RegisterScreen() {
       </View>
 
       <View style={styles.footerRow}>
-        <Text style={styles.footerLabel}>Already have an account?</Text>
+        <Text style={styles.footerLabel}>{t('auth.hasAccount')}</Text>
         <Pressable
           accessibilityRole="button"
           hitSlop={8}
           onPress={() => router.back()}
         >
-          <Text style={styles.footerLink}>Sign in</Text>
+          <Text style={styles.footerLink}>{t('auth.signInLink')}</Text>
         </Pressable>
       </View>
     </AuthBackdropShell>

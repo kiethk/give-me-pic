@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { useI18n } from '../context/I18nContext';
 import { createSubject, updateSubject } from '../lib/subjects-api';
 import { colors, fontFamilies, radii, spacing } from '../theme/tokens';
 import type { Subject } from '../types/api';
@@ -18,6 +19,7 @@ export function SubjectFormModal({
   onClose,
   onSaved,
 }: SubjectFormModalProps) {
+  const { t } = useI18n();
   const isEditing = Boolean(subject);
   const [name, setName] = useState('');
   const [semester, setSemester] = useState('');
@@ -36,7 +38,7 @@ export function SubjectFormModal({
   const handleSubmit = async () => {
     const trimmedName = name.trim();
     if (!trimmedName) {
-      setError('Subject name is required.');
+      setError(t('subjects.nameRequired'));
       return;
     }
 
@@ -58,7 +60,7 @@ export function SubjectFormModal({
       onSaved(saved);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save subject.');
+      setError(err instanceof Error ? err.message : t('subjects.saveFailed'));
     } finally {
       setSaving(false);
     }
@@ -68,7 +70,7 @@ export function SubjectFormModal({
     <BottomSheet
       visible={visible}
       onClose={onClose}
-      title={isEditing ? 'Edit subject' : 'New subject'}
+      title={isEditing ? t('subjects.editSubject') : t('subjects.newSubject')}
       scrollable
     >
       <View style={styles.form}>
@@ -79,8 +81,8 @@ export function SubjectFormModal({
         ) : null}
 
         <Input
-          label="Subject name"
-          placeholder="e.g. Linear Algebra"
+          label={t('subjects.nameLabel')}
+          placeholder={t('subjects.namePlaceholderAlt')}
           value={name}
           onChangeText={setName}
           maxLength={150}
@@ -88,16 +90,16 @@ export function SubjectFormModal({
         />
 
         <Input
-          label="Semester (optional)"
-          placeholder="e.g. Fall 2026"
+          label={t('subjects.semesterOptional')}
+          placeholder={t('subjects.semesterPlaceholder')}
           value={semester}
           onChangeText={setSemester}
           maxLength={50}
         />
 
         <Input
-          label="Description (optional)"
-          placeholder="Course code, instructor, or exam notes"
+          label={t('subjects.descriptionOptional')}
+          placeholder={t('subjects.descriptionHelperPlaceholder')}
           value={description}
           onChangeText={setDescription}
           maxLength={500}
@@ -108,14 +110,14 @@ export function SubjectFormModal({
 
         <View style={styles.actions}>
           <Button
-            label="Cancel"
+            label={t('common.cancel')}
             variant="outline"
             onPress={onClose}
             disabled={saving}
             style={styles.actionBtn}
           />
           <Button
-            label={isEditing ? 'Save changes' : 'Create subject'}
+            label={isEditing ? t('subjects.saveChanges') : t('subjects.createSubject')}
             loading={saving}
             onPress={handleSubmit}
             style={styles.actionBtn}

@@ -4,11 +4,13 @@ import { useRouter } from 'expo-router';
 import { AlertCircle, CheckCircle2, Mail } from 'lucide-react-native';
 import { AuthBackdropShell } from '../../src/components/AuthBackdropShell';
 import { Button, Input } from '../../src/components/ui';
+import { useI18n } from '../../src/context/I18nContext';
 import { forgotPasswordRequest } from '../../src/lib/auth-api';
 import { colors, fontFamilies, radii, spacing } from '../../src/theme/tokens';
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
+  const { t } = useI18n();
 
   const [email, setEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -23,7 +25,7 @@ export default function ForgotPasswordScreen() {
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !trimmedEmail.includes('@')) {
-      setEmailError('Enter a valid email address.');
+      setEmailError(t('auth.invalidEmail'));
       return;
     }
 
@@ -32,7 +34,7 @@ export default function ForgotPasswordScreen() {
       const res = await forgotPasswordRequest(trimmedEmail);
       setSuccessMsg(res.message);
     } catch (err) {
-      setServerError(err instanceof Error ? err.message : 'Could not send reset email.');
+      setServerError(err instanceof Error ? err.message : t('auth.forgotFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -41,9 +43,9 @@ export default function ForgotPasswordScreen() {
   return (
     <AuthBackdropShell>
       <View style={styles.header}>
-        <Text style={styles.heading}>Reset password</Text>
+        <Text style={styles.heading}>{t('auth.forgotTitle')}</Text>
         <Text style={styles.subheading}>
-          Enter your email and we&apos;ll send a reset link.
+          {t('auth.forgotSubtitle')}
         </Text>
       </View>
 
@@ -63,8 +65,8 @@ export default function ForgotPasswordScreen() {
 
       <View style={styles.form}>
         <Input
-          label="Email"
-          placeholder="name@email.com"
+          label={t('auth.emailLabel')}
+          placeholder={t('auth.emailPlaceholder')}
           surfaceVariant="tinted"
           value={email}
           onChangeText={(value) => {
@@ -82,7 +84,7 @@ export default function ForgotPasswordScreen() {
         />
 
         <Button
-          label={submitting ? 'Sending...' : 'Send reset link'}
+          label={submitting ? t('auth.sendingResetLink') : t('auth.sendResetLink')}
           size="lg"
           fullWidth
           loading={submitting}
@@ -91,7 +93,7 @@ export default function ForgotPasswordScreen() {
         />
 
         <Button
-          label="I already have a reset token"
+          label={t('auth.haveResetToken')}
           variant="secondary"
           size="lg"
           fullWidth
@@ -100,13 +102,13 @@ export default function ForgotPasswordScreen() {
       </View>
 
       <View style={styles.footerRow}>
-        <Text style={styles.footerLabel}>Remembered your password?</Text>
+        <Text style={styles.footerLabel}>{t('auth.rememberedPassword')}</Text>
         <Pressable
           accessibilityRole="button"
           hitSlop={8}
           onPress={() => router.back()}
         >
-          <Text style={styles.footerLink}>Sign in</Text>
+          <Text style={styles.footerLink}>{t('auth.signInLink')}</Text>
         </Pressable>
       </View>
     </AuthBackdropShell>

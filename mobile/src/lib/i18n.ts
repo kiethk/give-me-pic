@@ -20,6 +20,7 @@ import {
 } from './i18n-engine.ts';
 import {
   computeEarliestNextReviewLocalized,
+  computeEarliestReviewInLocalized,
   formatNextReviewLocalized,
   formatRelativeTimeLocalized,
   formatReviewInLocalized,
@@ -69,6 +70,7 @@ const _formatterAssignabilityCheck = () => {
   formatNextReviewLocalized('', boundT);
   formatReviewInLocalized('', boundT);
   computeEarliestNextReviewLocalized([], boundT);
+  computeEarliestReviewInLocalized([], boundT);
 };
 
 void _keyTypeChecks;

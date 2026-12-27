@@ -595,20 +595,29 @@ const GUIDE_SHARED_CSS = `
 }
 `.trim();
 
+function normalizeHtmlLang(lang?: string): string {
+  const trimmed = (lang ?? '').trim();
+  return /^[a-z]{2}(?:[-_][a-zA-Z0-9]{2,8})?$/.test(trimmed)
+    ? trimmed.replace('_', '-')
+    : 'en';
+}
+
 export function buildGuideWebViewHtml(
   title: string,
   metaLine: string,
   markdown: string,
   cropDataUris: Record<string, string>,
   nonce: string,
+  lang: string = 'en',
 ): string {
   const safeNonce = nonce.replace(/[^A-Za-z0-9_-]/g, '') || 'gmpnonce';
+  const safeLang = normalizeHtmlLang(lang);
   const safeTitle = escapeHtml(title);
   const safeMeta = escapeHtml(metaLine);
   const bodyHtml = renderGuideHtmlWithCrops(markdown, cropDataUris);
 
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${safeLang}">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -651,12 +660,14 @@ export function buildGuidePrintHtml(
   title: string,
   markdown: string,
   cropDataUris: Record<string, string>,
+  lang: string = 'en',
 ): string {
+  const safeLang = normalizeHtmlLang(lang);
   const safeTitle = escapeHtml(title);
   const bodyHtml = renderGuideHtmlWithCrops(markdown, cropDataUris);
 
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${safeLang}">
 <head>
 <meta charset="utf-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:;">

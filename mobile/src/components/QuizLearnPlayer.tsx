@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   XCircle,
 } from 'lucide-react-native';
+import { useI18n } from '../context/I18nContext';
 import { colors, fontFamilies, radii, spacing } from '../theme/tokens';
 import type { ChatCitation, QuizQuestionItem } from '../types/api';
 import { MathMarkdownView } from './MathMarkdownView';
@@ -51,6 +52,7 @@ export function QuizLearnPlayer({
   onComplete,
   onPreviewCitation,
 }: QuizLearnPlayerProps) {
+  const { t } = useI18n();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
 
@@ -165,17 +167,17 @@ export function QuizLearnPlayer({
     return (
       <EmptyState
         icon={<AlertCircle size={24} color={colors.primary} strokeWidth={1.75} />}
-        title="No questions available"
-        description="This quiz does not contain any questions yet."
+        title={t('quiz.noQuestionsTitle')}
+        description={t('quiz.emptyQuiz')}
       />
     );
   }
 
   const advanceLabel = !isLastQuestion
-    ? 'Continue'
+    ? t('quiz.continue')
     : isDrillRound
-      ? 'Finish drill'
-      : 'Finish & Save Score';
+      ? t('quiz.finishDrill')
+      : t('quiz.finishAndSave');
 
   return (
     <Card style={styles.card}>
@@ -183,15 +185,15 @@ export function QuizLearnPlayer({
       <View style={styles.topRow}>
         <View style={styles.counterGroup}>
           <Text style={styles.counterText}>
-            {`Question ${safeIndex + 1} of ${total}`}
+            {t('quiz.questionOf', { current: safeIndex + 1, total })}
           </Text>
-          {isDrillRound ? <Badge label="Retry missed" variant="primary" /> : null}
+          {isDrillRound ? <Badge label={t('quiz.retryMissed')} variant="primary" /> : null}
         </View>
 
         <View style={styles.statsGroup}>
-          <Badge label={`Correct: ${correctCount}`} variant="success" />
+          <Badge label={t('quiz.correctCount', { count: correctCount })} variant="success" />
           <Badge
-            label={`Missed: ${missedCount}`}
+            label={t('quiz.missedCountLabel', { count: missedCount })}
             variant={missedCount > 0 ? 'warning' : 'neutral'}
           />
         </View>
@@ -239,7 +241,7 @@ export function QuizLearnPlayer({
             <Pressable
               key={`${currentQuestion.id}-opt-${optIdx}`}
               accessibilityRole="button"
-              accessibilityLabel={`Option ${optIdx + 1}`}
+              accessibilityLabel={t('quiz.optionAria', { number: optIdx + 1 })}
               accessibilityState={{ selected: isSelected, disabled: hasAnswered }}
               disabled={hasAnswered}
               onPress={() => handleSelectOption(currentQuestion, optIdx)}
@@ -284,13 +286,13 @@ export function QuizLearnPlayer({
             {isCorrect ? (
               <>
                 <CheckCircle2 size={18} color={colors.success} strokeWidth={2} />
-                <Text style={styles.feedbackTitleSuccess}>Correct!</Text>
+                <Text style={styles.feedbackTitleSuccess}>{t('quiz.correctExclamation')}</Text>
               </>
             ) : (
               <>
                 <XCircle size={18} color={colors.danger} strokeWidth={2} />
                 <Text style={styles.feedbackTitleError}>
-                  Not quite — review the explanation
+                  {t('quiz.notQuiteExplanation')}
                 </Text>
               </>
             )}
@@ -308,7 +310,7 @@ export function QuizLearnPlayer({
             {currentQuestion.citation ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="View source citation"
+                accessibilityLabel={t('flashcards.viewSourceAria')}
                 onPress={() => onPreviewCitation(currentQuestion.citation!)}
                 style={({ pressed }) => [
                   styles.sourceBtn,
@@ -316,7 +318,7 @@ export function QuizLearnPlayer({
                 ]}
               >
                 <BookOpen size={15} color={colors.primary} strokeWidth={1.75} />
-                <Text style={styles.sourceBtnText}>View source</Text>
+                <Text style={styles.sourceBtnText}>{t('flashcards.viewSource')}</Text>
               </Pressable>
             ) : null}
 
@@ -339,7 +341,7 @@ export function QuizLearnPlayer({
         </View>
       ) : (
         <Text style={styles.helperHint}>
-          Tap an answer to check immediately and see the explanation.
+          {t('quiz.tapAnswerHint')}
         </Text>
       )}
     </Card>

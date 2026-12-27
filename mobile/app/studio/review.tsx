@@ -12,6 +12,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AlertCircle, ArrowLeft, CheckCircle2 } from 'lucide-react-native';
 import { FlashcardSessionPlayer } from '../../src/components/FlashcardSessionPlayer';
 import { EmptyState } from '../../src/components/ui';
+import { useI18n } from '../../src/context/I18nContext';
 import { normalizeUuidParam } from '../../src/lib/billing-helpers';
 import { getDueFlashcards } from '../../src/lib/studio-api';
 import { colors, fontFamilies, radii, spacing } from '../../src/theme/tokens';
@@ -20,6 +21,9 @@ import type { FlashcardItem } from '../../src/types/api';
 export default function TodayReviewScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
   const params = useLocalSearchParams<{ subjectId?: string | string[] }>();
   const safeSubjectId = useMemo(
     () => normalizeUuidParam(params.subjectId),
@@ -58,7 +62,7 @@ export default function TodayReviewScreen() {
     } catch (err) {
       if (!isMountedRef.current) return;
       setError(
-        err instanceof Error ? err.message : 'Unable to load due flashcards.',
+        err instanceof Error ? err.message : tRef.current('flashcards.loadDueFailed'),
       );
     } finally {
       if (isMountedRef.current) {
@@ -89,7 +93,7 @@ export default function TodayReviewScreen() {
         <View style={styles.headerRow}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Go back"
+            accessibilityLabel={t('common.back')}
             onPress={() => router.back()}
             style={({ pressed }) => [styles.iconBtn, pressed && styles.iconBtnPressed]}
           >
@@ -98,7 +102,7 @@ export default function TodayReviewScreen() {
 
           <View style={styles.headerCenter}>
             <Text numberOfLines={1} style={styles.headerTitle}>
-              {"Today's Review"}
+              {t('flashcards.reviewTitle')}
             </Text>
           </View>
 
@@ -131,22 +135,22 @@ export default function TodayReviewScreen() {
         {loading ? (
           <View style={styles.centerState}>
             <ActivityIndicator size="small" color={colors.primary} />
-            <Text style={styles.stateText}>Loading due flashcards...</Text>
+            <Text style={styles.stateText}>{t('flashcards.loadingDue')}</Text>
           </View>
         ) : error ? (
           <EmptyState
             icon={<AlertCircle size={24} color={colors.danger} strokeWidth={1.75} />}
-            title="Could not load review queue"
+            title={t('flashcards.loadQueueFailedTitle')}
             description={error}
-            actionLabel="Try again"
+            actionLabel={t('flashcards.tryAgain')}
             onAction={() => void loadDueCards()}
           />
         ) : dueCards.length === 0 ? (
           <EmptyState
             icon={<CheckCircle2 size={24} color={colors.success} strokeWidth={1.75} />}
-            title="All caught up"
-            description="No flashcards are due right now. Come back later or practice any deck in Study Studio."
-            actionLabel="Back to Study Studio"
+            title={t('flashcards.allCaughtUpTitle')}
+            description={t('flashcards.allCaughtUpBody')}
+            actionLabel={t('flashcards.backToStudio')}
             onAction={() => router.back()}
           />
         ) : (

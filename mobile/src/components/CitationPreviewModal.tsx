@@ -21,6 +21,8 @@ import {
   ZoomOut,
 } from 'lucide-react-native';
 import { useAuth } from '../context/AuthContext';
+import { useI18n } from '../context/I18nContext';
+import type { TranslateFn } from '../lib/i18n';
 import { apiClient } from '../lib/api-client';
 import { getAuthImageHeaders } from '../lib/auth-headers';
 import {
@@ -54,7 +56,7 @@ export interface CitationPreviewModalProps {
   onClose: () => void;
 }
 
-function getTypeBadgeLabel(sourceType: MediaSourceType): string {
+function getTypeBadgeLabel(sourceType: MediaSourceType, t: TranslateFn): string {
   switch (sourceType) {
     case 'pdf':
       return 'PDF';
@@ -63,7 +65,7 @@ function getTypeBadgeLabel(sourceType: MediaSourceType): string {
     case 'pptx':
       return 'PPTX';
     default:
-      return 'PHOTO';
+      return t('chat.photoBadge');
   }
 }
 
@@ -85,6 +87,7 @@ export function CitationPreviewModal({
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { apiBaseUrl, accessToken } = useAuth();
+  const { t } = useI18n();
 
   const [naturalSize, setNaturalSize] = useState<{ width: number; height: number } | null>(
     null,
@@ -171,13 +174,15 @@ export function CitationPreviewModal({
     return null;
   }
 
-  const title = isPhoto ? 'Source photo' : citation.fileName?.trim() || 'Source document';
-  const typeBadgeLabel = getTypeBadgeLabel(sourceType);
+  const title = isPhoto
+    ? t('chat.sourcePhoto')
+    : citation.fileName?.trim() || t('chat.sourceDocument');
+  const typeBadgeLabel = getTypeBadgeLabel(sourceType, t);
   const pageBadgeLabel =
     citation.pageNumber != null
       ? sourceType === 'pptx'
-        ? `Slide ${citation.pageNumber}`
-        : `Page ${citation.pageNumber}`
+        ? t('media.slideLabel', { number: citation.pageNumber })
+        : t('media.pageLabel', { number: citation.pageNumber })
       : null;
 
   const photoHeaders = resolvedPhotoUri
@@ -232,7 +237,9 @@ export function CitationPreviewModal({
             contentContainerStyle={styles.lightboxScrollContent}
           >
             <Pressable
-              accessibilityLabel={zoomed ? 'Fit photo to screen' : 'Zoom in photo'}
+              accessibilityLabel={
+                zoomed ? t('media.fitPhotoAria') : t('media.zoomInAria')
+              }
               onPress={() => {
                 if (photoStatus === 'loaded') {
                   setZoomed((prev) => !prev);
@@ -288,7 +295,7 @@ export function CitationPreviewModal({
           >
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Close citation preview"
+              accessibilityLabel={t('chat.closePreviewAria')}
               hitSlop={10}
               onPress={onClose}
               style={({ pressed }) => [
@@ -300,7 +307,9 @@ export function CitationPreviewModal({
             </Pressable>
 
             <Text style={styles.lightboxTitlePill}>
-              {pageBadgeLabel ? `Source photo (${pageBadgeLabel})` : 'Source photo'}
+              {pageBadgeLabel
+                ? t('chat.sourcePhotoPage', { page: pageBadgeLabel })
+                : t('chat.sourcePhoto')}
             </Text>
 
             <View style={styles.lightboxSpacer} />
@@ -316,7 +325,7 @@ export function CitationPreviewModal({
             {photoStatus === 'loaded' ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={zoomed ? 'Fit screen' : 'Zoom in'}
+                accessibilityLabel={zoomed ? t('media.fitScreen') : t('media.zoomIn')}
                 onPress={() => setZoomed((prev) => !prev)}
                 style={({ pressed }) => [
                   styles.lightboxZoomPill,
@@ -329,7 +338,7 @@ export function CitationPreviewModal({
                   <ZoomIn size={16} color="#ffffff" strokeWidth={1.75} />
                 )}
                 <Text style={styles.lightboxZoomText}>
-                  {zoomed ? 'Fit screen' : 'Zoom in'}
+                  {zoomed ? t('media.fitScreen') : t('media.zoomIn')}
                 </Text>
               </Pressable>
             ) : null}
@@ -339,9 +348,10 @@ export function CitationPreviewModal({
     );
   }
 
-  const fallbackExcerpt = `Referenced from ${citation.fileName?.trim() || 'this document'}${
-    citation.pageNumber != null ? ` (Page ${citation.pageNumber})` : ''
-  }`;
+  const docName = citation.fileName?.trim() || t('chat.thisDocument');
+  const fallbackExcerpt = pageBadgeLabel
+    ? t('chat.referencedExcerptWithPage', { name: docName, page: pageBadgeLabel })
+    : t('chat.referencedExcerpt', { name: docName });
 
   const handleOpenFullDocument = async () => {
     const requestId = openDocRequestIdRef.current + 1;
@@ -378,7 +388,7 @@ export function CitationPreviewModal({
     } catch (err) {
       if (openDocRequestIdRef.current !== requestId) return;
       setOpenDocError(
-        err instanceof Error ? err.message : 'Unable to open document.',
+        err instanceof Error ? err.message : t('media.openDocFailed'),
       );
     } finally {
       if (openDocRequestIdRef.current === requestId) {
@@ -416,7 +426,7 @@ export function CitationPreviewModal({
           </View>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Close citation preview"
+            accessibilityLabel={t('chat.closePreviewAria')}
             onPress={onClose}
             style={({ pressed }) => [styles.closeBtn, pressed && styles.closeBtnPressed]}
           >
@@ -428,7 +438,7 @@ export function CitationPreviewModal({
           <View style={styles.docStack}>
             {resolvedCropUri ? (
               <Card style={styles.sectionCard}>
-                <Text style={styles.sectionLabel}>Cited figure preview</Text>
+                <Text style={styles.sectionLabel}>{t('chat.citedFigurePreview')}</Text>
                 <AuthenticatedImage
                   uri={resolvedCropUri}
                   headers={cropHeaders}
@@ -440,11 +450,11 @@ export function CitationPreviewModal({
             ) : null}
 
             <Card style={styles.sectionCard}>
-              <Text style={styles.sectionLabel}>Referenced excerpt</Text>
+              <Text style={styles.sectionLabel}>{t('chat.referencedExcerptTitle')}</Text>
               {loadingBlocks ? (
                 <View style={styles.loadingRow}>
                   <ActivityIndicator size="small" color={colors.primary} />
-                  <Text style={styles.loadingText}>Loading excerpt...</Text>
+                  <Text style={styles.loadingText}>{t('chat.loadingExcerpt')}</Text>
                 </View>
               ) : matchedBlock && matchedBlock.contentMarkdown.trim() ? (
                 <MathMarkdownView content={matchedBlock.contentMarkdown} compact />
@@ -455,7 +465,7 @@ export function CitationPreviewModal({
 
             <View style={styles.docActionGroup}>
               <Button
-                label="Open Full Document"
+                label={t('media.openFullDocument')}
                 variant="primary"
                 fullWidth
                 loading={openingDoc}

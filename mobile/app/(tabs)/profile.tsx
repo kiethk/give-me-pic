@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -19,11 +19,13 @@ import {
   Crown,
   Eye,
   EyeOff,
+  Globe,
   KeyRound,
   Lock,
   LogOut,
   User as UserIcon,
 } from 'lucide-react-native';
+import { LanguagePickerSheet } from '../../src/components/LanguagePickerSheet';
 import {
   AuthenticatedImage,
   Badge,
@@ -34,6 +36,7 @@ import {
 } from '../../src/components/ui';
 import { useAuth } from '../../src/context/AuthContext';
 import { useBilling } from '../../src/context/BillingContext';
+import { useI18n } from '../../src/context/I18nContext';
 import { getAuthImageHeaders } from '../../src/lib/auth-headers';
 import {
   setOrChangePasswordRequest,
@@ -43,17 +46,53 @@ import {
 import {
   calcUsagePercent,
   formatExpiryDate,
-  formatPlanLabel,
   formatStorageBytes,
   getUsageTone,
   shouldForceReLoginAfterPasswordUpdate,
 } from '../../src/lib/billing-helpers';
+import { SUPPORTED_LOCALES, type TranslateFn } from '../../src/lib/i18n';
 import { colors, fontFamilies, radii, spacing } from '../../src/theme/tokens';
 import {
   MAX_AVATAR_SIZE_BYTES,
   MAX_DISPLAY_NAME_LENGTH,
   MAX_PASSWORD_LENGTH,
 } from '../../src/types/api';
+
+function getLocalizedPlanLabel(
+  summaryLike: { tier?: string | null; activePlan?: string | null } | null | undefined,
+  t: TranslateFn,
+): string {
+  if (!summaryLike || summaryLike.tier?.toLowerCase() !== 'pro') {
+    return t('billing.freePlan');
+  }
+  if (summaryLike.activePlan === 'pro_monthly') {
+    return t('billing.proMonthlyLabel');
+  }
+  if (summaryLike.activePlan === 'pro_yearly') {
+    return t('billing.proYearlyLabel');
+  }
+  return t('billing.proPlan');
+}
+
+function formatLocalizedExpiryDate(iso: string | null | undefined, bcp47: string): string | null {
+  if (!iso) {
+    return null;
+  }
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) {
+    return null;
+  }
+  try {
+    return new Intl.DateTimeFormat(bcp47, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC',
+    }).format(new Date(ms));
+  } catch {
+    return formatExpiryDate(iso);
+  }
+}
 
 function getInitials(displayName?: string | null, email?: string | null): string {
   const source = (displayName || email || 'U').trim();
@@ -127,6 +166,12 @@ export default function ProfileTabScreen() {
     refreshBilling,
     openUpgradeModal,
   } = useBilling();
+  const { locale, bcp47, syncError, t } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
+
+  // Language picker sheet state
+  const [languageSheetOpen, setLanguageSheetOpen] = useState(false);
 
   // Account info form state
   const [displayName, setDisplayName] = useState(user?.displayName ?? '');
@@ -187,10 +232,13 @@ export default function ProfileTabScreen() {
   }, [isNameDirty, user?.displayName]);
 
   const isPro = (summary?.tier ?? user?.subscriptionTier)?.toLowerCase() === 'pro';
-  const planLabel = formatPlanLabel(
+  const planLabel = getLocalizedPlanLabel(
     summary ?? { tier: user?.subscriptionTier ?? 'free', activePlan: null },
+    t,
   );
-  const expiryLabel = formatExpiryDate(summary?.expiresAt);
+  const expiryLabel = formatLocalizedExpiryDate(summary?.expiresAt, bcp47);
+  const currentLocaleMeta =
+    SUPPORTED_LOCALES.find((item) => item.code === locale) ?? SUPPORTED_LOCALES[0];
   const avatarUri = user?.avatarUrl
     ? user.avatarUrl.startsWith('/') && apiBaseUrl
       ? `${apiBaseUrl}${user.avatarUrl}`
@@ -212,7 +260,7 @@ export default function ProfileTabScreen() {
       if (Platform.OS !== 'web') {
         const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
         if (!permission.granted) {
-          setProfileError('Photo library permission is required to upload an avatar.');
+          setProfileError(tRef.current('profile.avatarPermissionRequired'));
           return;
         }
       }
@@ -233,7 +281,7 @@ export default function ProfileTabScreen() {
         typeof asset.fileSize === 'number' &&
         asset.fileSize > MAX_AVATAR_SIZE_BYTES
       ) {
-        setProfileError('Avatar image must be 5 MB or smaller.');
+        setProfileError(tRef.current('profile.avatarTooLarge'));
         return;
       }
 
@@ -250,10 +298,10 @@ export default function ProfileTabScreen() {
         sizeBytes: asset.fileSize ?? null,
       });
       await refreshProfile();
-      setProfileSuccess('Avatar updated.');
+      setProfileSuccess(tRef.current('profile.avatarUpdated'));
     } catch (err) {
       setProfileError(
-        err instanceof Error ? err.message : 'Unable to upload avatar.',
+        err instanceof Error ? err.message : tRef.current('profile.avatarFailed'),
       );
     } finally {
       setUploadingAvatar(false);
@@ -266,11 +314,13 @@ export default function ProfileTabScreen() {
     setProfileSuccess(null);
 
     if (!trimmedName) {
-      setProfileError('Display name cannot be empty.');
+      setProfileError(tRef.current('profile.displayNameEmpty'));
       return;
     }
     if (trimmedName.length > MAX_DISPLAY_NAME_LENGTH) {
-      setProfileError(`Display name must be ${MAX_DISPLAY_NAME_LENGTH} characters or fewer.`);
+      setProfileError(
+        tRef.current('profile.displayNameTooLong', { max: MAX_DISPLAY_NAME_LENGTH }),
+      );
       return;
     }
 
@@ -283,10 +333,10 @@ export default function ProfileTabScreen() {
       });
       await refreshProfile();
       setIsNameDirty(false);
-      setProfileSuccess('Profile updated.');
+      setProfileSuccess(tRef.current('profile.profileUpdated'));
     } catch (err) {
       setProfileError(
-        err instanceof Error ? err.message : 'Unable to update profile.',
+        err instanceof Error ? err.message : tRef.current('profile.profileUpdateFailed'),
       );
     } finally {
       setSavingProfile(false);
@@ -301,23 +351,25 @@ export default function ProfileTabScreen() {
     const hadExistingPassword = Boolean(user.hasPassword);
 
     if (hadExistingPassword && !currentPassword) {
-      setPasswordError('Enter your current password.');
+      setPasswordError(tRef.current('profile.currentPasswordRequired'));
       return;
     }
     if (newPassword.length < 8) {
-      setPasswordError('New password must be at least 8 characters.');
+      setPasswordError(tRef.current('auth.passwordTooShort'));
       return;
     }
     if (newPassword.length > MAX_PASSWORD_LENGTH) {
-      setPasswordError(`Password must be ${MAX_PASSWORD_LENGTH} characters or fewer.`);
+      setPasswordError(
+        tRef.current('profile.passwordTooLong', { max: MAX_PASSWORD_LENGTH }),
+      );
       return;
     }
     if (newPassword !== confirmPassword) {
-      setPasswordError('New passwords do not match.');
+      setPasswordError(tRef.current('profile.passwordsMismatch'));
       return;
     }
     if (hadExistingPassword && newPassword === currentPassword) {
-      setPasswordError('New password must be different from your current password.');
+      setPasswordError(tRef.current('profile.passwordSameAsCurrent'));
       return;
     }
 
@@ -331,18 +383,16 @@ export default function ProfileTabScreen() {
 
       if (shouldForceReLoginAfterPasswordUpdate(hadExistingPassword)) {
         handleClosePasswordSheet();
-        await invalidateLocalSession('Password updated — please sign in again');
+        await invalidateLocalSession('auth.passwordChangedNotice');
         return;
       }
 
       await refreshProfile();
       handleClosePasswordSheet();
-      setPasswordSuccess(
-        'Password set! You can now sign in with email and password.',
-      );
+      setPasswordSuccess(tRef.current('profile.passwordSetSuccess'));
     } catch (err) {
       setPasswordError(
-        err instanceof Error ? err.message : 'Unable to update password.',
+        err instanceof Error ? err.message : tRef.current('profile.passwordUpdateFailed'),
       );
     } finally {
       setSavingPassword(false);
@@ -374,7 +424,7 @@ export default function ProfileTabScreen() {
           <View style={styles.identityHeader}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Change profile photo"
+              accessibilityLabel={t('profile.changeAvatarAria')}
               disabled={uploadingAvatar}
               onPress={() => void handlePickAvatar()}
               style={({ pressed }) => [
@@ -409,13 +459,13 @@ export default function ProfileTabScreen() {
             <View style={styles.identityCopy}>
               <View style={styles.nameRow}>
                 <Text numberOfLines={1} style={styles.displayName}>
-                  {user?.displayName || 'Student'}
+                  {user?.displayName || t('profile.studentFallback')}
                 </Text>
               </View>
               <Text numberOfLines={1} style={styles.email}>
                 {user?.email || ''}
               </Text>
-              <Text style={styles.avatarHint}>Tap avatar to upload photo (max 5 MB)</Text>
+              <Text style={styles.avatarHint}>{t('profile.avatarHint')}</Text>
             </View>
           </View>
 
@@ -435,7 +485,7 @@ export default function ProfileTabScreen() {
 
           <View style={styles.formStack}>
             <Input
-              label="Display name"
+              label={t('profile.displayNameLabel')}
               value={displayName}
               onChangeText={(value) => {
                 setDisplayName(value);
@@ -443,7 +493,7 @@ export default function ProfileTabScreen() {
                 if (profileError) setProfileError(null);
                 if (profileSuccess) setProfileSuccess(null);
               }}
-              placeholder="Your name"
+              placeholder={t('profile.displayNamePlaceholder')}
               maxLength={MAX_DISPLAY_NAME_LENGTH}
               autoCapitalize="words"
               returnKeyType="done"
@@ -454,14 +504,14 @@ export default function ProfileTabScreen() {
             />
 
             <Input
-              label="Email"
+              label={t('auth.emailLabel')}
               value={user?.email ?? ''}
               editable={false}
               autoCapitalize="none"
             />
 
             <Button
-              label={savingProfile ? 'Saving...' : 'Save changes'}
+              label={savingProfile ? t('common.saving') : t('profile.saveChanges')}
               fullWidth
               loading={savingProfile}
               disabled={!hasNameChanges || !trimmedName}
@@ -477,13 +527,13 @@ export default function ProfileTabScreen() {
                 <Crown size={18} color={colors.primary} strokeWidth={1.75} />
               </View>
               <View style={styles.sectionHeaderCopy}>
-                <Text style={styles.cardTitle}>Billing & Usage</Text>
+                <Text style={styles.cardTitle}>{t('profile.billingAndUsage')}</Text>
                 <Text style={styles.cardSubtitle}>
                   {isPro
                     ? expiryLabel
-                      ? `Valid until ${expiryLabel}`
-                      : 'Active Pro subscription'
-                    : 'Monthly quotas reset on the 1st of each month'}
+                      ? t('billing.activeUntil', { date: expiryLabel })
+                      : t('billing.activeProSub')
+                    : t('billing.monthlyResetHint')}
                 </Text>
               </View>
             </View>
@@ -493,36 +543,36 @@ export default function ProfileTabScreen() {
           {billingLoading && !summary ? (
             <View style={styles.loadingBlock}>
               <ActivityIndicator size="small" color={colors.primary} />
-              <Text style={styles.loadingText}>Loading usage summary...</Text>
+              <Text style={styles.loadingText}>{t('billing.loadingUsage')}</Text>
             </View>
           ) : summary ? (
             <View style={styles.metersList}>
               <UsageMeter
-                label="Photos this month"
+                label={t('billing.photosMeter')}
                 used={summary.photosUsed}
                 limit={summary.photosLimit}
                 valueLabel={`${summary.photosUsed} / ${summary.photosLimit}`}
               />
               <UsageMeter
-                label="Documents this month"
+                label={t('billing.docsMeter')}
                 used={summary.documentsUsed}
                 limit={summary.documentsLimit}
                 valueLabel={`${summary.documentsUsed} / ${summary.documentsLimit}`}
               />
               <UsageMeter
-                label="AI questions this month"
+                label={t('billing.questionsMeter')}
                 used={summary.questionsUsed}
                 limit={summary.questionsLimit}
                 valueLabel={`${summary.questionsUsed} / ${summary.questionsLimit}`}
               />
               <UsageMeter
-                label="Study Studio this month"
+                label={t('billing.studioMeter')}
                 used={summary.studioGenerationsUsed}
                 limit={summary.studioGenerationsLimit}
                 valueLabel={`${summary.studioGenerationsUsed} / ${summary.studioGenerationsLimit}`}
               />
               <UsageMeter
-                label="Storage"
+                label={t('billing.storageMeter')}
                 used={summary.storageUsedBytes}
                 limit={summary.storageQuotaBytes}
                 valueLabel={`${formatStorageBytes(summary.storageUsedBytes)} / ${formatStorageBytes(summary.storageQuotaBytes)}`}
@@ -531,10 +581,10 @@ export default function ProfileTabScreen() {
           ) : (
             <View style={styles.unavailableBlock}>
               <Text style={styles.loadingText}>
-                Usage details are temporarily unavailable. Tap Retry to try again.
+                {t('billing.usageUnavailable')}
               </Text>
               <Button
-                label="Retry"
+                label={t('common.retry')}
                 variant="outline"
                 size="sm"
                 onPress={() => void refreshBilling()}
@@ -544,12 +594,47 @@ export default function ProfileTabScreen() {
           )}
 
           <Button
-            label={isPro ? 'Renew / Extend Pro' : 'Upgrade to Pro'}
+            label={isPro ? t('billing.renewExtendPro') : t('profile.upgradeToPro')}
             fullWidth
             icon={<Crown size={16} color={colors.surface} strokeWidth={1.75} />}
             onPress={() => openUpgradeModal()}
           />
         </View>
+
+        <View style={styles.settingsGroup}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${t('language.label')}: ${currentLocaleMeta.nativeLabel}`}
+            onPress={() => setLanguageSheetOpen(true)}
+            style={({ pressed }) => [
+              styles.settingsRow,
+              pressed && styles.settingsRowPressed,
+            ]}
+          >
+            <View style={styles.iconTile}>
+              <Globe size={18} color={colors.primary} strokeWidth={1.75} />
+            </View>
+            <View style={styles.settingsRowCopy}>
+              <Text style={styles.settingsRowTitle}>{t('language.label')}</Text>
+            </View>
+            <Text style={styles.settingsRowValue} numberOfLines={1}>
+              {currentLocaleMeta.nativeLabel}
+            </Text>
+            <ChevronRight size={18} color={colors.inkMuted} strokeWidth={1.75} />
+          </Pressable>
+
+          {syncError ? (
+            <View style={styles.syncWarningRow} accessibilityLiveRegion="polite">
+              <AlertCircle size={14} color={colors.warning} strokeWidth={1.75} />
+              <Text style={styles.syncWarningText}>{syncError}</Text>
+            </View>
+          ) : null}
+        </View>
+
+        <LanguagePickerSheet
+          visible={languageSheetOpen}
+          onClose={() => setLanguageSheetOpen(false)}
+        />
 
         {passwordSuccess ? (
           <View style={styles.successBanner}>
@@ -560,7 +645,7 @@ export default function ProfileTabScreen() {
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={user?.hasPassword ? 'Change password' : 'Set password'}
+          accessibilityLabel={user?.hasPassword ? t('profile.changePassword') : t('profile.setPassword')}
           onPress={handleOpenPasswordSheet}
           style={({ pressed }) => [
             styles.settingsRow,
@@ -572,11 +657,11 @@ export default function ProfileTabScreen() {
           </View>
           <View style={styles.settingsRowCopy}>
             <Text style={styles.settingsRowTitle}>
-              {user?.hasPassword ? 'Change password' : 'Set password'}
+              {user?.hasPassword ? t('profile.changePassword') : t('profile.setPassword')}
             </Text>
           </View>
           {!user?.hasPassword ? (
-            <Badge label="Google Sign-In" variant="primary" />
+            <Badge label={t('profile.googleSignInBadge')} variant="primary" />
           ) : null}
           <ChevronRight size={18} color={colors.inkMuted} strokeWidth={1.75} />
         </Pressable>
@@ -584,7 +669,7 @@ export default function ProfileTabScreen() {
         <BottomSheet
           visible={passwordSheetOpen}
           onClose={handleClosePasswordSheet}
-          title={user?.hasPassword ? 'Change password' : 'Set password'}
+          title={user?.hasPassword ? t('profile.changePassword') : t('profile.setPassword')}
           scrollable
         >
           <View style={styles.formStack}>
@@ -597,13 +682,13 @@ export default function ProfileTabScreen() {
 
             {user?.hasPassword ? (
               <Input
-                label="Current password"
+                label={t('profile.currentPassword')}
                 value={currentPassword}
                 onChangeText={(value) => {
                   setCurrentPassword(value);
                   if (passwordError) setPasswordError(null);
                 }}
-                placeholder="Enter current password"
+                placeholder={t('profile.currentPasswordPlaceholder')}
                 maxLength={MAX_PASSWORD_LENGTH}
                 secureTextEntry={!showCurrentPassword}
                 autoCapitalize="none"
@@ -614,7 +699,9 @@ export default function ProfileTabScreen() {
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={
-                      showCurrentPassword ? 'Hide current password' : 'Show current password'
+                      showCurrentPassword
+                        ? t('profile.hideCurrentPassword')
+                        : t('profile.showCurrentPassword')
                     }
                     onPress={() => setShowCurrentPassword((prev) => !prev)}
                     style={styles.eyeToggleBtn}
@@ -630,13 +717,13 @@ export default function ProfileTabScreen() {
             ) : null}
 
             <Input
-              label="New password"
+              label={t('profile.newPassword')}
               value={newPassword}
               onChangeText={(value) => {
                 setNewPassword(value);
                 if (passwordError) setPasswordError(null);
               }}
-              placeholder="At least 8 characters"
+              placeholder={t('auth.newPasswordPlaceholder')}
               maxLength={MAX_PASSWORD_LENGTH}
               secureTextEntry={!showNewPassword}
               autoCapitalize="none"
@@ -647,7 +734,9 @@ export default function ProfileTabScreen() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={
-                    showNewPassword ? 'Hide new password' : 'Show new password'
+                    showNewPassword
+                      ? t('profile.hideNewPassword')
+                      : t('profile.showNewPassword')
                   }
                   onPress={() => setShowNewPassword((prev) => !prev)}
                   style={styles.eyeToggleBtn}
@@ -662,13 +751,13 @@ export default function ProfileTabScreen() {
             />
 
             <Input
-              label="Confirm new password"
+              label={t('profile.confirmNewPassword')}
               value={confirmPassword}
               onChangeText={(value) => {
                 setConfirmPassword(value);
                 if (passwordError) setPasswordError(null);
               }}
-              placeholder="Re-enter new password"
+              placeholder={t('auth.confirmPasswordPlaceholder')}
               maxLength={MAX_PASSWORD_LENGTH}
               secureTextEntry={!showConfirmPassword}
               autoCapitalize="none"
@@ -681,7 +770,9 @@ export default function ProfileTabScreen() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={
-                    showConfirmPassword ? 'Hide confirmed password' : 'Show confirmed password'
+                    showConfirmPassword
+                      ? t('profile.hideConfirmPassword')
+                      : t('profile.showConfirmPassword')
                   }
                   onPress={() => setShowConfirmPassword((prev) => !prev)}
                   style={styles.eyeToggleBtn}
@@ -698,10 +789,10 @@ export default function ProfileTabScreen() {
             <Button
               label={
                 savingPassword
-                  ? 'Updating...'
+                  ? t('auth.resetting')
                   : user?.hasPassword
-                    ? 'Update password'
-                    : 'Set password'
+                    ? t('auth.resetButton')
+                    : t('profile.setPassword')
               }
               variant="primary"
               fullWidth
@@ -726,15 +817,15 @@ export default function ProfileTabScreen() {
           ) : (
             <LogOut size={17} color={colors.danger} strokeWidth={1.75} />
           )}
-          <Text style={styles.signOutText}>Sign Out</Text>
+          <Text style={styles.signOutText}>{t('auth.signOut')}</Text>
         </Pressable>
 
         <ConfirmSheet
           visible={confirmSignOutOpen}
-          title="Sign out"
-          message="Sign out of your account on this device?"
-          confirmLabel="Sign Out"
-          cancelLabel="Cancel"
+          title={t('auth.signOutConfirmTitle')}
+          message={t('profile.signOutDeviceConfirm')}
+          confirmLabel={t('auth.signOut')}
+          cancelLabel={t('common.cancel')}
           destructive
           loading={signingOut}
           onConfirm={handleConfirmSignOut}
@@ -989,6 +1080,9 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     color: colors.success,
   },
+  settingsGroup: {
+    gap: 6,
+  },
   settingsRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1012,6 +1106,26 @@ const styles = StyleSheet.create({
     fontFamily: fontFamilies.semibold,
     fontSize: 15,
     color: colors.ink,
+  },
+  settingsRowValue: {
+    fontFamily: fontFamilies.regular,
+    fontSize: 14,
+    color: colors.inkSecondary,
+    flexShrink: 0,
+    maxWidth: 160,
+  },
+  syncWarningRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+    paddingHorizontal: spacing.sm,
+  },
+  syncWarningText: {
+    flex: 1,
+    fontFamily: fontFamilies.regular,
+    fontSize: 12,
+    lineHeight: 16,
+    color: colors.warning,
   },
   signOutBtn: {
     marginTop: spacing.xs,

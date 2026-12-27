@@ -1,4 +1,5 @@
 import { apiFetch } from './api-client';
+import type { StudioOutputLanguageCode } from './i18n-engine';
 import type {
   FlashcardDeckDetail,
   FlashcardItem,
@@ -51,6 +52,7 @@ export async function generateStudyGuide(payload: {
   subjectId: string;
   mediaIds?: string[];
   title?: string;
+  outputLanguage?: StudioOutputLanguageCode;
 }): Promise<StudyGuideDetail> {
   const data = await apiFetch<StudyGuideDetail>('/api/studio/guides/generate', {
     method: 'POST',
@@ -88,6 +90,7 @@ export async function generateFlashcardDeck(payload: {
   mediaIds?: string[];
   title?: string;
   cardCount?: number;
+  outputLanguage?: StudioOutputLanguageCode;
 }): Promise<FlashcardDeckDetail> {
   const data = await apiFetch<FlashcardDeckDetail>('/api/studio/decks/generate', {
     method: 'POST',
@@ -132,6 +135,7 @@ export async function generateQuiz(payload: {
   mediaIds?: string[];
   title?: string;
   questionCount?: number;
+  outputLanguage?: StudioOutputLanguageCode;
 }): Promise<QuizDetail> {
   const data = await apiFetch<QuizDetail>('/api/studio/quizzes/generate', {
     method: 'POST',

@@ -35,6 +35,7 @@ import {
 import type { WebViewProps } from 'react-native-webview';
 import { CitationPreviewModal } from '../../../src/components/CitationPreviewModal';
 import { useAuth } from '../../../src/context/AuthContext';
+import { useI18n } from '../../../src/context/I18nContext';
 import {
   ActionSheet,
   Badge,
@@ -46,7 +47,8 @@ import {
   type ActionSheetOption,
 } from '../../../src/components/ui';
 import { inferCitationSourceType } from '../../../src/lib/citation-helpers';
-import { formatRelativeTime } from '../../../src/lib/format-time';
+import { formatRelativeTimeLocalized } from '../../../src/lib/i18n-format';
+import type { TranslationKey } from '../../../src/lib/i18n';
 import { loadGuideCropDataUris } from '../../../src/lib/guide-crops';
 import { exportGuideAsMarkdown, exportGuideAsPdf } from '../../../src/lib/guide-export';
 import {
@@ -170,7 +172,18 @@ function getCitationIcon(citation: ChatCitation) {
   return <FileText size={17} color={colors.primary} strokeWidth={1.75} />;
 }
 
-function getCitationTypeLabel(citation: ChatCitation): string {
+const VALIDATION_ERROR_KEYS: Record<string, TranslationKey> = {
+  'Title must not be blank.': 'guide.validationTitleBlank',
+  'Title must not exceed 255 characters.': 'guide.validationTitleTooLong',
+  'Title contains disallowed markup.': 'guide.validationTitleMarkup',
+  'Study guide must not exceed 200,000 characters.': 'guide.validationBodyTooLong',
+  'Study guide contains disallowed HTML or URI scheme.': 'guide.validationBodyMarkup',
+  'Reference-style Markdown images are not allowed.': 'guide.validationRefImages',
+  'Study guide images must reference valid internal cropped figure URLs.':
+    'guide.validationImageUrl',
+};
+
+function getCitationTypeLabel(citation: ChatCitation, photoLabel: string): string {
   const sourceType = inferCitationSourceType(citation);
   switch (sourceType) {
     case 'pdf':
@@ -180,7 +193,7 @@ function getCitationTypeLabel(citation: ChatCitation): string {
     case 'pptx':
       return 'PPTX';
     default:
-      return 'PHOTO';
+      return photoLabel;
   }
 }
 
@@ -191,6 +204,17 @@ export default function StudyGuideScreen() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const { t, locale, bcp47 } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
+
+  const translateValidationError = useCallback(
+    (rawError: string): string => {
+      const key = VALIDATION_ERROR_KEYS[rawError];
+      return key ? t(key) : rawError;
+    },
+    [t],
+  );
 
   const [guide, setGuide] = useState<StudyGuideDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -287,7 +311,7 @@ export default function StudyGuideScreen() {
 
   const fetchGuide = useCallback(async () => {
     if (!guideId) {
-      setLoadError('Missing study guide ID.');
+      setLoadError(tRef.current('guide.missingId'));
       setLoading(false);
       return;
     }
@@ -304,7 +328,7 @@ export default function StudyGuideScreen() {
     } catch (err) {
       if (!mountedRef.current || deletedRef.current) return;
       setLoadError(
-        err instanceof Error ? err.message : 'Unable to load study guide.',
+        err instanceof Error ? err.message : tRef.current('guide.loadFailed'),
       );
     } finally {
       if (mountedRef.current) {
@@ -413,7 +437,7 @@ export default function StudyGuideScreen() {
 
           const validation = validateGuideDraft(currentTitle, currentMd);
           if (!validation.ok) {
-            setValidationError(validation.error);
+            setValidationError(translateValidationError(validation.error));
             setSaveErrorMsg(null);
             setSaveStatus('error');
             return false;
@@ -456,7 +480,7 @@ export default function StudyGuideScreen() {
             }
             setSaveStatus('error');
             setSaveErrorMsg(
-              err instanceof Error ? err.message : 'Unable to save changes.',
+              err instanceof Error ? err.message : t('guide.saveErrorDefault'),
             );
             return false;
           }
@@ -471,7 +495,7 @@ export default function StudyGuideScreen() {
 
     inFlightPromiseRef.current = runner;
     return runner;
-  }, [clearDebounce, guideId]);
+  }, [clearDebounce, guideId, t, translateValidationError]);
 
   const scheduleAutosave = useCallback(
     (nextTitle: string, nextMd: string) => {
@@ -492,7 +516,7 @@ export default function StudyGuideScreen() {
 
       const validation = validateGuideDraft(nextTitle, nextMd);
       if (!validation.ok) {
-        setValidationError(validation.error);
+        setValidationError(translateValidationError(validation.error));
         setSaveErrorMsg(null);
         setSaveStatus('error');
         return;
@@ -506,7 +530,7 @@ export default function StudyGuideScreen() {
         void flushSave();
       }, AUTOSAVE_DEBOUNCE_MS);
     },
-    [clearDebounce, flushSave],
+    [clearDebounce, flushSave, translateValidationError],
   );
 
   const handleTitleChange = useCallback(
@@ -655,14 +679,14 @@ export default function StudyGuideScreen() {
     if (!guide) return '';
     const parts: string[] = [];
     if (sourceCount > 0) {
-      parts.push(`${sourceCount} ${sourceCount === 1 ? 'source' : 'sources'}`);
+      parts.push(t('guide.sourceCount', { count: sourceCount }));
     }
-    const updated = formatRelativeTime(guide.updatedAt);
+    const updated = formatRelativeTimeLocalized(guide.updatedAt, t, bcp47);
     if (updated) {
-      parts.push(`Updated ${updated}`);
+      parts.push(t('guide.updatedMeta', { time: updated }));
     }
     return parts.join(', ');
-  }, [guide, sourceCount]);
+  }, [bcp47, guide, sourceCount, t]);
 
   const nonce = useMemo(() => {
     const seed = `${guideId ?? 'guide'}:${Date.now().toString(36)}`;
@@ -679,8 +703,9 @@ export default function StudyGuideScreen() {
       readSanitizedMd,
       cropDataUris,
       nonce,
+      locale,
     );
-  }, [cropDataUris, guide, isReadMode, metaLine, nonce, readSanitizedMd, titleDraft]);
+  }, [cropDataUris, guide, isReadMode, locale, metaLine, nonce, readSanitizedMd, titleDraft]);
 
   const nativeWebViewSource = useMemo(
     () => ({ html: nativeWebViewHtml, baseUrl: LOCAL_BASE_URL }),
@@ -759,7 +784,7 @@ export default function StudyGuideScreen() {
     } catch (err) {
       if (mountedRef.current) {
         setActionError(
-          err instanceof Error ? err.message : 'Unable to export Markdown.',
+          err instanceof Error ? err.message : t('guide.exportMarkdownFailed'),
         );
       }
     } finally {
@@ -767,7 +792,7 @@ export default function StudyGuideScreen() {
         setExporting(null);
       }
     }
-  }, [exporting, guide]);
+  }, [exporting, guide, t]);
 
   const handleExportPdf = useCallback(async () => {
     if (!guide || exporting) return;
@@ -779,11 +804,12 @@ export default function StudyGuideScreen() {
         titleDraftRef.current.trim() || guide.title,
         freshSanitizedMd,
         cropDataUris,
+        locale,
       );
     } catch (err) {
       if (mountedRef.current) {
         setActionError(
-          err instanceof Error ? err.message : 'Unable to export PDF.',
+          err instanceof Error ? err.message : t('guide.exportPdfFailed'),
         );
       }
     } finally {
@@ -791,7 +817,7 @@ export default function StudyGuideScreen() {
         setExporting(null);
       }
     }
-  }, [cropDataUris, exporting, guide]);
+  }, [cropDataUris, exporting, guide, locale, t]);
 
   const handleConfirmDelete = useCallback(async () => {
     if (!guideId || deleting) return;
@@ -815,26 +841,26 @@ export default function StudyGuideScreen() {
       if (!mountedRef.current) return;
       setDeleteConfirmOpen(false);
       setActionError(
-        err instanceof Error ? err.message : 'Unable to delete study guide.',
+        err instanceof Error ? err.message : t('guide.deleteGuideFailed'),
       );
     } finally {
       if (mountedRef.current) {
         setDeleting(false);
       }
     }
-  }, [clearDebounce, deleting, disablePrevention, guideId, navigateBack]);
+  }, [clearDebounce, deleting, disablePrevention, guideId, navigateBack, t]);
 
   const moreOptions = useMemo<ActionSheetOption[]>(() => {
     const items: ActionSheetOption[] = [];
     if (guide?.status === 'ready') {
       items.push(
         {
-          label: 'Export Markdown',
+          label: t('guide.exportMarkdown'),
           icon: <FileDown size={18} color={colors.primary} strokeWidth={1.75} />,
           onPress: () => void handleExportMarkdown(),
         },
         {
-          label: 'Export PDF',
+          label: t('guide.exportPdf'),
           icon: <Printer size={18} color={colors.primary} strokeWidth={1.75} />,
           onPress: () => void handleExportPdf(),
         },
@@ -842,30 +868,30 @@ export default function StudyGuideScreen() {
     }
     if (guide && guide.status !== 'generating') {
       items.push({
-        label: 'Delete guide',
+        label: t('guide.deleteGuide'),
         destructive: true,
         icon: <Trash2 size={18} color={colors.danger} strokeWidth={1.75} />,
         onPress: () => setDeleteConfirmOpen(true),
       });
     }
     return items;
-  }, [guide, handleExportMarkdown, handleExportPdf]);
+  }, [guide, handleExportMarkdown, handleExportPdf, t]);
 
   const exitOptions = useMemo<ActionSheetOption[]>(
     () => [
       {
-        label: 'Save & leave',
+        label: t('guide.saveAndLeave'),
         icon: <Check size={18} color={colors.primary} strokeWidth={1.75} />,
         onPress: () => void handleSaveAndLeave(),
       },
       {
-        label: 'Discard changes',
+        label: t('guide.discardChanges'),
         destructive: true,
         icon: <Trash2 size={18} color={colors.danger} strokeWidth={1.75} />,
         onPress: handleDiscardAndLeave,
       },
     ],
-    [handleDiscardAndLeave, handleSaveAndLeave],
+    [handleDiscardAndLeave, handleSaveAndLeave, t],
   );
 
   const isReady = guide?.status === 'ready';
@@ -878,7 +904,7 @@ export default function StudyGuideScreen() {
         <View style={[styles.statusPill, styles.statusPillSaving]}>
           <ActivityIndicator size="small" color={colors.primary} />
           <Text style={[styles.statusPillText, styles.statusPillTextSaving]}>
-            Saving...
+            {t('guide.statusSaving')}
           </Text>
         </View>
       );
@@ -887,7 +913,7 @@ export default function StudyGuideScreen() {
       return (
         <View style={[styles.statusPill, styles.statusPillUnsaved]}>
           <Text style={[styles.statusPillText, styles.statusPillTextUnsaved]}>
-            Unsaved
+            {t('guide.statusUnsaved')}
           </Text>
         </View>
       );
@@ -896,14 +922,14 @@ export default function StudyGuideScreen() {
       return (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Retry saving study guide"
+          accessibilityLabel={t('guide.retrySaveAria')}
           hitSlop={4}
           onPress={() => void flushSave()}
           style={[styles.statusPill, styles.statusPillError]}
         >
           <AlertCircle size={13} color={colors.danger} strokeWidth={1.75} />
           <Text style={[styles.statusPillText, styles.statusPillTextError]}>
-            Save failed (Retry)
+            {t('guide.statusSaveFailedRetry')}
           </Text>
         </Pressable>
       );
@@ -912,7 +938,7 @@ export default function StudyGuideScreen() {
       <View style={[styles.statusPill, styles.statusPillSaved]}>
         <Check size={13} color={colors.success} strokeWidth={2} />
         <Text style={[styles.statusPillText, styles.statusPillTextSaved]}>
-          Saved
+          {t('guide.statusSaved')}
         </Text>
       </View>
     );
@@ -924,7 +950,7 @@ export default function StudyGuideScreen() {
         <View style={styles.headerInner}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Back"
+            accessibilityLabel={t('common.back')}
             onPress={navigateBack}
             style={({ pressed }) => [
               styles.headerIconBtn,
@@ -962,7 +988,7 @@ export default function StudyGuideScreen() {
                     mode === 'read' && styles.segmentLabelActive,
                   ]}
                 >
-                  Read
+                  {t('guide.readMode')}
                 </Text>
               </Pressable>
               <Pressable
@@ -981,13 +1007,13 @@ export default function StudyGuideScreen() {
                     mode === 'edit' && styles.segmentLabelActive,
                   ]}
                 >
-                  Edit
+                  {t('guide.editMode')}
                 </Text>
               </Pressable>
             </View>
           ) : (
             <Text numberOfLines={1} style={styles.headerTitleFallback}>
-              {guide?.title || 'Study Guide'}
+              {guide?.title || t('guide.title')}
             </Text>
           )}
 
@@ -995,7 +1021,7 @@ export default function StudyGuideScreen() {
             {showOutlineBtn ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Open outline"
+                accessibilityLabel={t('guide.openOutlineAria')}
                 onPress={() => setOutlineOpen(true)}
                 style={({ pressed }) => [
                   styles.headerIconBtn,
@@ -1009,7 +1035,7 @@ export default function StudyGuideScreen() {
             {showSourcesBtn ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Open sources"
+                accessibilityLabel={t('guide.openSourcesAria')}
                 onPress={() => setSourcesOpen(true)}
                 style={({ pressed }) => [
                   styles.headerIconBtn,
@@ -1030,7 +1056,7 @@ export default function StudyGuideScreen() {
             {guide ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="More actions"
+                accessibilityLabel={t('guide.moreActionsAria')}
                 onPress={() => setMoreOpen(true)}
                 style={({ pressed }) => [
                   styles.headerIconBtn,
@@ -1048,7 +1074,7 @@ export default function StudyGuideScreen() {
         <View style={styles.noticeBanner}>
           <ActivityIndicator size="small" color={colors.primary} />
           <Text style={styles.noticeBannerText}>
-            {exporting === 'pdf' ? 'Preparing PDF...' : 'Preparing Markdown...'}
+            {exporting === 'pdf' ? t('guide.preparingPdf') : t('guide.preparingMarkdown')}
           </Text>
         </View>
       ) : null}
@@ -1056,7 +1082,7 @@ export default function StudyGuideScreen() {
       {actionError ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Dismiss error"
+          accessibilityLabel={t('guide.dismissErrorAria')}
           onPress={() => setActionError(null)}
           style={styles.errorBanner}
         >
@@ -1068,15 +1094,15 @@ export default function StudyGuideScreen() {
       {loading ? (
         <View style={styles.centerState}>
           <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.centerSubtitle}>Loading study guide...</Text>
+          <Text style={styles.centerSubtitle}>{t('guide.loadingGuide')}</Text>
         </View>
       ) : loadError || !guide ? (
         <View style={styles.centerState}>
           <EmptyState
             icon={<AlertCircle size={24} color={colors.danger} strokeWidth={1.75} />}
-            title="Could not open study guide"
-            description={loadError || 'This study guide may have been deleted.'}
-            actionLabel="Retry"
+            title={t('guide.openFailedTitle')}
+            description={loadError || t('guide.openFailedFallback')}
+            actionLabel={t('common.retry')}
             onAction={() => void fetchGuide()}
           />
         </View>
@@ -1084,9 +1110,9 @@ export default function StudyGuideScreen() {
         <View style={styles.centerState}>
           <Card style={styles.statusCard}>
             <ActivityIndicator size="large" color={colors.primary} />
-            <Text style={styles.statusCardTitle}>Generating your study guide</Text>
+            <Text style={styles.statusCardTitle}>{t('guide.generatingTitle')}</Text>
             <Text style={styles.statusCardDesc}>
-              Pulling key concepts, formulas, and figures from your notes. This page updates automatically.
+              {t('guide.generatingBody')}
             </Text>
           </Card>
         </View>
@@ -1096,12 +1122,12 @@ export default function StudyGuideScreen() {
             <View style={styles.failedIconBox}>
               <AlertCircle size={24} color={colors.danger} strokeWidth={1.75} />
             </View>
-            <Text style={styles.statusCardTitle}>Generation failed</Text>
+            <Text style={styles.statusCardTitle}>{t('guide.generationFailedTitle')}</Text>
             <Text style={styles.statusCardDesc}>
-              {guide.errorMessage || 'Could not generate this study guide.'}
+              {guide.errorMessage || t('guide.generationFailedBody')}
             </Text>
             <Button
-              label="Delete guide"
+              label={t('guide.deleteGuide')}
               variant="danger"
               icon={<Trash2 size={16} color={colors.surface} strokeWidth={1.75} />}
               onPress={() => setDeleteConfirmOpen(true)}
@@ -1113,8 +1139,7 @@ export default function StudyGuideScreen() {
           {skippedCropsCount > 0 ? (
             <View style={styles.noticeBanner}>
               <Text style={styles.noticeBannerText}>
-                {skippedCropsCount}{' '}
-                {skippedCropsCount === 1 ? 'figure skipped' : 'figures skipped'} (size or display limit)
+                {t('guide.figuresSkipped', { count: skippedCropsCount })}
               </Text>
             </View>
           ) : null}
@@ -1184,11 +1209,11 @@ export default function StudyGuideScreen() {
             <TextInput
               value={titleDraft}
               onChangeText={handleTitleChange}
-              placeholder="Study guide title"
+              placeholder={t('guide.titlePlaceholder')}
               placeholderTextColor={colors.placeholder}
               maxLength={255}
               multiline
-              accessibilityLabel="Study guide title"
+              accessibilityLabel={t('guide.titleInputAria')}
               style={styles.titleInput}
             />
             <View style={styles.editorDivider} />
@@ -1196,12 +1221,12 @@ export default function StudyGuideScreen() {
               ref={markdownInputRef}
               value={markdownDraft}
               onChangeText={handleMarkdownChange}
-              placeholder="Write your study guide in Markdown and LaTeX..."
+              placeholder={t('guide.markdownPlaceholder')}
               placeholderTextColor={colors.placeholder}
               maxLength={MAX_GUIDE_MARKDOWN_LENGTH}
               multiline
               textAlignVertical="top"
-              accessibilityLabel="Study guide content"
+              accessibilityLabel={t('guide.contentInputAria')}
               style={styles.markdownInput}
             />
           </ScrollView>
@@ -1209,7 +1234,7 @@ export default function StudyGuideScreen() {
           {markdownDraft.length > CHAR_COUNTER_THRESHOLD ? (
             <View style={styles.charCounterBar}>
               <Text style={styles.charCounterText}>
-                {markdownDraft.length.toLocaleString()} / {MAX_GUIDE_MARKDOWN_LENGTH.toLocaleString()}
+                {markdownDraft.length.toLocaleString(bcp47)} / {MAX_GUIDE_MARKDOWN_LENGTH.toLocaleString(bcp47)}
               </Text>
             </View>
           ) : null}
@@ -1219,7 +1244,7 @@ export default function StudyGuideScreen() {
       <BottomSheet
         visible={outlineOpen}
         onClose={() => setOutlineOpen(false)}
-        title="Outline"
+        title={t('guide.outline')}
         scrollable
       >
         <View style={styles.sheetList}>
@@ -1252,12 +1277,12 @@ export default function StudyGuideScreen() {
       <BottomSheet
         visible={sourcesOpen}
         onClose={() => setSourcesOpen(false)}
-        title="Sources"
+        title={t('guide.sources')}
         scrollable
       >
         {dedupedCitations.length === 0 ? (
           <Text style={styles.emptySheetText}>
-            No citations linked to this study guide.
+            {t('guide.noCitations')}
           </Text>
         ) : (
           <View style={styles.sheetList}>
@@ -1269,13 +1294,13 @@ export default function StudyGuideScreen() {
                 .filter((c) => inferCitationSourceType(c) === 'image').length;
               const label =
                 sourceType === 'image'
-                  ? `Lecture photo ${photoCount}`
-                  : citation.fileName?.trim() || 'Source document';
+                  ? t('studio.lecturePhotoLabel', { number: photoCount })
+                  : citation.fileName?.trim() || t('guide.sourceDocumentFallback');
               const pageLabel =
                 citation.pageNumber != null
                   ? sourceType === 'pptx'
-                    ? `Slide ${citation.pageNumber}`
-                    : `Page ${citation.pageNumber}`
+                    ? t('guide.slideNumber', { number: citation.pageNumber })
+                    : t('guide.pageNumber', { number: citation.pageNumber })
                   : null;
               return (
                 <Pressable
@@ -1295,7 +1320,7 @@ export default function StudyGuideScreen() {
                       {label}
                     </Text>
                     <View style={styles.citationBadges}>
-                      <Badge label={getCitationTypeLabel(citation)} variant="primary" />
+                      <Badge label={getCitationTypeLabel(citation, t('guide.photoBadge'))} variant="primary" />
                       {pageLabel ? <Badge label={pageLabel} variant="neutral" /> : null}
                     </View>
                   </View>
@@ -1308,24 +1333,24 @@ export default function StudyGuideScreen() {
 
       <ActionSheet
         visible={moreOpen}
-        title="Study guide"
+        title={t('guide.title')}
         options={moreOptions}
         onClose={() => setMoreOpen(false)}
       />
 
       <ActionSheet
         visible={exitSheetOpen}
-        title="Unsaved changes"
+        title={t('guide.unsavedChangesTitle')}
         options={exitOptions}
         onClose={() => setExitSheetOpen(false)}
       />
 
       <ConfirmSheet
         visible={deleteConfirmOpen}
-        title="Delete study guide?"
-        message="This study guide will be permanently removed."
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
+        title={t('guide.deleteConfirmTitle')}
+        message={t('guide.deleteConfirmBody')}
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
         destructive
         loading={deleting}
         onConfirm={handleConfirmDelete}

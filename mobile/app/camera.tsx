@@ -24,7 +24,9 @@ import {
   ZapOff,
 } from 'lucide-react-native';
 import { Button, EmptyState } from '../src/components/ui';
+import { useI18n } from '../src/context/I18nContext';
 import { useUploadQueue } from '../src/context/UploadQueueContext';
+import { localizeClientMediaError } from '../src/lib/i18n-errors';
 import { resolveFileSizeBytes } from '../src/lib/media-picker';
 import { colors, fontFamilies, radii, spacing } from '../src/theme/tokens';
 
@@ -56,6 +58,7 @@ function orientationToDegrees(orientation: CameraOrientation): string {
 export default function CameraCaptureScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t } = useI18n();
   const cameraRef = useRef<CameraView | null>(null);
   const [permission, requestPermission] = useCameraPermissions();
   const { destinationSubjectId, enqueuePhoto } = useUploadQueue();
@@ -116,7 +119,7 @@ export default function CameraCaptureScreen() {
         skipProcessing: false,
       });
       if (!picture?.uri) {
-        throw new Error('Camera did not return a photo.');
+        throw new Error(t('upload.cameraNoPhoto'));
       }
 
       const sizeBytes = await resolveFileSizeBytes(picture.uri);
@@ -137,13 +140,18 @@ export default function CameraCaptureScreen() {
 
       setCapturedCount((prev) => prev + 1);
     } catch (err) {
-      setCaptureError(
-        err instanceof Error ? err.message : 'Unable to capture photo.',
-      );
+      setCaptureError(localizeClientMediaError(err, t, 'upload.captureFailed'));
     } finally {
       setCapturing(false);
     }
   };
+
+  const flashLabel =
+    flash === 'off'
+      ? t('upload.flashOff')
+      : flash === 'on'
+        ? t('upload.flashOn')
+        : t('upload.flashAuto');
 
   if (!permission) {
     return (
@@ -164,7 +172,7 @@ export default function CameraCaptureScreen() {
         <View style={styles.permissionBackRow}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Back"
+            accessibilityLabel={t('common.back')}
             onPress={() => router.back()}
             style={styles.lightBackBtn}
           >
@@ -174,9 +182,9 @@ export default function CameraCaptureScreen() {
         <View style={styles.permissionCenter}>
           <EmptyState
             icon={<Camera size={24} color={colors.primary} strokeWidth={1.75} />}
-            title="Camera access needed"
-            description="Allow camera permission to capture lecture whiteboards and slides directly into your study queue."
-            actionLabel="Allow camera"
+            title={t('upload.permissionTitle')}
+            description={t('upload.permissionBody')}
+            actionLabel={t('upload.grantPermission')}
             onAction={() => {
               void requestPermission();
             }}
@@ -218,7 +226,7 @@ export default function CameraCaptureScreen() {
         <View style={styles.topControls}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Back"
+            accessibilityLabel={t('common.back')}
             onPress={() => router.back()}
             style={({ pressed }) => [
               styles.hudBtn,
@@ -232,7 +240,7 @@ export default function CameraCaptureScreen() {
           <View style={styles.topRightGroup}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Flash ${flash}`}
+              accessibilityLabel={t('upload.flashAria', { mode: flashLabel })}
               onPress={cycleFlash}
               style={({ pressed }) => [
                 styles.flashPill,
@@ -245,9 +253,7 @@ export default function CameraCaptureScreen() {
               ) : (
                 <Zap size={16} color={colors.surface} strokeWidth={1.75} />
               )}
-              <Text style={styles.flashText}>
-                {flash === 'off' ? 'Flash Off' : flash === 'on' ? 'Flash On' : 'Auto'}
-              </Text>
+              <Text style={styles.flashText}>{flashLabel}</Text>
             </Pressable>
 
             {capturedCount > 0 ? (
@@ -285,7 +291,7 @@ export default function CameraCaptureScreen() {
                 <Pressable
                   key={preset.label}
                   accessibilityRole="button"
-                  accessibilityLabel={`Zoom ${preset.label}`}
+                  accessibilityLabel={t('upload.zoomAria', { label: preset.label })}
                   onPress={() => handleSelectZoomPreset(preset.value)}
                   style={({ pressed }) => [
                     styles.zoomPill,
@@ -308,14 +314,14 @@ export default function CameraCaptureScreen() {
           </View>
 
           <View style={styles.modeBanner}>
-            <Text style={styles.modeText}>Pinch to zoom, rotate phone for landscape</Text>
+            <Text style={styles.modeText}>{t('upload.cameraHint')}</Text>
           </View>
 
           <View style={styles.shutterRow}>
             <View style={styles.sideSlot}>
               {capturedCount > 0 ? (
                 <Button
-                  label="Queue"
+                  label={t('upload.queueButton')}
                   size="sm"
                   variant="secondary"
                   onPress={() => router.replace('/upload')}
@@ -325,7 +331,7 @@ export default function CameraCaptureScreen() {
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Take photo"
+              accessibilityLabel={t('upload.takePhoto')}
               disabled={!cameraReady || capturing}
               onPress={handleCapture}
               style={({ pressed }) => [

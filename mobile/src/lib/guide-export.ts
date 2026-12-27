@@ -69,8 +69,9 @@ export async function exportGuideAsPdf(
   title: string,
   markdown: string,
   cropDataUris: Record<string, string>,
+  lang: string = 'en',
 ): Promise<void> {
-  const html = buildGuidePrintHtml(title, markdown, cropDataUris);
+  const html = buildGuidePrintHtml(title, markdown, cropDataUris, lang);
 
   if (Platform.OS === 'web') {
     if (typeof document === 'undefined') {

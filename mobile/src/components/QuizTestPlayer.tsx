@@ -10,6 +10,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { AlertCircle } from 'lucide-react-native';
+import { useI18n } from '../context/I18nContext';
 import { colors, fontFamilies, radii, spacing } from '../theme/tokens';
 import type { QuizQuestionItem } from '../types/api';
 import { MathMarkdownView } from './MathMarkdownView';
@@ -32,6 +33,7 @@ export function QuizTestPlayer({
   onSubmit,
 }: QuizTestPlayerProps) {
   const insets = useSafeAreaInsets();
+  const { t } = useI18n();
   const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const cardOffsetsRef = useRef<Record<number, number>>({});
   const lastProgressRef = useRef<QuizProgressInfo | null>(null);
@@ -111,9 +113,7 @@ export function QuizTestPlayer({
     );
     if (firstUnansweredIndex !== -1) {
       const remaining = total - answeredCount;
-      setIncompleteWarning(
-        remaining === 1 ? '1 question remaining' : `${remaining} questions remaining`,
-      );
+      setIncompleteWarning(t('quiz.remainingQuestions', { count: remaining }));
       if (Platform.OS !== 'web') {
         void Haptics.notificationAsync(
           Haptics.NotificationFeedbackType.Warning,
@@ -124,15 +124,15 @@ export function QuizTestPlayer({
     }
     setIncompleteWarning(null);
     onSubmit(selectedAnswers);
-  }, [answeredCount, isSubmitting, onSubmit, questions, scrollToQuestion, selectedAnswers, total]);
+  }, [answeredCount, isSubmitting, onSubmit, questions, scrollToQuestion, selectedAnswers, t, total]);
 
   if (questions.length === 0) {
     return (
       <View style={styles.emptyWrap}>
         <EmptyState
           icon={<AlertCircle size={24} color={colors.primary} strokeWidth={1.75} />}
-          title="No questions available"
-          description="This quiz does not contain any questions yet."
+          title={t('quiz.noQuestionsTitle')}
+          description={t('quiz.emptyQuiz')}
         />
       </View>
     );
@@ -153,7 +153,11 @@ export function QuizTestPlayer({
               <Pressable
                 key={question.id}
                 accessibilityRole="button"
-                accessibilityLabel={`Jump to question ${qIdx + 1}${isAnswered ? ', answered' : ''}`}
+                accessibilityLabel={
+                  isAnswered
+                    ? t('quiz.jumpToQuestionAnsweredAria', { number: qIdx + 1 })
+                    : t('quiz.jumpToQuestionAria', { number: qIdx + 1 })
+                }
                 onPress={() => scrollToQuestion(qIdx)}
                 style={({ pressed }) => [
                   styles.jumpPill,
@@ -200,7 +204,7 @@ export function QuizTestPlayer({
                     <Text style={styles.qBadgeText}>{`Q${qIdx + 1}`}</Text>
                   </View>
                   {isAnswered ? (
-                    <Text style={styles.answeredLabel}>Answered</Text>
+                    <Text style={styles.answeredLabel}>{t('quiz.answeredLabel')}</Text>
                   ) : null}
                 </View>
 
@@ -217,7 +221,10 @@ export function QuizTestPlayer({
                       <Pressable
                         key={optIdx}
                         accessibilityRole="button"
-                        accessibilityLabel={`Question ${qIdx + 1}, option ${letter}`}
+                        accessibilityLabel={t('quiz.questionOptionAria', {
+                          number: qIdx + 1,
+                          letter,
+                        })}
                         accessibilityState={{ selected: isSelected, disabled: isSubmitting }}
                         disabled={isSubmitting}
                         onPress={() => handleSelectOption(question.id, optIdx)}
@@ -266,7 +273,7 @@ export function QuizTestPlayer({
       >
         <View style={styles.submitMeta}>
           <Text style={styles.answeredCountText}>
-            {`${answeredCount} / ${total} answered`}
+            {t('quiz.answeredCount', { answered: answeredCount, total })}
           </Text>
           {incompleteWarning ? (
             <Text style={styles.warningText}>{incompleteWarning}</Text>
@@ -274,7 +281,7 @@ export function QuizTestPlayer({
         </View>
 
         <Button
-          label="Submit test"
+          label={t('quiz.submitTest')}
           variant="primary"
           size="md"
           loading={isSubmitting}

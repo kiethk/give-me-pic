@@ -4,12 +4,14 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AlertCircle, CheckCircle2, Eye, EyeOff, KeyRound, Lock } from 'lucide-react-native';
 import { AuthBackdropShell } from '../../src/components/AuthBackdropShell';
 import { Button, Input } from '../../src/components/ui';
+import { useI18n } from '../../src/context/I18nContext';
 import { resetPasswordRequest } from '../../src/lib/auth-api';
 import { extractResetToken } from '../../src/lib/reset-token';
 import { colors, fontFamilies, radii, spacing } from '../../src/theme/tokens';
 
 export default function ResetPasswordScreen() {
   const router = useRouter();
+  const { t } = useI18n();
   const params = useLocalSearchParams<{ token?: string }>();
 
   const [rawTokenInput, setRawTokenInput] = useState(
@@ -43,15 +45,15 @@ export default function ResetPasswordScreen() {
     let hasError = false;
 
     if (!token) {
-      setTokenError('Paste the reset link or token from your email.');
+      setTokenError(t('auth.resetTokenRequired'));
       hasError = true;
     }
     if (newPassword.length < 8) {
-      setPasswordError('New password must be at least 8 characters.');
+      setPasswordError(t('auth.passwordTooShort'));
       hasError = true;
     }
     if (newPassword !== confirmPassword) {
-      setConfirmError('Passwords do not match.');
+      setConfirmError(t('auth.passwordsMismatch'));
       hasError = true;
     }
     if (hasError) return;
@@ -61,7 +63,7 @@ export default function ResetPasswordScreen() {
       const res = await resetPasswordRequest(token, newPassword);
       setSuccessMsg(res.message);
     } catch (err) {
-      setServerError(err instanceof Error ? err.message : 'Unable to reset password.');
+      setServerError(err instanceof Error ? err.message : t('auth.resetFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -70,9 +72,9 @@ export default function ResetPasswordScreen() {
   return (
     <AuthBackdropShell>
       <View style={styles.header}>
-        <Text style={styles.heading}>Set new password</Text>
+        <Text style={styles.heading}>{t('auth.resetTitle')}</Text>
         <Text style={styles.subheading}>
-          Paste your email reset link or token below.
+          {t('auth.resetSubtitle')}
         </Text>
       </View>
 
@@ -92,8 +94,8 @@ export default function ResetPasswordScreen() {
 
       <View style={styles.form}>
         <Input
-          label="Reset link or token"
-          placeholder="Paste link or token"
+          label={t('auth.resetTokenLabel')}
+          placeholder={t('auth.resetTokenPlaceholder')}
           surfaceVariant="tinted"
           value={rawTokenInput}
           onChangeText={(value) => {
@@ -103,14 +105,14 @@ export default function ResetPasswordScreen() {
           error={tokenError}
           autoCapitalize="none"
           autoCorrect={false}
-          helperText="Accepts either the full URL or raw token."
+          helperText={t('auth.resetTokenHelper')}
           leftAccessory={<KeyRound size={16} color={colors.inkMuted} strokeWidth={1.75} />}
         />
 
         <Input
-          label="New password"
-          placeholder="Min. 8 characters"
-          helperText="At least 8 characters."
+          label={t('auth.newPasswordLabel')}
+          placeholder={t('auth.newPasswordPlaceholder')}
+          helperText={t('auth.newPasswordHelper')}
           surfaceVariant="tinted"
           value={newPassword}
           onChangeText={(value) => {
@@ -126,7 +128,7 @@ export default function ResetPasswordScreen() {
           rightAccessory={
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+              accessibilityLabel={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
               onPress={() => setShowPassword((prev) => !prev)}
               hitSlop={10}
             >
@@ -140,8 +142,8 @@ export default function ResetPasswordScreen() {
         />
 
         <Input
-          label="Confirm new password"
-          placeholder="Re-enter password"
+          label={t('auth.confirmNewPasswordLabel')}
+          placeholder={t('auth.confirmPasswordPlaceholder')}
           surfaceVariant="tinted"
           value={confirmPassword}
           onChangeText={(value) => {
@@ -159,7 +161,11 @@ export default function ResetPasswordScreen() {
           rightAccessory={
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+              accessibilityLabel={
+                showConfirmPassword
+                  ? t('auth.hideConfirmPassword')
+                  : t('auth.showConfirmPassword')
+              }
               onPress={() => setShowConfirmPassword((prev) => !prev)}
               hitSlop={10}
             >
@@ -174,7 +180,7 @@ export default function ResetPasswordScreen() {
 
         {successMsg ? (
           <Button
-            label="Continue to Sign in"
+            label={t('auth.continueToSignIn')}
             size="lg"
             fullWidth
             onPress={() => router.replace('/(auth)/login')}
@@ -182,7 +188,7 @@ export default function ResetPasswordScreen() {
           />
         ) : (
           <Button
-            label={submitting ? 'Updating...' : 'Reset password'}
+            label={submitting ? t('auth.resetting') : t('auth.resetButton')}
             size="lg"
             fullWidth
             loading={submitting}
@@ -198,7 +204,7 @@ export default function ResetPasswordScreen() {
           hitSlop={8}
           onPress={() => router.replace('/(auth)/login')}
         >
-          <Text style={styles.footerLink}>Back to Sign in</Text>
+          <Text style={styles.footerLink}>{t('auth.backToSignIn')}</Text>
         </Pressable>
       </View>
     </AuthBackdropShell>

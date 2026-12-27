@@ -13,11 +13,17 @@ import {
   ChevronDown,
   FileText,
   FolderOpen,
+  Globe,
   HelpCircle,
   Image as ImageIcon,
   Layers,
 } from 'lucide-react-native';
+import { useI18n } from '../context/I18nContext';
 import { QuotaExceededError } from '../lib/api-client';
+import {
+  STUDIO_OUTPUT_LANGUAGES,
+  type StudioOutputLanguageCode,
+} from '../lib/i18n';
 import { listMedia } from '../lib/media-api';
 import { isDocumentMedia } from '../lib/media-filters';
 import {
@@ -50,32 +56,6 @@ export interface GenerateStudioModalProps {
   onQuotaExceeded: (message: string) => void;
 }
 
-const TYPE_OPTIONS: Array<{
-  value: StudioArtifactType;
-  label: string;
-  ctaLabel: string;
-  Icon: typeof BookOpen;
-}> = [
-  {
-    value: 'guide',
-    label: 'Study Guide',
-    ctaLabel: 'Generate Study Guide',
-    Icon: BookOpen,
-  },
-  {
-    value: 'deck',
-    label: 'Flashcards',
-    ctaLabel: 'Generate Flashcards',
-    Icon: Layers,
-  },
-  {
-    value: 'quiz',
-    label: 'Quiz',
-    ctaLabel: 'Generate Quiz',
-    Icon: HelpCircle,
-  },
-];
-
 const CARD_COUNT_OPTIONS = [8, 12, 16, 20] as const;
 const QUESTION_COUNT_OPTIONS = [5, 10, 15, 20] as const;
 
@@ -98,6 +78,41 @@ export function GenerateStudioModal({
   onGenerated,
   onQuotaExceeded,
 }: GenerateStudioModalProps) {
+  const { t } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
+
+  const typeOptions = useMemo<
+    Array<{
+      value: StudioArtifactType;
+      label: string;
+      ctaLabel: string;
+      Icon: typeof BookOpen;
+    }>
+  >(
+    () => [
+      {
+        value: 'guide',
+        label: t('studio.typeGuide'),
+        ctaLabel: t('studio.generateGuideCta'),
+        Icon: BookOpen,
+      },
+      {
+        value: 'deck',
+        label: t('studio.typeDeck'),
+        ctaLabel: t('studio.generateDeckCta'),
+        Icon: Layers,
+      },
+      {
+        value: 'quiz',
+        label: t('studio.typeQuiz'),
+        ctaLabel: t('studio.generateQuizCta'),
+        Icon: HelpCircle,
+      },
+    ],
+    [t],
+  );
+
   const activeSubjects = useMemo(
     () => subjects.filter((subject) => !subject.archived),
     [subjects],
@@ -106,6 +121,8 @@ export function GenerateStudioModal({
   const [artifactType, setArtifactType] = useState<StudioArtifactType>(defaultType);
   const [subjectId, setSubjectId] = useState('');
   const [subjectListOpen, setSubjectListOpen] = useState(false);
+  const [outputLanguage, setOutputLanguage] = useState<StudioOutputLanguageCode>('auto');
+  const [outputLanguageListOpen, setOutputLanguageListOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [cardCount, setCardCount] = useState<number>(12);
   const [questionCount, setQuestionCount] = useState<number>(10);
@@ -140,6 +157,8 @@ export function GenerateStudioModal({
       setArtifactType(defaultType);
       setSubjectId(sanitizeSubjectId(activeSubjects, defaultSubjectId));
       setSubjectListOpen(false);
+      setOutputLanguage('auto');
+      setOutputLanguageListOpen(false);
       setTitle('');
       setCardCount(12);
       setQuestionCount(10);
@@ -153,6 +172,8 @@ export function GenerateStudioModal({
       setSelectedMediaIds([]);
       setIsLoadingMedia(false);
       setSubjectListOpen(false);
+      setOutputLanguage('auto');
+      setOutputLanguageListOpen(false);
       setSubmitting(false);
     }
   }, [activeSubjects, defaultSubjectId, defaultType, visible]);
@@ -183,7 +204,7 @@ export function GenerateStudioModal({
       } catch (err) {
         if (mediaRequestIdRef.current !== requestId) return;
         setMediaError(
-          err instanceof Error ? err.message : 'Unable to load source notes.',
+          err instanceof Error ? err.message : tRef.current('studio.loadNotesFailed'),
         );
       } finally {
         if (mediaRequestIdRef.current === requestId) {
@@ -209,16 +230,19 @@ export function GenerateStudioModal({
       let kindLabel: string;
       if (isDoc) {
         label = item.fileName;
-        kindLabel = (item.sourceType ?? 'doc').toUpperCase();
+        kindLabel = (item.sourceType ?? t('studio.kindDocFallback')).toUpperCase();
       } else {
         photoIndex += 1;
         const caption = item.caption?.trim();
-        label = caption && caption.length > 0 ? caption : `Lecture photo ${photoIndex}`;
-        kindLabel = 'Photo';
+        label =
+          caption && caption.length > 0
+            ? caption
+            : t('studio.lecturePhotoLabel', { number: photoIndex });
+        kindLabel = t('studio.kindPhoto');
       }
       return { item, isDoc, label, kindLabel };
     });
-  }, [completedMedia]);
+  }, [completedMedia, t]);
 
   const selectedSubject = useMemo(
     () => activeSubjects.find((s) => s.id === subjectId) ?? null,
@@ -249,7 +273,7 @@ export function GenerateStudioModal({
     !submitting;
 
   const activeTypeOption =
-    TYPE_OPTIONS.find((opt) => opt.value === artifactType) ?? TYPE_OPTIONS[0];
+    typeOptions.find((opt) => opt.value === artifactType) ?? typeOptions[0];
 
   const handleSubmit = async () => {
     if (!canSubmit) return;
@@ -266,6 +290,7 @@ export function GenerateStudioModal({
           subjectId,
           mediaIds,
           title: trimmedTitle,
+          outputLanguage,
         });
       } else if (artifactType === 'deck') {
         result = await generateFlashcardDeck({
@@ -273,6 +298,7 @@ export function GenerateStudioModal({
           mediaIds,
           title: trimmedTitle,
           cardCount,
+          outputLanguage,
         });
       } else {
         result = await generateQuiz({
@@ -280,13 +306,14 @@ export function GenerateStudioModal({
           mediaIds,
           title: trimmedTitle,
           questionCount,
+          outputLanguage,
         });
       }
       onGenerated(artifactType, result);
       onClose();
     } catch (err) {
       if (err instanceof QuotaExceededError) {
-        const message = err.message || 'You have reached your monthly Study Studio limit.';
+        const message = err.message || t('studio.quotaLimitReached');
         setSubmitting(false);
         onClose();
         if (quotaTimerRef.current !== null) {
@@ -301,7 +328,7 @@ export function GenerateStudioModal({
         return;
       }
       setSubmitError(
-        err instanceof Error ? err.message : 'Unable to start generation. Try again.',
+        err instanceof Error ? err.message : t('studio.generationStartFailed'),
       );
       setSubmitting(false);
     }
@@ -320,7 +347,7 @@ export function GenerateStudioModal({
       visible={visible}
       onClose={submitting ? () => {} : onClose}
       scrollable
-      title="Generate in Study Studio"
+      title={t('studio.modalSheetTitle')}
     >
       <View style={styles.form}>
         {submitError ? (
@@ -330,9 +357,9 @@ export function GenerateStudioModal({
         ) : null}
 
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Type</Text>
+          <Text style={styles.sectionLabel}>{t('studio.chooseType')}</Text>
           <View style={styles.typeGrid}>
-            {TYPE_OPTIONS.map(({ value, label, Icon }) => {
+            {typeOptions.map(({ value, label, Icon }) => {
               const selected = artifactType === value;
               return (
                 <Pressable
@@ -367,20 +394,26 @@ export function GenerateStudioModal({
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Subject</Text>
+          <Text style={styles.sectionLabel}>{t('studio.subjectLabel')}</Text>
           {activeSubjects.length === 0 ? (
             <View style={styles.inlineEmpty}>
               <Text style={styles.inlineEmptyText}>
-                No active subjects yet. Create one in the Subjects tab first.
+                {t('studio.noActiveSubjects')}
               </Text>
             </View>
           ) : (
             <View style={styles.selectorWrap}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Select subject"
+                accessibilityLabel={t('studio.selectSubjectAria')}
                 accessibilityState={{ expanded: subjectListOpen }}
-                onPress={() => setSubjectListOpen((prev) => !prev)}
+                onPress={() => {
+                  setSubjectListOpen((prev) => {
+                    const next = !prev;
+                    if (next) setOutputLanguageListOpen(false);
+                    return next;
+                  });
+                }}
                 style={({ pressed }) => [
                   styles.selectorButton,
                   subjectListOpen && styles.selectorButtonOpen,
@@ -389,7 +422,7 @@ export function GenerateStudioModal({
               >
                 <FolderOpen size={17} color={colors.primary} strokeWidth={1.75} />
                 <Text numberOfLines={1} style={styles.selectorValue}>
-                  {selectedSubject ? selectedSubject.name : 'Choose a subject'}
+                  {selectedSubject ? selectedSubject.name : t('studio.chooseSubjectPlaceholder')}
                 </Text>
                 <ChevronDown
                   size={17}
@@ -448,9 +481,9 @@ export function GenerateStudioModal({
         </View>
 
         <Input
-          label="Title (optional)"
+          label={t('studio.titleLabel')}
           maxLength={120}
-          placeholder="Auto-generated from your notes"
+          placeholder={t('studio.titlePlaceholder')}
           value={title}
           onChangeText={setTitle}
           editable={!submitting}
@@ -459,7 +492,7 @@ export function GenerateStudioModal({
         {countOptions ? (
           <View style={styles.section}>
             <Text style={styles.sectionLabel}>
-              {artifactType === 'deck' ? 'Card count' : 'Question count'}
+              {artifactType === 'deck' ? t('studio.cardCountField') : t('studio.questionCountField')}
             </Text>
             <View style={styles.chipRow}>
               {countOptions.map((count) => {
@@ -496,23 +529,108 @@ export function GenerateStudioModal({
         ) : null}
 
         <View style={styles.section}>
+          <Text style={styles.sectionLabel}>{t('studioOutputLanguage.label')}</Text>
+          <View style={styles.selectorWrap}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('studio.selectOutputLanguageAria')}
+              accessibilityState={{ expanded: outputLanguageListOpen }}
+              onPress={() => {
+                setOutputLanguageListOpen((prev) => {
+                  const next = !prev;
+                  if (next) setSubjectListOpen(false);
+                  return next;
+                });
+              }}
+              style={({ pressed }) => [
+                styles.selectorButton,
+                outputLanguageListOpen && styles.selectorButtonOpen,
+                pressed && styles.pressedSubtle,
+              ]}
+            >
+              <Globe size={17} color={colors.primary} strokeWidth={1.75} />
+              <Text numberOfLines={1} style={styles.selectorValue}>
+                {t(`studioOutputLanguage.${outputLanguage}`)}
+              </Text>
+              <ChevronDown
+                size={17}
+                color={colors.inkMuted}
+                strokeWidth={1.75}
+              />
+            </Pressable>
+
+            {outputLanguageListOpen ? (
+              <View style={styles.inlineList}>
+                {STUDIO_OUTPUT_LANGUAGES.map((opt, index) => {
+                  const isSelected = opt.code === outputLanguage;
+                  const isLast = index === STUDIO_OUTPUT_LANGUAGES.length - 1;
+                  const label = t(`studioOutputLanguage.${opt.code}`);
+                  const showEnglishMeta =
+                    opt.code !== 'auto' && opt.englishLabel !== opt.nativeLabel;
+                  return (
+                    <Pressable
+                      key={opt.code}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isSelected }}
+                      onPress={() => {
+                        setOutputLanguage(opt.code);
+                        setOutputLanguageListOpen(false);
+                      }}
+                      style={({ pressed }) => [
+                        styles.inlineRow,
+                        !isLast && styles.rowDivider,
+                        isSelected && styles.inlineRowActive,
+                        pressed && !isSelected && styles.pressedSubtle,
+                      ]}
+                    >
+                      <View style={styles.inlineRowCopy}>
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            styles.inlineRowTitle,
+                            isSelected && styles.inlineRowTitleActive,
+                          ]}
+                        >
+                          {label}
+                        </Text>
+                        {showEnglishMeta ? (
+                          <Text numberOfLines={1} style={styles.inlineRowMeta}>
+                            {opt.englishLabel}
+                          </Text>
+                        ) : null}
+                      </View>
+                      {isSelected ? (
+                        <Check size={17} color={colors.primary} strokeWidth={1.75} />
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
+          </View>
+        </View>
+
+        <View style={styles.section}>
           <View style={styles.mediaHeaderRow}>
-            <Text style={styles.sectionLabel}>Source notes</Text>
+            <Text style={styles.sectionLabel}>{t('studio.sourcesLabel')}</Text>
             <Text style={styles.monoCounter}>
-              {selectedMediaIds.length} / {MAX_SOURCE_MEDIA} selected
+              {t('studio.selectedCounter', {
+                selected: selectedMediaIds.length,
+                max: MAX_SOURCE_MEDIA,
+              })}
             </Text>
           </View>
 
           {!subjectId ? (
             <View style={styles.inlineEmpty}>
               <Text style={styles.inlineEmptyText}>
-                Choose a subject to load processed notes.
+                {t('studio.chooseSubjectForNotes')}
               </Text>
             </View>
           ) : isLoadingMedia ? (
             <View style={styles.mediaLoading}>
               <ActivityIndicator size="small" color={colors.primary} />
-              <Text style={styles.inlineEmptyText}>Loading processed notes...</Text>
+              <Text style={styles.inlineEmptyText}>{t('studio.loadingProcessedNotes')}</Text>
             </View>
           ) : mediaError ? (
             <View style={styles.errorBanner}>
@@ -521,14 +639,14 @@ export function GenerateStudioModal({
           ) : sourceRows.length === 0 ? (
             <View style={styles.inlineEmpty}>
               <Text style={styles.inlineEmptyText}>
-                No completed notes in this subject yet. Upload photos or documents and wait for OCR to finish.
+                {t('studio.noCompletedNotes')}
               </Text>
             </View>
           ) : (
             <View style={styles.mediaListWrap}>
               <View style={styles.mediaHintRow}>
                 <Text style={styles.mediaHintText}>
-                  Leave unselected to use up to {MAX_SOURCE_MEDIA} processed notes.
+                  {t('studio.leaveUnselectedHint', { max: MAX_SOURCE_MEDIA })}
                 </Text>
                 {selectedMediaIds.length > 0 ? (
                   <Pressable
@@ -536,7 +654,7 @@ export function GenerateStudioModal({
                     hitSlop={{ top: 12, bottom: 12, left: 10, right: 10 }}
                     onPress={() => setSelectedMediaIds([])}
                   >
-                    <Text style={styles.clearLink}>Clear</Text>
+                    <Text style={styles.clearLink}>{t('common.clear')}</Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -597,7 +715,7 @@ export function GenerateStudioModal({
 
         <View style={styles.actions}>
           <Button
-            label="Cancel"
+            label={t('common.cancel')}
             variant="outline"
             onPress={onClose}
             disabled={submitting}

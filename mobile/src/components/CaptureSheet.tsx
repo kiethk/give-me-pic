@@ -22,8 +22,10 @@ import {
   Plus,
   Sparkles,
 } from 'lucide-react-native';
+import { useI18n } from '../context/I18nContext';
 import { useUploadQueue } from '../context/UploadQueueContext';
 import { QuotaExceededError } from '../lib/api-client';
+import { localizeClientMediaError } from '../lib/i18n-errors';
 import { pickDocumentAsset, pickGalleryPhotos } from '../lib/media-picker';
 import { createSubject, listSubjects } from '../lib/subjects-api';
 import { colors, fontFamilies, radii, spacing } from '../theme/tokens';
@@ -44,6 +46,7 @@ export function CaptureSheet({
   hideQueueLink = false,
 }: CaptureSheetProps) {
   const router = useRouter();
+  const { t } = useI18n();
   const {
     items,
     destinationSubjectId,
@@ -128,7 +131,7 @@ export function CaptureSheet({
 
       if (picked.oversizedCount > 0) {
         setNotice(
-          `${picked.oversizedCount} photo(s) exceeded the 20 MB limit and were skipped.`,
+          t('upload.oversizedPhotosSkipped', { count: picked.oversizedCount }),
         );
       }
     } catch (err) {
@@ -136,9 +139,7 @@ export function CaptureSheet({
         onClose();
         return;
       }
-      setNotice(
-        err instanceof Error ? err.message : 'Unable to choose photos.',
-      );
+      setNotice(localizeClientMediaError(err, t, 'upload.choosePhotosFailed'));
     } finally {
       setBusyAction(null);
     }
@@ -169,9 +170,7 @@ export function CaptureSheet({
         onClose();
         return;
       }
-      setNotice(
-        err instanceof Error ? err.message : 'Unable to upload document.',
-      );
+      setNotice(localizeClientMediaError(err, t, 'upload.uploadDocFailed'));
     } finally {
       setBusyAction(null);
     }
@@ -189,9 +188,7 @@ export function CaptureSheet({
       setNewSubjectName('');
       setStep('actions');
     } catch (err) {
-      setNotice(
-        err instanceof Error ? err.message : 'Could not create subject. Try again.',
-      );
+      setNotice(err instanceof Error ? err.message : t('subjects.createFailed'));
     } finally {
       setCreatingSubject(false);
     }
@@ -204,10 +201,10 @@ export function CaptureSheet({
 
   const sheetTitle =
     step === 'subjects'
-      ? 'Save to'
+      ? t('subjects.saveTo')
       : step === 'new-subject'
-        ? 'New subject'
-        : 'Add Notes';
+        ? t('subjects.newSubject')
+        : t('upload.addNotes');
 
   return (
     <BottomSheet visible={visible} onClose={onClose} title={sheetTitle}>
@@ -221,7 +218,7 @@ export function CaptureSheet({
         <View style={styles.body}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Change destination subject"
+            accessibilityLabel={t('subjects.changeDestination')}
             onPress={() => setStep('subjects')}
             style={({ pressed }) => [styles.destBar, pressed && styles.pressedSoft]}
           >
@@ -231,11 +228,11 @@ export function CaptureSheet({
               ) : (
                 <Sparkles size={16} color={colors.primary} strokeWidth={1.75} />
               )}
-              <Text style={styles.destLabel}>Save to</Text>
+              <Text style={styles.destLabel}>{t('subjects.saveTo')}</Text>
             </View>
             <View style={styles.destRight}>
               <Text numberOfLines={1} style={styles.destValue}>
-                {selectedSubject ? selectedSubject.name : 'Auto-sort by AI'}
+                {selectedSubject ? selectedSubject.name : t('subjects.autoSortByAi')}
               </Text>
               <ChevronDown size={16} color={colors.inkMuted} strokeWidth={1.75} />
             </View>
@@ -244,7 +241,7 @@ export function CaptureSheet({
           <View style={styles.tileRow}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Take Photo"
+              accessibilityLabel={t('upload.takePhoto')}
               disabled={busyAction !== null}
               android_ripple={{ color: 'rgba(255, 255, 255, 0.2)' }}
               onPress={handleTakePhoto}
@@ -256,12 +253,12 @@ export function CaptureSheet({
               ]}
             >
               <Camera size={24} color={colors.surface} strokeWidth={1.75} />
-              <Text style={styles.tilePrimaryLabel}>Camera</Text>
+              <Text style={styles.tilePrimaryLabel}>{t('upload.camera')}</Text>
             </Pressable>
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Choose Photos"
+              accessibilityLabel={t('upload.pickPhotos')}
               disabled={busyAction !== null}
               android_ripple={{ color: 'rgba(0, 80, 203, 0.1)' }}
               onPress={() => void handleChoosePhotos()}
@@ -274,13 +271,13 @@ export function CaptureSheet({
             >
               <ImageIcon size={24} color={colors.primary} strokeWidth={1.75} />
               <Text style={styles.tileSecondaryLabel}>
-                {busyAction === 'gallery' ? 'Adding...' : 'Photos'}
+                {busyAction === 'gallery' ? t('upload.adding') : t('upload.photos')}
               </Text>
             </Pressable>
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Upload Files"
+              accessibilityLabel={t('upload.uploadFilesAria')}
               disabled={busyAction !== null}
               android_ripple={{ color: 'rgba(0, 80, 203, 0.1)' }}
               onPress={() => void handlePickDocument()}
@@ -293,7 +290,7 @@ export function CaptureSheet({
             >
               <FileUp size={24} color={colors.primary} strokeWidth={1.75} />
               <Text style={styles.tileSecondaryLabel}>
-                {busyAction === 'doc' ? 'Sending...' : 'Files'}
+                {busyAction === 'doc' ? t('upload.sending') : t('upload.files')}
               </Text>
             </Pressable>
           </View>
@@ -306,7 +303,7 @@ export function CaptureSheet({
             >
               <View style={styles.queueLinkLeft}>
                 <Clock size={16} color={colors.inkSecondary} strokeWidth={1.75} />
-                <Text style={styles.queueLinkText}>Recent & Uploads</Text>
+                <Text style={styles.queueLinkText}>{t('upload.recentAndUploads')}</Text>
               </View>
               <View style={styles.queueLinkRight}>
                 {pendingCount > 0 ? (
@@ -329,7 +326,7 @@ export function CaptureSheet({
               style={styles.backPill}
             >
               <ChevronLeft size={16} color={colors.ink} strokeWidth={1.75} />
-              <Text style={styles.backPillText}>Back</Text>
+              <Text style={styles.backPillText}>{t('common.back')}</Text>
             </Pressable>
 
             <Pressable
@@ -339,7 +336,7 @@ export function CaptureSheet({
               style={styles.newSubPill}
             >
               <Plus size={14} color={colors.primary} strokeWidth={2} />
-              <Text style={styles.newSubPillText}>New subject</Text>
+              <Text style={styles.newSubPillText}>{t('subjects.newSubject')}</Text>
             </Pressable>
           </View>
 
@@ -353,8 +350,8 @@ export function CaptureSheet({
               style={({ pressed }) => [styles.subjectRow, pressed && styles.pressedSoft]}
             >
               <View style={styles.subjectCopy}>
-                <Text style={styles.subjectTitle}>Auto-sort by AI</Text>
-                <Text style={styles.subjectSub}>Match subject automatically after OCR</Text>
+                <Text style={styles.subjectTitle}>{t('subjects.autoSortByAi')}</Text>
+                <Text style={styles.subjectSub}>{t('subjects.autoSortHint')}</Text>
               </View>
               {destinationSubjectId === null ? (
                 <Check size={18} color={colors.primary} strokeWidth={2} />
@@ -402,12 +399,12 @@ export function CaptureSheet({
             style={styles.backPill}
           >
             <ChevronLeft size={16} color={colors.ink} strokeWidth={1.75} />
-            <Text style={styles.backPillText}>Back</Text>
+            <Text style={styles.backPillText}>{t('common.back')}</Text>
           </Pressable>
 
           <Input
-            label="Subject name"
-            placeholder="e.g. Calculus II"
+            label={t('subjects.nameLabel')}
+            placeholder={t('subjects.namePlaceholder')}
             value={newSubjectName}
             onChangeText={setNewSubjectName}
             autoFocus
@@ -416,7 +413,7 @@ export function CaptureSheet({
           />
 
           <Button
-            label={creatingSubject ? 'Creating...' : 'Create & Select'}
+            label={creatingSubject ? t('subjects.creating') : t('subjects.createAndSelect')}
             size="lg"
             fullWidth
             loading={creatingSubject}

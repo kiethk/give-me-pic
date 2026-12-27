@@ -11,6 +11,7 @@ import {
   RotateCw,
   Trash2,
 } from 'lucide-react-native';
+import { useI18n } from '../context/I18nContext';
 import { apiClient } from '../lib/api-client';
 import { getAuthImageHeaders } from '../lib/auth-headers';
 import { getMediaStatusBadge } from '../lib/media-filters';
@@ -33,13 +34,15 @@ export function PhotoGrid({
   items,
   apiBaseUrl,
   accessToken,
-  moveLabel = 'Move to subject',
+  moveLabel,
   onPress,
   onMove,
   onRetry,
   onDelete,
 }: PhotoGridProps) {
+  const { t } = useI18n();
   const [actionItem, setActionItem] = useState<MediaItem | null>(null);
+  const resolvedMoveLabel = moveLabel ?? t('media.moveToSubject');
 
   if (items.length === 0) {
     return null;
@@ -51,21 +54,21 @@ export function PhotoGrid({
 
     if (badge?.label === 'Failed' && onRetry) {
       options.push({
-        label: 'Retry processing',
+        label: t('media.retryProcessing'),
         icon: <RotateCw size={18} color={colors.primary} strokeWidth={1.75} />,
         onPress: () => onRetry(item),
       });
     }
     if (onMove) {
       options.push({
-        label: moveLabel,
+        label: resolvedMoveLabel,
         icon: <FolderInput size={18} color={colors.primary} strokeWidth={1.75} />,
         onPress: () => onMove(item),
       });
     }
     if (onDelete) {
       options.push({
-        label: 'Delete photo',
+        label: t('media.deletePhoto'),
         icon: <Trash2 size={18} color={colors.danger} strokeWidth={1.75} />,
         destructive: true,
         onPress: () => onDelete(item),
@@ -93,7 +96,7 @@ export function PhotoGrid({
             <View key={item.id} style={styles.cellWrap}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Open photo"
+                accessibilityLabel={t('media.openPhoto')}
                 onPress={() => onPress(item)}
                 onLongPress={hasActions ? () => setActionItem(item) : undefined}
                 style={({ pressed }) => [styles.tile, pressed && styles.tilePressed]}
@@ -128,7 +131,7 @@ export function PhotoGrid({
       {actionItem ? (
         <ActionSheet
           visible
-          title="Photo options"
+          title={t('media.photoOptions')}
           options={buildSheetOptions(actionItem)}
           onClose={() => setActionItem(null)}
         />

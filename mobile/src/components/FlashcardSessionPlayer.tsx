@@ -24,7 +24,8 @@ import {
   RotateCcw,
   Shuffle,
 } from 'lucide-react-native';
-import { previewSm2Interval } from '../lib/sm2-preview';
+import { useI18n } from '../context/I18nContext';
+import { formatSm2IntervalLocalized } from '../lib/i18n-format';
 import { reviewFlashcard } from '../lib/studio-api';
 import { colors, fontFamilies, radii, spacing } from '../theme/tokens';
 import type { ChatCitation, FlashcardItem, FlashcardRating } from '../types/api';
@@ -90,6 +91,7 @@ export function FlashcardSessionPlayer({
   onSwitchToPractice,
   onBackToStudio,
 }: FlashcardSessionPlayerProps) {
+  const { t } = useI18n();
   const { height: windowHeight } = useWindowDimensions();
   const cardHeight = Math.min(390, Math.max(288, Math.round(windowHeight * 0.44)));
 
@@ -260,7 +262,7 @@ export function FlashcardSessionPlayer({
           return;
         }
         setReviewError(
-          err instanceof Error ? err.message : 'Could not save your review. Please try again.',
+          err instanceof Error ? err.message : t('flashcards.reviewSaveFailed'),
         );
       } finally {
         submittingRef.current = false;
@@ -269,7 +271,7 @@ export function FlashcardSessionPlayer({
         }
       }
     },
-    [dueQueue, onCardReviewed, resetToFront],
+    [dueQueue, onCardReviewed, resetToFront, t],
   );
 
   // Practice mode grading (never calls /review)
@@ -351,18 +353,18 @@ export function FlashcardSessionPlayer({
       <View style={styles.emptyWrap}>
         <EmptyState
           icon={<CheckCircle2 size={24} color={colors.primary} strokeWidth={1.75} />}
-          title={emptyTitle ?? (mode === 'due' ? 'All caught up' : 'No cards yet')}
+          title={emptyTitle ?? (mode === 'due' ? t('flashcards.allCaughtUpTitle') : t('flashcards.emptyDeck'))}
           description={
             emptyDescription ??
             (mode === 'due'
-              ? 'You have no flashcards due for review right now.'
-              : 'This deck does not have any flashcards to practice.')
+              ? t('flashcards.noDueCards')
+              : t('flashcards.emptyDeck'))
           }
         />
         <View style={styles.summaryActions}>
           {mode === 'due' && onSwitchToPractice ? (
             <Button
-              label="Practice all cards"
+              label={t('flashcards.practiceAllCards')}
               variant="primary"
               fullWidth
               onPress={onSwitchToPractice}
@@ -370,7 +372,7 @@ export function FlashcardSessionPlayer({
           ) : null}
           {onBackToStudio ? (
             <Button
-              label="Back to Study Studio"
+              label={t('flashcards.backToStudio')}
               variant={mode === 'due' && onSwitchToPractice ? 'outline' : 'primary'}
               fullWidth
               onPress={onBackToStudio}
@@ -388,26 +390,26 @@ export function FlashcardSessionPlayer({
         <View style={styles.summaryIconTile}>
           <CheckCircle2 size={26} color={colors.success} strokeWidth={1.75} />
         </View>
-        <Text style={styles.summaryTitle}>Review session complete</Text>
+        <Text style={styles.summaryTitle}>{t('flashcards.reviewCompleteTitle')}</Text>
         <Text style={styles.summarySubtitle}>
-          Every due card in this queue has been scheduled for your next review.
+          {t('flashcards.reviewCompleteBody')}
         </Text>
 
         <View style={styles.summaryStatsRow}>
           <View style={styles.summaryStatBox}>
             <Text style={styles.summaryStatValue}>{dueCompletedCount}</Text>
-            <Text style={styles.summaryStatLabel}>Cleared</Text>
+            <Text style={styles.summaryStatLabel}>{t('flashcards.clearedLabel')}</Text>
           </View>
           <View style={styles.summaryStatBox}>
             <Text style={styles.summaryStatValue}>{sessionAgainCount}</Text>
-            <Text style={styles.summaryStatLabel}>Re-queued</Text>
+            <Text style={styles.summaryStatLabel}>{t('flashcards.requeuedLabel')}</Text>
           </View>
         </View>
 
         <View style={styles.summaryActions}>
           {onSwitchToPractice ? (
             <Button
-              label="Practice all cards"
+              label={t('flashcards.practiceAllCards')}
               variant="primary"
               fullWidth
               onPress={onSwitchToPractice}
@@ -415,7 +417,7 @@ export function FlashcardSessionPlayer({
           ) : null}
           {onBackToStudio ? (
             <Button
-              label="Back to Study Studio"
+              label={t('flashcards.backToStudio')}
               variant={onSwitchToPractice ? 'outline' : 'primary'}
               fullWidth
               onPress={onBackToStudio}
@@ -433,11 +435,11 @@ export function FlashcardSessionPlayer({
         <View style={styles.summaryIconTile}>
           <CheckCircle2 size={26} color={colors.success} strokeWidth={1.75} />
         </View>
-        <Text style={styles.summaryTitle}>Practice complete</Text>
+        <Text style={styles.summaryTitle}>{t('flashcards.practiceCompleteTitle')}</Text>
         <Text style={styles.summarySubtitle}>
           {missedPracticeCards.length > 0
-            ? `Review the ${missedPracticeCards.length} card${missedPracticeCards.length === 1 ? '' : 's'} you marked still learning.`
-            : 'Nice work going through the entire set.'}
+            ? t('flashcards.practiceCompleteMissed', { count: missedPracticeCards.length })
+            : t('flashcards.practiceCompleteNice')}
         </Text>
 
         <View style={styles.summaryStatsRow}>
@@ -445,27 +447,27 @@ export function FlashcardSessionPlayer({
             <Text style={[styles.summaryStatValue, { color: colors.warning }]}>
               {practiceCounts.learning}
             </Text>
-            <Text style={styles.summaryStatLabel}>Still learning</Text>
+            <Text style={styles.summaryStatLabel}>{t('flashcards.stillLearning')}</Text>
           </View>
           <View style={styles.summaryStatBox}>
             <Text style={[styles.summaryStatValue, { color: colors.success }]}>
               {practiceCounts.known}
             </Text>
-            <Text style={styles.summaryStatLabel}>Know</Text>
+            <Text style={styles.summaryStatLabel}>{t('flashcards.know')}</Text>
           </View>
         </View>
 
         <View style={styles.summaryActions}>
           {missedPracticeCards.length > 0 ? (
             <Button
-              label={`Study missed cards (${missedPracticeCards.length})`}
+              label={t('flashcards.studyMissedCards', { count: missedPracticeCards.length })}
               variant="primary"
               fullWidth
               onPress={handleStudyMissed}
             />
           ) : null}
           <Button
-            label="Run again"
+            label={t('flashcards.runAgain')}
             variant={missedPracticeCards.length > 0 ? 'secondary' : 'primary'}
             fullWidth
             onPress={handleRestartPractice}
@@ -479,7 +481,7 @@ export function FlashcardSessionPlayer({
           />
           {onBackToStudio ? (
             <Button
-              label="Back to Study Studio"
+              label={t('flashcards.backToStudio')}
               variant="outline"
               fullWidth
               onPress={onBackToStudio}
@@ -496,7 +498,8 @@ export function FlashcardSessionPlayer({
 
   const isRequeued = mode === 'due' && Boolean(requeuedIds[currentCard.id]);
   const currentPracticeStatus = mode === 'practice' ? statuses[currentCard.id] : undefined;
-  const goodIntervalLabel = previewSm2Interval(currentCard, 'good');
+  const goodIntervalLabel = formatSm2IntervalLocalized(currentCard, 'good', t);
+  const knowReviewLabel = t('flashcards.knowReviewIn', { interval: goodIntervalLabel });
 
   return (
     <View style={styles.container}>
@@ -505,22 +508,22 @@ export function FlashcardSessionPlayer({
         <View style={styles.utilityBadges}>
           {mode === 'practice' ? (
             <>
-              <Badge label={`Still learning: ${practiceCounts.learning}`} variant="warning" />
-              <Badge label={`Know: ${practiceCounts.known}`} variant="success" />
+              <Badge label={t('flashcards.stillLearningCount', { count: practiceCounts.learning })} variant="warning" />
+              <Badge label={t('flashcards.knowCount', { count: practiceCounts.known })} variant="success" />
             </>
           ) : null}
-          {isRequeued ? <Badge label="Review again" variant="warning" /> : null}
+          {isRequeued ? <Badge label={t('flashcards.reviewAgainBadge')} variant="warning" /> : null}
           {currentPracticeStatus === 'learning' ? (
-            <Badge label="Marked: Still learning" variant="warning" />
+            <Badge label={t('flashcards.markedStillLearning')} variant="warning" />
           ) : currentPracticeStatus === 'known' ? (
-            <Badge label="Marked: Know" variant="success" />
+            <Badge label={t('flashcards.markedKnow')} variant="success" />
           ) : null}
         </View>
 
         {currentCard.citation ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="View source citation"
+            accessibilityLabel={t('flashcards.viewSourceAria')}
             onPress={() => setCitationPreview(currentCard.citation)}
             style={({ pressed }) => [
               styles.sourceBtn,
@@ -528,7 +531,7 @@ export function FlashcardSessionPlayer({
             ]}
           >
             <BookOpen size={15} color={colors.primary} strokeWidth={1.75} />
-            <Text style={styles.sourceBtnText}>View source</Text>
+            <Text style={styles.sourceBtnText}>{t('flashcards.viewSource')}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -544,7 +547,7 @@ export function FlashcardSessionPlayer({
           style={[styles.cardFace, frontAnimatedStyle]}
         >
           <View style={styles.faceHeader}>
-            <Text style={styles.faceSideLabel}>QUESTION</Text>
+            <Text style={styles.faceSideLabel}>{t('flashcards.questionSideLabel')}</Text>
             <Text style={styles.faceCounter}>
               {progressCurrent} / {progressTotal}
             </Text>
@@ -557,7 +560,7 @@ export function FlashcardSessionPlayer({
           >
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Flip flashcard to see answer"
+              accessibilityLabel={t('flashcards.flipToAnswerAria')}
               onPress={handleFlip}
               style={styles.faceTapArea}
             >
@@ -569,14 +572,14 @@ export function FlashcardSessionPlayer({
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Flip card"
+            accessibilityLabel={t('flashcards.flipCard')}
             onPress={handleFlip}
             style={({ pressed }) => [
               styles.faceFooter,
               pressed && styles.faceFooterPressed,
             ]}
           >
-            <Text style={styles.faceFooterText}>Flip card</Text>
+            <Text style={styles.faceFooterText}>{t('flashcards.flipCard')}</Text>
           </Pressable>
         </Animated.View>
 
@@ -589,7 +592,9 @@ export function FlashcardSessionPlayer({
           style={[styles.cardFace, styles.cardFaceBack, backAnimatedStyle]}
         >
           <View style={styles.faceHeader}>
-            <Text style={[styles.faceSideLabel, styles.faceSideLabelAnswer]}>ANSWER</Text>
+            <Text style={[styles.faceSideLabel, styles.faceSideLabelAnswer]}>
+              {t('flashcards.answerSideLabel')}
+            </Text>
             <Text style={styles.faceCounter}>
               {progressCurrent} / {progressTotal}
             </Text>
@@ -602,7 +607,7 @@ export function FlashcardSessionPlayer({
           >
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Flip flashcard to see question"
+              accessibilityLabel={t('flashcards.flipToQuestionAria')}
               onPress={handleFlip}
               style={styles.faceTapArea}
             >
@@ -614,14 +619,14 @@ export function FlashcardSessionPlayer({
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Flip card back to question"
+            accessibilityLabel={t('flashcards.flipCardBackAria')}
             onPress={handleFlip}
             style={({ pressed }) => [
               styles.faceFooter,
               pressed && styles.faceFooterPressed,
             ]}
           >
-            <Text style={styles.faceFooterText}>Show question</Text>
+            <Text style={styles.faceFooterText}>{t('flashcards.showQuestion')}</Text>
           </Pressable>
         </Animated.View>
       </View>
@@ -629,7 +634,7 @@ export function FlashcardSessionPlayer({
       {/* Action Area */}
       {!isFlipped ? (
         <Button
-          label="Show answer"
+          label={t('flashcards.showAnswer')}
           variant="primary"
           size="lg"
           fullWidth
@@ -640,7 +645,7 @@ export function FlashcardSessionPlayer({
           <View style={styles.ratingRow}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Still learning"
+              accessibilityLabel={t('flashcards.stillLearning')}
               accessibilityState={{ disabled: isSubmitting }}
               disabled={isSubmitting}
               onPress={() => void handleDueRate('again')}
@@ -652,13 +657,13 @@ export function FlashcardSessionPlayer({
               ]}
             >
               <Text numberOfLines={1} style={styles.learningBtnText}>
-                Still learning
+                {t('flashcards.stillLearning')}
               </Text>
             </Pressable>
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Know (Review in ${goodIntervalLabel})`}
+              accessibilityLabel={knowReviewLabel}
               accessibilityState={{ disabled: isSubmitting }}
               disabled={isSubmitting}
               onPress={() => void handleDueRate('good')}
@@ -670,7 +675,7 @@ export function FlashcardSessionPlayer({
               ]}
             >
               <Text numberOfLines={2} style={styles.knowBtnText}>
-                {`Know (Review in ${goodIntervalLabel})`}
+                {knowReviewLabel}
               </Text>
             </Pressable>
           </View>
@@ -681,7 +686,7 @@ export function FlashcardSessionPlayer({
         <View style={styles.ratingRow}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Still learning"
+            accessibilityLabel={t('flashcards.stillLearning')}
             onPress={() => handlePracticeRate('learning')}
             style={({ pressed }) => [
               styles.ratingBtn,
@@ -690,13 +695,13 @@ export function FlashcardSessionPlayer({
             ]}
           >
             <Text numberOfLines={1} style={styles.learningBtnText}>
-              Still learning
+              {t('flashcards.stillLearning')}
             </Text>
           </Pressable>
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Know"
+            accessibilityLabel={t('flashcards.know')}
             onPress={() => handlePracticeRate('known')}
             style={({ pressed }) => [
               styles.ratingBtn,
@@ -705,7 +710,7 @@ export function FlashcardSessionPlayer({
             ]}
           >
             <Text numberOfLines={1} style={styles.knowBtnText}>
-              Know
+              {t('flashcards.know')}
             </Text>
           </Pressable>
         </View>
@@ -716,7 +721,7 @@ export function FlashcardSessionPlayer({
         <View style={styles.practiceToolbar}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Previous card"
+            accessibilityLabel={t('flashcards.previousCardAria')}
             accessibilityState={{ disabled: practiceIndex <= 0 }}
             disabled={practiceIndex <= 0}
             onPress={handlePrev}
@@ -727,12 +732,12 @@ export function FlashcardSessionPlayer({
             ]}
           >
             <ArrowLeft size={16} color={colors.ink} strokeWidth={1.75} />
-            <Text style={styles.toolbarBtnText}>Prev</Text>
+            <Text style={styles.toolbarBtnText}>{t('flashcards.prevShort')}</Text>
           </Pressable>
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Toggle shuffle"
+            accessibilityLabel={t('flashcards.toggleShuffleAria')}
             accessibilityState={{ selected: isShuffled }}
             onPress={handleToggleShuffle}
             style={({ pressed }) => [
@@ -752,13 +757,13 @@ export function FlashcardSessionPlayer({
                 isShuffled && styles.toolbarBtnTextActive,
               ]}
             >
-              Shuffle
+              {t('flashcards.shuffle')}
             </Text>
           </Pressable>
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Restart practice"
+            accessibilityLabel={t('flashcards.restartPracticeAria')}
             onPress={handleRestartPractice}
             style={({ pressed }) => [
               styles.toolbarBtn,
@@ -766,19 +771,19 @@ export function FlashcardSessionPlayer({
             ]}
           >
             <RotateCcw size={15} color={colors.inkSecondary} strokeWidth={1.75} />
-            <Text style={styles.toolbarBtnText}>Restart</Text>
+            <Text style={styles.toolbarBtnText}>{t('flashcards.restart')}</Text>
           </Pressable>
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Next card"
+            accessibilityLabel={t('flashcards.nextCardAria')}
             onPress={handleNext}
             style={({ pressed }) => [
               styles.toolbarBtn,
               pressed && styles.toolbarBtnPressed,
             ]}
           >
-            <Text style={styles.toolbarBtnText}>Next</Text>
+            <Text style={styles.toolbarBtnText}>{t('flashcards.nextShort')}</Text>
             <ArrowRight size={16} color={colors.ink} strokeWidth={1.75} />
           </Pressable>
         </View>

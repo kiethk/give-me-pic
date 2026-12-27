@@ -20,6 +20,7 @@ import { createRuntimeUploadQueueEngine } from '../lib/upload-queue-storage';
 import type { MediaItem } from '../types/api';
 import { useAuth } from './AuthContext';
 import { useBilling } from './BillingContext';
+import { useI18n } from './I18nContext';
 
 export interface UploadQueueContextValue {
   items: QueueItem[];
@@ -58,6 +59,7 @@ function isNetworkOnline(state: Network.NetworkState): boolean {
 export function UploadQueueProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const { openUpgradeModal } = useBilling();
+  const { t } = useI18n();
   const currentUserId = user?.userId ?? null;
 
   const [items, setItems] = useState<QueueItem[]>([]);
@@ -66,17 +68,19 @@ export function UploadQueueProvider({ children }: { children: React.ReactNode })
   const [destinationSubjectId, setDestinationSubjectId] = useState<string | null>(null);
   const [caption, setCaption] = useState('');
   const [instantUpload, setInstantUpload] = useState(true);
-  const [rateLimitNotice, setRateLimitNotice] = useState<string | null>(null);
+  const [rateLimitSeconds, setRateLimitSeconds] = useState<number | null>(null);
 
   const onlineRef = useRef(true);
   const activeUserIdRef = useRef<string | null>(currentUserId);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const quotaTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const openUpgradeModalRef = useRef(openUpgradeModal);
+  const tRef = useRef(t);
   const engineRef = useRef<UploadQueueEngine | null>(null);
 
   activeUserIdRef.current = currentUserId;
   openUpgradeModalRef.current = openUpgradeModal;
+  tRef.current = t;
 
   const clearRetryTimer = useCallback(() => {
     if (retryTimerRef.current) {
@@ -117,7 +121,7 @@ export function UploadQueueProvider({ children }: { children: React.ReactNode })
     setRecentUploads([]);
     setDestinationSubjectId(null);
     setCaption('');
-    setRateLimitNotice(null);
+    setRateLimitSeconds(null);
 
     if (!currentUserId) {
       return;
@@ -129,24 +133,22 @@ export function UploadQueueProvider({ children }: { children: React.ReactNode })
       onQuotaExceeded: (err: QuotaExceededError) => {
         if (!active || activeUserIdRef.current !== currentUserId) return;
         clearQuotaTimer();
-        const message =
-          err.message ||
-          'You reached your current plan upload limit. Your queued photos stay safely stored on your device.';
         // Defer opening UpgradeProModal so CaptureSheet finishes dismissing on 402.
         const delay = Platform.OS === 'ios' ? 250 : 50;
         quotaTimerRef.current = setTimeout(() => {
           quotaTimerRef.current = null;
           if (!active || activeUserIdRef.current !== currentUserId) return;
+          const message = err.message || tRef.current('upload.quotaFallbackNotice');
           openUpgradeModalRef.current(message);
         }, delay);
       },
       onRateLimited: (seconds: number) => {
         if (!active || activeUserIdRef.current !== currentUserId) return;
-        setRateLimitNotice(`Server rate limit reached. Resuming in ${seconds}s.`);
+        setRateLimitSeconds(seconds);
         clearRetryTimer();
         retryTimerRef.current = setTimeout(() => {
           if (!active || activeUserIdRef.current !== currentUserId) return;
-          setRateLimitNotice(null);
+          setRateLimitSeconds(null);
           if (onlineRef.current) {
             void engine.processQueue();
           }
@@ -154,7 +156,7 @@ export function UploadQueueProvider({ children }: { children: React.ReactNode })
       },
       onUploadSuccess: (media: MediaItem) => {
         if (!active || activeUserIdRef.current !== currentUserId) return;
-        setRateLimitNotice(null);
+        setRateLimitSeconds(null);
         setRecentUploads((prev) => {
           const filtered = prev.filter((entry) => entry.id !== media.id);
           return [media, ...filtered].slice(0, 12);
@@ -229,10 +231,15 @@ export function UploadQueueProvider({ children }: { children: React.ReactNode })
 
   const requireEngine = (): UploadQueueEngine => {
     if (!engineRef.current || !activeUserIdRef.current) {
-      throw new Error('Please sign in to upload photos or documents.');
+      throw new Error(t('upload.signInRequired'));
     }
     return engineRef.current;
   };
+
+  const rateLimitNotice =
+    rateLimitSeconds !== null
+      ? t('upload.rateLimitNotice', { seconds: rateLimitSeconds })
+      : null;
 
   const value: UploadQueueContextValue = {
     items,

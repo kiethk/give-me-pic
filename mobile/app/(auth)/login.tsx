@@ -14,11 +14,13 @@ import { AuthBackdropShell } from '../../src/components/AuthBackdropShell';
 import { GoogleSignInButton } from '../../src/components/GoogleSignInButton';
 import { Button, Input } from '../../src/components/ui';
 import { useAuth } from '../../src/context/AuthContext';
+import { useI18n } from '../../src/context/I18nContext';
 import { colors, fontFamilies, radii, spacing } from '../../src/theme/tokens';
 
 export default function LoginScreen() {
   const router = useRouter();
   const { login, apiWarning, authNotice, clearAuthNotice } = useAuth();
+  const { t } = useI18n();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -38,11 +40,11 @@ export default function LoginScreen() {
     let hasFieldError = false;
 
     if (!trimmedEmail || !trimmedEmail.includes('@')) {
-      setEmailError('Enter a valid email address.');
+      setEmailError(t('auth.invalidEmail'));
       hasFieldError = true;
     }
     if (!password) {
-      setPasswordError('Enter your password.');
+      setPasswordError(t('auth.passwordRequired'));
       hasFieldError = true;
     }
     if (hasFieldError) return;
@@ -51,7 +53,7 @@ export default function LoginScreen() {
     try {
       await login(trimmedEmail, password);
     } catch (err) {
-      setServerError(err instanceof Error ? err.message : 'Unable to sign in.');
+      setServerError(err instanceof Error ? err.message : t('auth.signInFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -60,8 +62,8 @@ export default function LoginScreen() {
   return (
     <AuthBackdropShell>
       <View style={styles.header}>
-        <Text style={styles.heading}>Welcome back</Text>
-        <Text style={styles.subheading}>Sign in to access your notes</Text>
+        <Text style={styles.heading}>{t('auth.signInTitle')}</Text>
+        <Text style={styles.subheading}>{t('auth.signInSubtitle')}</Text>
       </View>
 
       {authNotice ? (
@@ -72,7 +74,7 @@ export default function LoginScreen() {
             strokeWidth={1.75}
             style={styles.bannerIcon}
           />
-          <Text style={styles.noticeText}>{authNotice}</Text>
+          <Text style={styles.noticeText}>{t(authNotice)}</Text>
         </View>
       ) : null}
 
@@ -92,8 +94,8 @@ export default function LoginScreen() {
 
       <View style={styles.form}>
         <Input
-          label="Email"
-          placeholder="name@email.com"
+          label={t('auth.emailLabel')}
+          placeholder={t('auth.emailPlaceholder')}
           surfaceVariant="tinted"
           value={email}
           onChangeText={(value) => {
@@ -110,17 +112,17 @@ export default function LoginScreen() {
         />
 
         <Input
-          label="Password"
+          label={t('auth.passwordLabel')}
           labelRightAccessory={
             <Pressable
               accessibilityRole="button"
               hitSlop={8}
               onPress={() => router.push('/(auth)/forgot-password')}
             >
-              <Text style={styles.forgotText}>Forgot?</Text>
+              <Text style={styles.forgotText}>{t('auth.forgotShort')}</Text>
             </Pressable>
           }
-          placeholder="Password"
+          placeholder={t('auth.passwordPlaceholder')}
           surfaceVariant="tinted"
           value={password}
           onChangeText={(value) => {
@@ -138,7 +140,7 @@ export default function LoginScreen() {
           rightAccessory={
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+              accessibilityLabel={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
               onPress={() => setShowPassword((prev) => !prev)}
               hitSlop={10}
             >
@@ -152,7 +154,7 @@ export default function LoginScreen() {
         />
 
         <Button
-          label={submitting ? 'Signing in...' : 'Sign in'}
+          label={submitting ? t('auth.signingIn') : t('auth.signInButton')}
           size="lg"
           fullWidth
           loading={submitting}
@@ -162,7 +164,7 @@ export default function LoginScreen() {
 
         <View style={styles.dividerRow}>
           <View style={styles.dividerLine} />
-          <Text style={styles.dividerText}>OR</Text>
+          <Text style={styles.dividerText}>{t('common.or').toUpperCase()}</Text>
           <View style={styles.dividerLine} />
         </View>
 
@@ -173,13 +175,13 @@ export default function LoginScreen() {
       </View>
 
       <View style={styles.footerRow}>
-        <Text style={styles.footerLabel}>Don&apos;t have an account?</Text>
+        <Text style={styles.footerLabel}>{t('auth.noAccount')}</Text>
         <Pressable
           accessibilityRole="button"
           hitSlop={8}
           onPress={() => router.push('/(auth)/register')}
         >
-          <Text style={styles.footerLink}>Sign up</Text>
+          <Text style={styles.footerLink}>{t('auth.signUpLink')}</Text>
         </Pressable>
       </View>
     </AuthBackdropShell>

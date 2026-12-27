@@ -25,6 +25,7 @@ import {
   ConfirmSheet,
   EmptyState,
 } from '../../../src/components/ui';
+import { useI18n } from '../../../src/context/I18nContext';
 import { normalizeUuidParam } from '../../../src/lib/billing-helpers';
 import {
   deleteQuiz,
@@ -47,6 +48,9 @@ const POLL_INTERVAL_MS = 2000;
 export default function QuizDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const quizId = useMemo(() => normalizeUuidParam(params.id), [params.id]);
 
@@ -140,7 +144,7 @@ export default function QuizDetailScreen() {
 
     if (!quizId) {
       setLoading(false);
-      setLoadError('Invalid quiz link.');
+      setLoadError(tRef.current('quiz.invalidQuizLink'));
       return;
     }
 
@@ -153,7 +157,7 @@ export default function QuizDetailScreen() {
     } catch (err) {
       if (!isMountedRef.current || requestId !== loadRequestIdRef.current) return;
       setLoadError(
-        err instanceof Error ? err.message : 'Unable to load this quiz.',
+        err instanceof Error ? err.message : tRef.current('quiz.loadFailed'),
       );
     } finally {
       if (isMountedRef.current && requestId === loadRequestIdRef.current) {
@@ -245,7 +249,7 @@ export default function QuizDetailScreen() {
         setSubmitError(
           err instanceof Error
             ? err.message
-            : 'Could not save your score. Please try again.',
+            : t('quiz.scoreSaveFailed'),
         );
       } finally {
         if (isMountedRef.current && reqId === submitRequestIdRef.current) {
@@ -253,7 +257,7 @@ export default function QuizDetailScreen() {
         }
       }
     },
-    [quizId],
+    [quizId, t],
   );
 
   const handleCompleteRound = useCallback(
@@ -357,7 +361,7 @@ export default function QuizDetailScreen() {
     } catch (err) {
       if (isMountedRef.current) {
         setDeleteError(
-          err instanceof Error ? err.message : 'Unable to delete quiz.',
+          err instanceof Error ? err.message : t('quiz.deleteQuizFailed'),
         );
       }
     } finally {
@@ -365,7 +369,7 @@ export default function QuizDetailScreen() {
         setDeleting(false);
       }
     }
-  }, [deleting, quiz, router]);
+  }, [deleting, quiz, router, t]);
 
   const isReady = quiz?.status === 'ready';
   const showTestPlayer = isReady && phase === 'playing' && mode === 'test';
@@ -381,7 +385,7 @@ export default function QuizDetailScreen() {
         <View style={styles.headerRow}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Go back"
+            accessibilityLabel={t('common.back')}
             onPress={() => router.back()}
             style={({ pressed }) => [styles.iconBtn, pressed && styles.iconBtnPressed]}
           >
@@ -390,13 +394,13 @@ export default function QuizDetailScreen() {
 
           <View style={styles.headerCenter}>
             <Text numberOfLines={1} style={styles.headerTitle}>
-              {quiz?.title || 'Quiz'}
+              {quiz?.title || t('quiz.title')}
             </Text>
           </View>
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Delete quiz"
+            accessibilityLabel={t('quiz.deleteQuizAria')}
             disabled={!quiz || quiz.status === 'generating'}
             onPress={() => {
               setDeleteError(null);
@@ -431,7 +435,7 @@ export default function QuizDetailScreen() {
                     mode === 'learn' && styles.segmentTextActive,
                   ]}
                 >
-                  Learn
+                  {t('quiz.learnMode')}
                 </Text>
               </Pressable>
 
@@ -451,14 +455,14 @@ export default function QuizDetailScreen() {
                     mode === 'test' && styles.segmentTextActive,
                   ]}
                 >
-                  Test
+                  {t('quiz.testMode')}
                 </Text>
               </Pressable>
             </View>
 
             <View style={styles.headerMetaRight}>
               {isDrillRound && phase === 'playing' ? (
-                <Badge label="Drill" variant="primary" />
+                <Badge label={t('quiz.drillBadge')} variant="primary" />
               ) : null}
               {progress.total > 0 ? (
                 <Text style={styles.progressText}>
@@ -501,30 +505,30 @@ export default function QuizDetailScreen() {
           {loading ? (
             <View style={styles.centerState}>
               <ActivityIndicator size="small" color={colors.primary} />
-              <Text style={styles.stateText}>Loading quiz...</Text>
+              <Text style={styles.stateText}>{t('quiz.loadingQuiz')}</Text>
             </View>
           ) : loadError || !quiz ? (
             <EmptyState
               icon={<AlertCircle size={24} color={colors.danger} strokeWidth={1.75} />}
-              title="Could not open quiz"
-              description={loadError ?? 'This quiz could not be found.'}
-              actionLabel={quizId ? 'Try again' : 'Back to Study Studio'}
+              title={t('quiz.openQuizFailedTitle')}
+              description={loadError ?? t('quiz.openQuizFailedBody')}
+              actionLabel={quizId ? t('flashcards.tryAgain') : t('flashcards.backToStudio')}
               onAction={quizId ? () => void loadQuiz() : () => router.back()}
             />
           ) : quiz.status === 'generating' ? (
             <Card style={styles.statusCard}>
               <ActivityIndicator size="small" color={colors.primary} />
-              <Text style={styles.statusTitle}>Generating quiz...</Text>
+              <Text style={styles.statusTitle}>{t('quiz.generatingTitle')}</Text>
               <Text style={styles.statusDescription}>
-                We are writing multiple-choice questions and explanations from your notes. This updates automatically.
+                {t('quiz.generatingBody')}
               </Text>
             </Card>
           ) : quiz.status === 'failed' ? (
             <EmptyState
               icon={<AlertCircle size={24} color={colors.danger} strokeWidth={1.75} />}
-              title="Generation failed"
-              description={quiz.errorMessage || 'Could not generate questions for this quiz.'}
-              actionLabel="Back to Study Studio"
+              title={t('quiz.generationFailedTitle')}
+              description={quiz.errorMessage || t('quiz.generationFailedBody')}
+              actionLabel={t('flashcards.backToStudio')}
               onAction={() => router.back()}
             />
           ) : phase === 'results' ? (
@@ -559,10 +563,10 @@ export default function QuizDetailScreen() {
       {/* Mode Switch Guard */}
       <ConfirmSheet
         visible={pendingMode !== null}
-        title="Switch mode?"
-        message="Restart this attempt in the new mode?"
-        confirmLabel="Switch mode"
-        cancelLabel="Cancel"
+        title={t('quiz.switchModeTitle')}
+        message={t('quiz.switchModeBody')}
+        confirmLabel={t('quiz.switchModeConfirm')}
+        cancelLabel={t('common.cancel')}
         onConfirm={() => {
           const target = pendingMode;
           setPendingMode(null);
@@ -576,14 +580,10 @@ export default function QuizDetailScreen() {
       {/* Delete Confirmation */}
       <ConfirmSheet
         visible={deleteOpen}
-        title="Delete quiz?"
-        message={
-          deleteError
-            ? deleteError
-            : 'This removes the quiz and all saved attempts. This cannot be undone.'
-        }
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
+        title={t('quiz.deleteQuizTitle')}
+        message={deleteError ? deleteError : t('quiz.deleteQuizBody')}
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
         destructive
         loading={deleting}
         onConfirm={handleConfirmDelete}

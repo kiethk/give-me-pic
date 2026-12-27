@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useI18n } from '../../context/I18nContext';
 import { colors, fontFamilies, radii, spacing } from '../../theme/tokens';
 import { getAuthImageHeaders } from '../../lib/auth-headers';
 import { getRuntimeApiBaseUrl } from '../../lib/runtime-env';
@@ -36,6 +37,7 @@ export function HeaderBar({
   rightAccessory,
 }: HeaderBarProps) {
   const insets = useSafeAreaInsets();
+  const { t } = useI18n();
   const apiBaseUrl = getRuntimeApiBaseUrl();
   const avatarUri = user?.avatarUrl
     ? user.avatarUrl.startsWith('/') && apiBaseUrl
@@ -60,7 +62,7 @@ export function HeaderBar({
           {!hideAccountAvatar ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Open profile"
+              accessibilityLabel={t('nav.openProfile')}
               hitSlop={6}
               onPress={onPressAccount}
               style={({ pressed }) => [

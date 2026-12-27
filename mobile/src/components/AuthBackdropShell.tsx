@@ -12,7 +12,9 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useI18n } from '../context/I18nContext';
 import { colors, fontFamilies, radii, shadows, spacing } from '../theme/tokens';
+import { LanguageToggleChip } from './LanguagePickerSheet';
 
 const LOGIN_BG = require('../../assets/login-background.jpg');
 const APP_ICON = require('../../assets/icon.png');
@@ -23,6 +25,7 @@ export interface AuthBackdropShellProps {
 
 export function AuthBackdropShell({ children }: AuthBackdropShellProps) {
   const insets = useSafeAreaInsets();
+  const { t } = useI18n();
   const { width } = useWindowDimensions();
   const isWide = width >= 768;
 
@@ -48,7 +51,7 @@ export function AuthBackdropShell({ children }: AuthBackdropShellProps) {
               styles.scrollContent,
               isWide && styles.scrollContentWide,
               {
-                paddingTop: Math.max(insets.top + 24, 36),
+                paddingTop: Math.max(insets.top + 64, 76),
                 paddingBottom: Math.max(insets.bottom + 24, 36),
               },
             ]}
@@ -63,17 +66,17 @@ export function AuthBackdropShell({ children }: AuthBackdropShellProps) {
 
                   <View style={styles.heroCopy}>
                     <Text style={styles.heroTitle}>
-                      Your notes,{'\n'}
-                      <Text style={styles.heroTitleAccent}>in the right place.</Text>
+                      {t('auth.heroTitleLine1')}{'\n'}
+                      <Text style={styles.heroTitleAccent}>{t('auth.heroTitleAccent')}</Text>
                     </Text>
                     <Text style={styles.heroSub}>
-                      Capture whiteboards and slides in class. Transcribe with OCR and chat with your notes instantly.
+                      {t('auth.heroSubtitle')}
                     </Text>
                   </View>
 
                   <View style={styles.heroFooter}>
                     <Text style={styles.heroFooterText}>
-                      Private & encrypted study workspace
+                      {t('auth.heroFooter')}
                     </Text>
                   </View>
                 </View>
@@ -96,6 +99,19 @@ export function AuthBackdropShell({ children }: AuthBackdropShellProps) {
             )}
           </ScrollView>
         </KeyboardAvoidingView>
+
+        <View
+          pointerEvents="box-none"
+          style={[
+            styles.languageToggleWrap,
+            {
+              top: Math.max(insets.top + 10, 16),
+              right: Math.max(insets.right + 16, 20),
+            },
+          ]}
+        >
+          <LanguageToggleChip variant="dark" />
+        </View>
       </ImageBackground>
     </View>
   );
@@ -240,5 +256,9 @@ const styles = StyleSheet.create({
     paddingVertical: 24,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.6)',
+  },
+  languageToggleWrap: {
+    position: 'absolute',
+    zIndex: 10,
   },
 });

@@ -1,10 +1,16 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { FileText, FolderInput, MoreHorizontal, RotateCw, Trash2 } from 'lucide-react-native';
+import { useI18n } from '../context/I18nContext';
 import { apiClient } from '../lib/api-client';
 import { getAuthImageHeaders } from '../lib/auth-headers';
-import { formatBytes, formatRelativeTime } from '../lib/format-time';
-import { getMediaStatusBadge, isDocumentMedia } from '../lib/media-filters';
+import { formatBytes } from '../lib/format-time';
+import { formatRelativeTimeLocalized } from '../lib/i18n-format';
+import {
+  getMediaStatusBadge,
+  isDocumentMedia,
+  type MediaStatusBadge,
+} from '../lib/media-filters';
 import { colors, fontFamilies, radii, spacing } from '../theme/tokens';
 import type { MediaItem } from '../types/api';
 import {
@@ -32,19 +38,32 @@ export function MediaRowCard({
   item,
   apiBaseUrl,
   accessToken,
-  moveLabel = 'Move to subject',
+  moveLabel,
   onPress,
   onMove,
   onRetry,
   onDelete,
   retrying = false,
 }: MediaRowCardProps) {
+  const { t, bcp47 } = useI18n();
   const isDoc = isDocumentMedia(item);
   const badge = getMediaStatusBadge(item.ocrStatus, item.embeddingStatus);
+  const resolvedMoveLabel = moveLabel ?? t('media.moveToSubject');
   const resolvedImageUri = !isDoc && item.url ? apiClient.resolveUrl(item.url) : null;
   const imageHeaders = resolvedImageUri
     ? getAuthImageHeaders(resolvedImageUri, apiBaseUrl, accessToken)
     : undefined;
+
+  const getBadgeLabel = (label: MediaStatusBadge['label']): string => {
+    switch (label) {
+      case 'Failed':
+        return t('media.statusFailed');
+      case 'Processing':
+        return t('media.statusProcessing');
+      case 'Pending':
+        return t('media.statusPending');
+    }
+  };
 
   const [actionsOpen, setActionsOpen] = useState(false);
 
@@ -53,14 +72,14 @@ export function MediaRowCard({
   const sheetOptions: ActionSheetOption[] = [];
   if (onMove) {
     sheetOptions.push({
-      label: moveLabel,
+      label: resolvedMoveLabel,
       icon: <FolderInput size={18} color={colors.primary} strokeWidth={1.75} />,
       onPress: () => onMove(item),
     });
   }
   if (onDelete) {
     sheetOptions.push({
-      label: 'Delete file',
+      label: t('media.deleteFile'),
       icon: <Trash2 size={18} color={colors.danger} strokeWidth={1.75} />,
       destructive: true,
       onPress: () => onDelete(item),
@@ -97,7 +116,9 @@ export function MediaRowCard({
               <Text numberOfLines={1} style={styles.fileName}>
                 {item.fileName}
               </Text>
-              {badge ? <Badge label={badge.label} variant={badge.variant} dot /> : null}
+              {badge ? (
+                <Badge label={getBadgeLabel(badge.label)} variant={badge.variant} dot />
+              ) : null}
             </View>
 
             {item.caption ? (
@@ -111,10 +132,15 @@ export function MediaRowCard({
               <View style={styles.subMetaRight}>
                 {isDoc && item.totalPageCount ? (
                   <Text style={styles.monoMeta}>
-                    {item.processedPageCount ?? item.totalPageCount}/{item.totalPageCount}p
+                    {t('media.pagesProgress', {
+                      processed: item.processedPageCount ?? item.totalPageCount,
+                      total: item.totalPageCount,
+                    })}
                   </Text>
                 ) : null}
-                <Text style={styles.monoDate}>{formatRelativeTime(item.createdAt)}</Text>
+                <Text style={styles.monoDate}>
+                  {formatRelativeTimeLocalized(item.createdAt, t, bcp47)}
+                </Text>
               </View>
             </View>
 
@@ -129,7 +155,7 @@ export function MediaRowCard({
         {hasOverflowActions ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Actions for ${item.fileName}`}
+            accessibilityLabel={t('media.actionsFor', { name: item.fileName })}
             hitSlop={10}
             onPress={() => setActionsOpen(true)}
             style={({ pressed }) => [styles.moreBtn, pressed && styles.pressed]}
@@ -142,7 +168,7 @@ export function MediaRowCard({
       {badge?.label === 'Failed' && onRetry ? (
         <View style={styles.retryStrip}>
           <Button
-            label="Retry processing"
+            label={t('media.retryProcessing')}
             size="sm"
             variant="secondary"
             loading={retrying}

@@ -1,4 +1,5 @@
 import { apiFetch } from './api-client';
+import type { UiLocale } from './i18n-engine';
 import type { AuthResponse, MessageResponse, UserProfile } from '../types/api';
 
 export function loginRequest(email: string, password: string): Promise<AuthResponse> {
@@ -59,5 +60,12 @@ export function logoutRequest(refreshToken: string | null): Promise<void> {
     method: 'POST',
     skipAuth: true,
     body: refreshToken ? { refreshToken } : undefined,
+  });
+}
+
+export function updateLanguageRequest(language: UiLocale): Promise<UserProfile> {
+  return apiFetch<UserProfile>('/api/auth/language', {
+    method: 'PATCH',
+    body: { language },
   });
 }

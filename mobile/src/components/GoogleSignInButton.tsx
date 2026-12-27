@@ -10,6 +10,7 @@ import {
 import * as Haptics from 'expo-haptics';
 import Svg, { Path } from 'react-native-svg';
 import { useAuth } from '../context/AuthContext';
+import { useI18n } from '../context/I18nContext';
 import { colors, fontFamilies, radii } from '../theme/tokens';
 
 interface GoogleGsiWindow extends Window {
@@ -74,23 +75,27 @@ export function GoogleSignInButton({
   disabled = false,
 }: GoogleSignInButtonProps) {
   const { loginWithGoogle } = useAuth();
+  const { t } = useI18n();
   const [loading, setLoading] = useState(false);
   const [gsiReady, setGsiReady] = useState(false);
   const webOverlayRef = useRef<React.ComponentRef<typeof View> | null>(null);
 
   const webClientId = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID?.trim() ?? '';
 
+  const tRef = useRef(t);
+  tRef.current = t;
+
   const handleCredential = useCallback(
     async (response: { credential?: string }) => {
       if (!response.credential) {
-        onError?.('Did not receive an authentication token from Google.');
+        onError?.(tRef.current('auth.googleNoToken'));
         return;
       }
       setLoading(true);
       try {
         await loginWithGoogle(response.credential);
       } catch (err) {
-        onError?.(err instanceof Error ? err.message : 'Google Sign-In failed.');
+        onError?.(err instanceof Error ? err.message : tRef.current('auth.googleFailed'));
       } finally {
         setLoading(false);
       }
@@ -132,7 +137,7 @@ export function GoogleSignInButton({
     script.async = true;
     script.defer = true;
     script.onload = () => setGsiReady(true);
-    script.onerror = () => onErrorRef.current?.('Could not load Google Identity Services.');
+    script.onerror = () => onErrorRef.current?.(tRef.current('auth.googleLoadFailed'));
     document.head.appendChild(script);
   }, [webClientId]);
 
@@ -173,20 +178,16 @@ export function GoogleSignInButton({
   const handleFallbackPress = () => {
     if (Platform.OS !== 'web') {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-      onError?.(
-        'Native Google Sign-In requires a standalone build (EAS). In Expo Go preview, sign in with email & password (set a password once in Web Profile if you joined with Google).',
-      );
+      onError?.(t('auth.googleNativeBuildRequired'));
       return;
     }
 
     if (!webClientId) {
-      onError?.(
-        'Set EXPO_PUBLIC_GOOGLE_CLIENT_ID in mobile/.env (and allow http://localhost:8081 in Google Cloud Console) to enable Google Sign-In on Web preview.',
-      );
+      onError?.(t('auth.googleWebClientIdMissing'));
       return;
     }
 
-    onError?.('Google Sign-In is still initializing. Please try again in a moment.');
+    onError?.(t('auth.googleInitializing'));
   };
 
   const hasLiveWebOverlay = Platform.OS === 'web' && Boolean(webClientId) && gsiReady && !loading;
@@ -195,7 +196,7 @@ export function GoogleSignInButton({
     <View style={styles.wrapper}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Continue with Google"
+        accessibilityLabel={t('auth.googleButton')}
         disabled={disabled || loading}
         android_ripple={{ color: 'rgba(17, 28, 45, 0.06)' }}
         onPress={handleFallbackPress}
@@ -208,12 +209,12 @@ export function GoogleSignInButton({
         {loading ? (
           <>
             <ActivityIndicator size="small" color={colors.primary} />
-            <Text style={styles.label}>Connecting...</Text>
+            <Text style={styles.label}>{t('auth.googleLoading')}</Text>
           </>
         ) : (
           <>
             <GoogleLogoSvg />
-            <Text style={styles.label}>Continue with Google</Text>
+            <Text style={styles.label}>{t('auth.googleButton')}</Text>
           </>
         )}
       </Pressable>

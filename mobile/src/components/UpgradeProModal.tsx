@@ -22,6 +22,7 @@ import {
   ExternalLink,
   RefreshCw,
 } from 'lucide-react-native';
+import { useI18n } from '../context/I18nContext';
 import { createBillingOrder, getBillingOrderStatus } from '../lib/billing-api';
 import {
   BILLING_PLAN_OPTIONS,
@@ -34,6 +35,7 @@ import {
   isTerminalOrderStatus,
   shouldAllowManualOrderSync,
 } from '../lib/billing-helpers';
+import type { TranslateFn, TranslationKey } from '../lib/i18n';
 import { colors, fontFamilies, radii, spacing } from '../theme/tokens';
 import type { BillingOrder, BillingPlanCode, BillingSummary } from '../types/api';
 import { Badge, BottomSheet, Button } from './ui';
@@ -57,43 +59,67 @@ function formatCount(value: number): string {
   return String(safe).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
+function formatLocalizedExpiryDate(iso: string | null | undefined, bcp47: string): string | null {
+  if (!iso) {
+    return null;
+  }
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) {
+    return null;
+  }
+  try {
+    return new Intl.DateTimeFormat(bcp47, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC',
+    }).format(new Date(ms));
+  } catch {
+    return formatExpiryDate(iso);
+  }
+}
+
+function getLocalizedPlanLabel(code: BillingPlanCode, t: TranslateFn): string {
+  return code === 'pro_yearly' ? t('billing.proYearlyLabel') : t('billing.proMonthlyLabel');
+}
+
 const LIMIT_COMPARISON_ROWS: ReadonlyArray<{
-  label: string;
+  labelKey: TranslationKey;
   freeValue: string;
   proValue: string;
 }> = [
   {
-    label: 'Photos / month',
+    labelKey: 'billing.limitPhotosPerMonth',
     freeValue: String(FREE_TIER_LIMITS.photos),
     proValue: String(PRO_TIER_LIMITS.photos),
   },
   {
-    label: 'Documents / month',
+    labelKey: 'billing.limitDocsPerMonth',
     freeValue: String(FREE_TIER_LIMITS.documents),
     proValue: String(PRO_TIER_LIMITS.documents),
   },
   {
-    label: 'AI questions / month',
+    labelKey: 'billing.limitQuestionsPerMonth',
     freeValue: String(FREE_TIER_LIMITS.questions),
     proValue: String(PRO_TIER_LIMITS.questions),
   },
   {
-    label: 'Study Studio / month',
+    labelKey: 'billing.limitStudioPerMonth',
     freeValue: String(FREE_TIER_LIMITS.studioGenerations),
     proValue: String(PRO_TIER_LIMITS.studioGenerations),
   },
   {
-    label: 'PDF pages / doc',
+    labelKey: 'billing.limitPdfPagesPerDoc',
     freeValue: String(FREE_TIER_LIMITS.maxDocumentPages),
     proValue: String(PRO_TIER_LIMITS.maxDocumentPages),
   },
   {
-    label: 'DOCX words / doc',
+    labelKey: 'billing.limitDocxWordsPerDoc',
     freeValue: formatCount(FREE_TIER_LIMITS.maxDocxWords),
     proValue: formatCount(PRO_TIER_LIMITS.maxDocxWords),
   },
   {
-    label: 'Storage',
+    labelKey: 'billing.storageMeter',
     freeValue: formatStorageBytes(FREE_TIER_LIMITS.storageQuotaBytes),
     proValue: formatStorageBytes(PRO_TIER_LIMITS.storageQuotaBytes),
   },
@@ -110,6 +136,10 @@ export function UpgradeProModal({
   onClose,
   onUpgraded,
 }: UpgradeProModalProps) {
+  const { bcp47, t } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
+
   const [step, setStep] = useState<ModalStep>('select');
   const [selectedPlan, setSelectedPlan] = useState<BillingPlanCode>('pro_monthly');
   const [order, setOrder] = useState<BillingOrder | null>(null);
@@ -259,7 +289,7 @@ export function UpgradeProModal({
           setLocalExpired(true);
         } else if (showSpinner) {
           setErrorMessage(
-            err instanceof Error ? err.message : 'Could not check payment status.',
+            err instanceof Error ? err.message : tRef.current('billing.statusCheckFailed'),
           );
         }
       } finally {
@@ -388,7 +418,7 @@ export function UpgradeProModal({
         return;
       }
       setErrorMessage(
-        err instanceof Error ? err.message : 'Unable to create VietQR payment order.',
+        err instanceof Error ? err.message : tRef.current('billing.createOrderFailed'),
       );
     } finally {
       if (isMountedRef.current && createOrderReqIdRef.current === reqId) {
@@ -411,7 +441,7 @@ export function UpgradeProModal({
     const checkoutUrl = activeOrder?.checkoutUrl?.trim() ?? '';
     if (!activeOrder || !checkoutUrl) return;
     if (!/^https?:\/\//i.test(checkoutUrl)) {
-      setErrorMessage('Invalid checkout link.');
+      setErrorMessage(tRef.current('billing.invalidCheckoutLink'));
       return;
     }
     setErrorMessage(null);
@@ -431,7 +461,7 @@ export function UpgradeProModal({
     } catch (err) {
       if (!isMountedRef.current || !visibleRef.current) return;
       setErrorMessage(
-        err instanceof Error ? err.message : 'Unable to open browser checkout link.',
+        err instanceof Error ? err.message : tRef.current('billing.openCheckoutFailed'),
       );
     } finally {
       if (isMountedRef.current) {
@@ -458,13 +488,14 @@ export function UpgradeProModal({
   };
 
   const isAlreadyPro = summary?.tier?.toLowerCase() === 'pro';
-  const activeExpiryLabel = formatExpiryDate(summary?.expiresAt);
+  const activeExpiryLabel = formatLocalizedExpiryDate(summary?.expiresAt, bcp47);
   const selectedPlanOption =
     BILLING_PLAN_OPTIONS.find((option) => option.code === selectedPlan) ??
     BILLING_PLAN_OPTIONS[0];
   const orderPlanOption =
     BILLING_PLAN_OPTIONS.find((option) => option.code === order?.plan) ??
     selectedPlanOption;
+  const orderPlanLabel = getLocalizedPlanLabel(orderPlanOption.code, t);
   const normalizedOrderStatus = order?.status?.trim().toLowerCase() ?? '';
   const isOrderStopped =
     normalizedOrderStatus === 'cancelled' ||
@@ -474,12 +505,12 @@ export function UpgradeProModal({
 
   const sheetTitle =
     step === 'success'
-      ? 'Pro Unlocked'
+      ? t('billing.proUnlockedTitle')
       : step === 'qr'
-        ? 'Scan VietQR to Pay'
+        ? t('billing.scanVietQrTitle')
         : isAlreadyPro
-          ? 'Renew / Extend Pro'
-          : 'Upgrade to Pro';
+          ? t('billing.renewExtendPro')
+          : t('billing.title');
 
   return (
     <BottomSheet visible={visible} onClose={onClose} scrollable title={sheetTitle}>
@@ -496,11 +527,11 @@ export function UpgradeProModal({
             <View style={styles.proActiveBanner}>
               <Crown size={16} color={colors.primary} strokeWidth={1.75} />
               <View style={styles.proActiveCopy}>
-                <Text style={styles.proActiveTitle}>Pro plan active</Text>
+                <Text style={styles.proActiveTitle}>{t('billing.proPlanActiveTitle')}</Text>
                 <Text style={styles.proActiveSub}>
                   {activeExpiryLabel
-                    ? `Valid until ${activeExpiryLabel}`
-                    : 'Renewing extends your current expiry date.'}
+                    ? t('billing.activeUntil', { date: activeExpiryLabel })
+                    : t('billing.proRenewExtendHint')}
                 </Text>
               </View>
             </View>
@@ -515,7 +546,9 @@ export function UpgradeProModal({
           <View style={styles.planGrid}>
             {BILLING_PLAN_OPTIONS.map((option) => {
               const isSelected = selectedPlan === option.code;
-              const shortLabel = option.code === 'pro_yearly' ? 'Yearly' : 'Monthly';
+              const shortLabel =
+                option.code === 'pro_yearly' ? t('billing.yearly') : t('billing.monthly');
+              const badgeLabel = option.code === 'pro_yearly' ? t('billing.save17') : null;
               return (
                 <Pressable
                   key={option.code}
@@ -537,13 +570,15 @@ export function UpgradeProModal({
                     >
                       {shortLabel}
                     </Text>
-                    {option.badge ? (
-                      <Badge label={option.badge} variant="success" />
+                    {badgeLabel ? (
+                      <Badge label={badgeLabel} variant="success" />
                     ) : null}
                   </View>
                   <Text style={styles.planPrice}>{formatVnd(option.amountVnd)}</Text>
                   <Text style={styles.planPeriod}>
-                    {option.code === 'pro_yearly' ? 'per year' : 'per month'}
+                    {option.code === 'pro_yearly'
+                      ? t('billing.perYearLabel')
+                      : t('billing.perMonthLabel')}
                   </Text>
                 </Pressable>
               );
@@ -552,19 +587,19 @@ export function UpgradeProModal({
 
           <View style={styles.compareCard}>
             <View style={styles.compareHeader}>
-              <Text style={styles.compareColLabel}>Monthly limit</Text>
-              <Text style={styles.compareColFree}>Free</Text>
-              <Text style={styles.compareColPro}>Pro</Text>
+              <Text style={styles.compareColLabel}>{t('billing.compareColLimit')}</Text>
+              <Text style={styles.compareColFree}>{t('billing.freePlan')}</Text>
+              <Text style={styles.compareColPro}>{t('billing.proPlan')}</Text>
             </View>
             {LIMIT_COMPARISON_ROWS.map((row, index) => (
               <View
-                key={row.label}
+                key={row.labelKey}
                 style={[
                   styles.compareRow,
                   index === LIMIT_COMPARISON_ROWS.length - 1 && styles.compareRowLast,
                 ]}
               >
-                <Text style={styles.compareLabel}>{row.label}</Text>
+                <Text style={styles.compareLabel}>{t(row.labelKey)}</Text>
                 <Text style={styles.compareFreeValue}>{row.freeValue}</Text>
                 <Text style={styles.compareProValue}>{row.proValue}</Text>
               </View>
@@ -572,7 +607,7 @@ export function UpgradeProModal({
           </View>
 
           <Button
-            label={creatingOrder ? 'Creating VietQR...' : 'Pay with VietQR'}
+            label={creatingOrder ? t('billing.creatingVietQr') : t('billing.payWithVietQr')}
             size="lg"
             fullWidth
             loading={creatingOrder}
@@ -580,7 +615,7 @@ export function UpgradeProModal({
           />
 
           <Text style={styles.footnote}>
-            One-time VietQR transfer via PayOS. No automatic recurring charges.
+            {t('billing.vietQrFootnote')}
           </Text>
         </View>
       ) : null}
@@ -600,22 +635,22 @@ export function UpgradeProModal({
               </View>
               <Text style={styles.expiredTitle}>
                 {normalizedOrderStatus === 'cancelled'
-                  ? 'Payment cancelled'
-                  : 'Payment expired'}
+                  ? t('billing.orderCancelled')
+                  : t('billing.orderExpiredTitle')}
               </Text>
               <Text style={styles.expiredBody}>
-                No charge was confirmed for order #{order.orderCode}. Generate a fresh VietQR code to continue.
+                {t('billing.orderStoppedBody', { orderCode: order.orderCode })}
               </Text>
               <View style={styles.expiredActions}>
                 <Button
-                  label="Generate new VietQR"
+                  label={t('billing.generateNewVietQr')}
                   size="lg"
                   fullWidth
                   loading={creatingOrder}
                   onPress={() => void handleCreateOrder(order.plan)}
                 />
                 <Button
-                  label="Change plan"
+                  label={t('billing.changePlan')}
                   variant="outline"
                   fullWidth
                   disabled={creatingOrder}
@@ -638,7 +673,7 @@ export function UpgradeProModal({
                   <View style={styles.qrFallback}>
                     <AlertTriangle size={24} color={colors.warning} strokeWidth={1.75} />
                     <Text style={styles.qrFallbackText}>
-                      QR preview unavailable. Use Pay in Browser or copy the checkout link below.
+                      {t('billing.qrUnavailable')}
                     </Text>
                   </View>
                 )}
@@ -646,17 +681,19 @@ export function UpgradeProModal({
 
               <View style={styles.orderSummaryCard}>
                 <View style={styles.orderRow}>
-                  <Text style={styles.orderMetaLabel}>Amount ({orderPlanOption.label})</Text>
+                  <Text style={styles.orderMetaLabel}>
+                    {t('billing.amountWithPlan', { plan: orderPlanLabel })}
+                  </Text>
                   <Text style={styles.orderAmount}>{formatVnd(order.amountVnd)}</Text>
                 </View>
                 <View style={styles.orderRow}>
-                  <Text style={styles.orderMetaLabel}>Order code</Text>
+                  <Text style={styles.orderMetaLabel}>{t('billing.orderCodeLabel')}</Text>
                   <Text style={styles.orderCodeMono}>#{order.orderCode}</Text>
                 </View>
                 <View style={styles.expiryHintRow}>
                   <Clock size={14} color={colors.inkMuted} strokeWidth={1.75} />
                   <Text style={styles.expiryHintText}>
-                    15-minute payment window. Keep transfer memo unchanged.
+                    {t('billing.paymentWindowHint')}
                   </Text>
                 </View>
               </View>
@@ -664,13 +701,13 @@ export function UpgradeProModal({
               <View style={styles.waitingPill}>
                 <ActivityIndicator size="small" color={colors.primary} />
                 <Text style={styles.waitingText}>
-                  Waiting for payment confirmation...
+                  {t('billing.waitingPayment')}
                 </Text>
               </View>
 
               {order.checkoutUrl?.trim() ? (
                 <Button
-                  label="Pay in Browser"
+                  label={t('billing.payInBrowser')}
                   variant="primary"
                   size="lg"
                   fullWidth
@@ -683,7 +720,7 @@ export function UpgradeProModal({
               <View style={styles.copyGrid}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Copy order code"
+                  accessibilityLabel={t('billing.copyOrderCodeAria')}
                   onPress={() => void handleCopy('orderCode', String(order.orderCode))}
                   style={({ pressed }) => [
                     styles.copyChip,
@@ -701,14 +738,16 @@ export function UpgradeProModal({
                       copiedField === 'orderCode' && styles.copyChipTextSuccess,
                     ]}
                   >
-                    {copiedField === 'orderCode' ? 'Copied' : 'Order code'}
+                    {copiedField === 'orderCode'
+                      ? t('common.copied')
+                      : t('billing.copyOrderCode')}
                   </Text>
                 </Pressable>
 
                 {order.checkoutUrl?.trim() ? (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Copy checkout link"
+                    accessibilityLabel={t('billing.copyCheckoutLinkAria')}
                     onPress={() => void handleCopy('checkoutUrl', order.checkoutUrl)}
                     style={({ pressed }) => [
                       styles.copyChip,
@@ -726,7 +765,9 @@ export function UpgradeProModal({
                         copiedField === 'checkoutUrl' && styles.copyChipTextSuccess,
                       ]}
                     >
-                      {copiedField === 'checkoutUrl' ? 'Copied' : 'Checkout link'}
+                      {copiedField === 'checkoutUrl'
+                        ? t('common.copied')
+                        : t('billing.copyCheckoutLink')}
                     </Text>
                   </Pressable>
                 ) : null}
@@ -734,7 +775,7 @@ export function UpgradeProModal({
                 {order.qrCode?.trim() ? (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Copy VietQR payload"
+                    accessibilityLabel={t('billing.copyQrPayloadAria')}
                     onPress={() => void handleCopy('qrCode', order.qrCode)}
                     style={({ pressed }) => [
                       styles.copyChip,
@@ -752,7 +793,9 @@ export function UpgradeProModal({
                         copiedField === 'qrCode' && styles.copyChipTextSuccess,
                       ]}
                     >
-                      {copiedField === 'qrCode' ? 'Copied' : 'VietQR payload'}
+                      {copiedField === 'qrCode'
+                        ? t('common.copied')
+                        : t('billing.copyQrPayload')}
                     </Text>
                   </Pressable>
                 ) : null}
@@ -760,7 +803,7 @@ export function UpgradeProModal({
 
               <View style={styles.qrFooterActions}>
                 <Button
-                  label="Check status"
+                  label={t('billing.checkStatus')}
                   variant="outline"
                   loading={checkingStatus}
                   icon={<RefreshCw size={15} color={colors.ink} strokeWidth={1.75} />}
@@ -773,7 +816,7 @@ export function UpgradeProModal({
                   style={styles.qrFooterBtn}
                 />
                 <Button
-                  label="Change plan"
+                  label={t('billing.changePlan')}
                   variant="ghost"
                   onPress={handleChangePlan}
                   style={styles.qrFooterBtn}
@@ -789,11 +832,11 @@ export function UpgradeProModal({
           <View style={styles.successIconTile}>
             <CheckCircle2 size={34} color={colors.success} strokeWidth={1.75} />
           </View>
-          <Text style={styles.successTitle}>Pro unlocked!</Text>
+          <Text style={styles.successTitle}>{t('billing.proUnlockedExclamation')}</Text>
           <Text style={styles.successBody}>
-            {`${orderPlanOption.label} is now active. Enjoy expanded uploads, full documents, and higher AI Study Studio limits.`}
+            {t('billing.proUnlockedBody', { plan: orderPlanLabel })}
           </Text>
-          <Button label="Done" size="lg" fullWidth onPress={onClose} />
+          <Button label={t('common.done')} size="lg" fullWidth onPress={onClose} />
         </View>
       ) : null}
     </BottomSheet>

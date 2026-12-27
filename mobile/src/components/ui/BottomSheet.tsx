@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X } from 'lucide-react-native';
+import { useI18n } from '../../context/I18nContext';
 import { colors, fontFamilies, radii, shadows, spacing } from '../../theme/tokens';
 
 export interface BottomSheetProps {
@@ -31,6 +32,7 @@ export function BottomSheet({
   scrollable = false,
 }: BottomSheetProps) {
   const insets = useSafeAreaInsets();
+  const { t } = useI18n();
 
   return (
     <Modal
@@ -45,7 +47,7 @@ export function BottomSheet({
         style={styles.root}
       >
         <Pressable
-          accessibilityLabel="Close sheet"
+          accessibilityLabel={t('common.closeSheet')}
           onPress={onClose}
           style={styles.scrim}
         />
@@ -67,7 +69,7 @@ export function BottomSheet({
               </View>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Close"
+                accessibilityLabel={t('common.close')}
                 onPress={onClose}
                 style={({ pressed }) => [
                   styles.closeBtn,

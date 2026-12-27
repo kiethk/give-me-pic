@@ -46,6 +46,7 @@ import {
 } from '../../src/components/ui';
 import { useAuth } from '../../src/context/AuthContext';
 import { useBilling } from '../../src/context/BillingContext';
+import { useI18n } from '../../src/context/I18nContext';
 import { ApiError, QuotaExceededError, apiClient } from '../../src/lib/api-client';
 import { getAuthImageHeaders } from '../../src/lib/auth-headers';
 import {
@@ -64,12 +65,6 @@ import type {
   ChatSession,
   Subject,
 } from '../../src/types/api';
-
-const STARTER_PROMPTS = [
-  'Summarize key formulas from my notes',
-  'Explain the main concepts step by step',
-  'Create 5 quick exam review questions',
-] as const;
 
 const RESYNC_MAX_ATTEMPTS = 6;
 const RESYNC_INTERVAL_MS = 2500;
@@ -118,6 +113,16 @@ export default function ChatScreen() {
   const insets = useSafeAreaInsets();
   const { user, apiBaseUrl, accessToken } = useAuth();
   const { openUpgradeModal, refreshBilling } = useBilling();
+  const { t } = useI18n();
+
+  const starterPrompts = useMemo(
+    () => [
+      t('chat.starterPromptFormulas'),
+      t('chat.starterPromptConcepts'),
+      t('chat.starterPromptQuestions'),
+    ],
+    [t],
+  );
 
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [sessions, setSessions] = useState<ChatSession[]>([]);
@@ -354,7 +359,7 @@ export default function ChatScreen() {
                   errorText:
                     msg.content.trim().length > 0
                       ? null
-                      : 'Connection interrupted while in background. Tap Retry to try again.',
+                      : t('chat.backgroundInterruptedError'),
                 }
               : msg,
           ),
@@ -363,7 +368,7 @@ export default function ChatScreen() {
         recovery.resyncRunning = false;
       }
     },
-    [clearResyncTimer, refreshSessionsVersioned],
+    [clearResyncTimer, refreshSessionsVersioned, t],
   );
 
   useEffect(() => {
@@ -423,7 +428,7 @@ export default function ChatScreen() {
         setSessionLoadError(
           err instanceof Error && err.message
             ? err.message
-            : 'Unable to load conversation.',
+            : t('chat.loadConversationFailed'),
         );
       } finally {
         if (isMountedRef.current && activeRequestIdRef.current === requestId) {
@@ -431,7 +436,7 @@ export default function ChatScreen() {
         }
       }
     },
-    [cancelActiveWork],
+    [cancelActiveWork, t],
   );
 
   const handleRenameSession = useCallback(
@@ -480,7 +485,7 @@ export default function ChatScreen() {
     if (!currentSessionId) return;
     const trimmed = renameDraft.trim();
     if (!trimmed) {
-      setRenameError('Please enter a conversation title.');
+      setRenameError(t('chat.renameRequired'));
       return;
     }
 
@@ -496,14 +501,14 @@ export default function ChatScreen() {
       setRenameError(
         err instanceof Error && err.message
           ? err.message
-          : 'Could not rename conversation.',
+          : t('chat.renameFailed'),
       );
     } finally {
       if (isMountedRef.current) {
         setRenaming(false);
       }
     }
-  }, [currentSessionId, handleRenameSession, renameDraft]);
+  }, [currentSessionId, handleRenameSession, renameDraft, t]);
 
   const handleStopGenerating = useCallback(() => {
     activeRequestIdRef.current += 1;
@@ -521,13 +526,13 @@ export default function ChatScreen() {
         return {
           ...msg,
           streaming: false,
-          content: hasContent ? msg.content : '(Generation stopped)',
+          content: hasContent ? msg.content : t('chat.generationStopped'),
         };
       }),
     );
 
     void refreshSessionsVersioned();
-  }, [clearResyncTimer, refreshSessionsVersioned]);
+  }, [clearResyncTimer, refreshSessionsVersioned, t]);
 
   const sendQuestion = useCallback(
     async (rawQuestion: string, options?: { clearDraft?: boolean; removePairIds?: string[] }) => {
@@ -682,7 +687,7 @@ export default function ChatScreen() {
                     ? {
                         ...msg,
                         streaming: false,
-                        errorText: message || 'Unable to generate an answer.',
+                        errorText: message || t('chat.generateAnswerFailed'),
                       }
                     : msg,
                 ),
@@ -718,7 +723,7 @@ export default function ChatScreen() {
               return {
                 ...msg,
                 streaming: false,
-                errorText: 'The response ended unexpectedly. Tap Retry to try again.',
+                errorText: t('chat.streamUnexpectedEnd'),
               };
             }
             return { ...msg, streaming: false };
@@ -741,7 +746,7 @@ export default function ChatScreen() {
           );
           setDraft(trimmed);
           openUpgradeModal(
-            err.message || 'You have reached your monthly question limit.',
+            err.message || t('chat.monthlyQuestionLimit'),
           );
           return;
         }
@@ -765,7 +770,7 @@ export default function ChatScreen() {
             ? err.message
             : err instanceof Error && err.message
               ? err.message
-              : 'Unable to get an answer. Check your connection and try again.';
+              : t('chat.answerNetworkError');
 
         setMessages((prev) =>
           prev.map((msg) =>
@@ -788,6 +793,7 @@ export default function ChatScreen() {
       runForegroundResync,
       selectedSubjectId,
       sessions,
+      t,
     ],
   );
 
@@ -843,8 +849,8 @@ export default function ChatScreen() {
   }, []);
 
   const isScopeEditable = messages.length === 0 && !currentSessionId;
-  const scopeLabel = activeSubject ? activeSubject.name : 'All subjects';
-  const sessionTitle = activeSession?.title?.trim() || 'New conversation';
+  const scopeLabel = activeSubject ? activeSubject.name : t('chat.scopeAll');
+  const sessionTitle = activeSession?.title?.trim() || t('chat.newConversation');
   const canSend = draft.trim().length > 0 && !isStreaming && !loadingSession;
 
   const renderMessageItem = useCallback(
@@ -875,7 +881,7 @@ export default function ChatScreen() {
             {isThinking ? (
               <View style={styles.thinkingRow}>
                 <ActivityIndicator size="small" color={colors.primary} />
-                <Text style={styles.thinkingText}>Thinking...</Text>
+                <Text style={styles.thinkingText}>{t('chat.thinking')}</Text>
               </View>
             ) : item.content.length > 0 ? (
               <MathMarkdownView content={item.content} streaming={isStreamingThisMsg} />
@@ -886,7 +892,7 @@ export default function ChatScreen() {
                 <Text style={styles.errorBoxText}>{item.errorText}</Text>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Retry question"
+                  accessibilityLabel={t('chat.retryQuestionAria')}
                   disabled={isStreaming}
                   onPress={() => handleRetryMessage(index, item)}
                   style={({ pressed }) => [
@@ -896,7 +902,7 @@ export default function ChatScreen() {
                   ]}
                 >
                   <RotateCw size={14} color={colors.dangerInk} strokeWidth={1.85} />
-                  <Text style={styles.retryBtnText}>Retry</Text>
+                  <Text style={styles.retryBtnText}>{t('common.retry')}</Text>
                 </Pressable>
               </View>
             ) : null}
@@ -905,7 +911,9 @@ export default function ChatScreen() {
               <View style={styles.footerRow}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={isCopied ? 'Copied answer' : 'Copy answer'}
+                  accessibilityLabel={
+                    isCopied ? t('chat.copiedAnswerAria') : t('chat.copyAnswerAria')
+                  }
                   onPress={() => void handleCopyMessage(item.id, item.content)}
                   style={({ pressed }) => [
                     styles.footerPill,
@@ -923,7 +931,7 @@ export default function ChatScreen() {
                       isCopied && styles.copiedText,
                     ]}
                   >
-                    {isCopied ? 'Copied' : 'Copy'}
+                    {isCopied ? t('common.copied') : t('media.copy')}
                   </Text>
                 </Pressable>
 
@@ -931,7 +939,9 @@ export default function ChatScreen() {
                   <Pressable
                     accessibilityRole="button"
                     accessibilityState={{ expanded: sourcesExpanded }}
-                    accessibilityLabel={`Sources (${uniqueCitations.length})`}
+                    accessibilityLabel={t('chat.sourcesCount', {
+                      count: uniqueCitations.length,
+                    })}
                     onPress={() => handleToggleSources(item.id)}
                     style={({ pressed }) => [
                       styles.footerPill,
@@ -945,7 +955,7 @@ export default function ChatScreen() {
                         sourcesExpanded && styles.sourcesPillActiveText,
                       ]}
                     >
-                      {`Sources (${uniqueCitations.length})`}
+                      {t('chat.sourcesCount', { count: uniqueCitations.length })}
                     </Text>
                     {sourcesExpanded ? (
                       <ChevronUp size={14} color={colors.primary} strokeWidth={1.85} />
@@ -983,7 +993,7 @@ export default function ChatScreen() {
                           <Pressable
                             key={`${citation.chunkId}-${citation.mediaId}-${citeIdx}`}
                             accessibilityRole="button"
-                            accessibilityLabel="Preview source photo"
+                            accessibilityLabel={t('chat.previewSourcePhotoAria')}
                             onPress={() => setPreviewCitation(citation)}
                             style={({ pressed }) => [
                               styles.photoSourceTile,
@@ -1019,7 +1029,9 @@ export default function ChatScreen() {
                       <Pressable
                         key={`${citation.chunkId}-${citation.mediaId}-${citeIdx}`}
                         accessibilityRole="button"
-                        accessibilityLabel={`Preview ${citation.fileName || 'source'}`}
+                        accessibilityLabel={t('chat.previewSourceAria', {
+                          name: citation.fileName?.trim() || t('chat.sourceFallback'),
+                        })}
                         onPress={() => setPreviewCitation(citation)}
                         style={({ pressed }) => [
                           styles.sourceCard,
@@ -1054,7 +1066,7 @@ export default function ChatScreen() {
 
                         <View style={styles.sourceMeta}>
                           <Text numberOfLines={1} style={styles.sourceFileName}>
-                            {citation.fileName?.trim() || 'Source document'}
+                            {citation.fileName?.trim() || t('chat.sourceDocument')}
                           </Text>
                         </View>
 
@@ -1062,8 +1074,8 @@ export default function ChatScreen() {
                           <Badge
                             label={
                               sourceType === 'pptx'
-                                ? `Slide ${citation.pageNumber}`
-                                : `Page ${citation.pageNumber}`
+                                ? t('media.slideLabel', { number: citation.pageNumber })
+                                : t('media.pageLabel', { number: citation.pageNumber })
                             }
                             variant="neutral"
                           />
@@ -1087,6 +1099,7 @@ export default function ChatScreen() {
       handleRetryMessage,
       handleToggleSources,
       isStreaming,
+      t,
     ],
   );
 
@@ -1099,7 +1112,7 @@ export default function ChatScreen() {
       <View style={styles.subBar}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Open conversation history"
+          accessibilityLabel={t('chat.openHistoryAria')}
           onPress={() => setHistoryOpen(true)}
           style={({ pressed }) => [
             styles.historyBtn,
@@ -1117,7 +1130,7 @@ export default function ChatScreen() {
           {currentSessionId ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Rename active conversation"
+              accessibilityLabel={t('chat.renameActiveAria')}
               hitSlop={4}
               onPress={handleOpenRenameSheet}
               style={({ pressed }) => [
@@ -1131,7 +1144,7 @@ export default function ChatScreen() {
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="New conversation"
+            accessibilityLabel={t('chat.newConversation')}
             onPress={() => handleStartNewChat(null)}
             style={({ pressed }) => [
               styles.newPillBtn,
@@ -1139,7 +1152,7 @@ export default function ChatScreen() {
             ]}
           >
             <Plus size={14} color={colors.surface} strokeWidth={2.25} />
-            <Text style={styles.newPillText}>New</Text>
+            <Text style={styles.newPillText}>{t('chat.newShort')}</Text>
           </Pressable>
         </View>
       </View>
@@ -1148,7 +1161,7 @@ export default function ChatScreen() {
         {loadingSession ? (
           <View style={styles.centerState}>
             <ActivityIndicator size="small" color={colors.primary} />
-            <Text style={styles.centerStateText}>Loading conversation...</Text>
+            <Text style={styles.centerStateText}>{t('chat.loadingConversation')}</Text>
           </View>
         ) : sessionLoadError && messages.length === 0 ? (
           <View style={styles.centerState}>
@@ -1156,7 +1169,7 @@ export default function ChatScreen() {
               <Text style={styles.errorBoxText}>{sessionLoadError}</Text>
               {activeSession ? (
                 <Button
-                  label="Retry"
+                  label={t('common.retry')}
                   variant="outline"
                   size="sm"
                   onPress={() => void handleSelectSession(activeSession)}
@@ -1173,13 +1186,11 @@ export default function ChatScreen() {
             <View style={styles.emptyIconTile}>
               <Sparkles size={24} color={colors.primary} strokeWidth={1.75} />
             </View>
-            <Text style={styles.emptyTitle}>Ask anything about your notes</Text>
-            <Text style={styles.emptySubtitle}>
-              Get instant explanations, formulas, and source highlights from your uploaded slides and photos.
-            </Text>
+            <Text style={styles.emptyTitle}>{t('chat.emptyTitle')}</Text>
+            <Text style={styles.emptySubtitle}>{t('chat.emptyBody')}</Text>
 
             <View style={styles.starterList}>
-              {STARTER_PROMPTS.map((prompt) => (
+              {starterPrompts.map((prompt) => (
                 <Pressable
                   key={prompt}
                   accessibilityRole="button"
@@ -1218,7 +1229,7 @@ export default function ChatScreen() {
           {isScopeEditable ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Subject scope: ${scopeLabel}. Tap to change.`}
+              accessibilityLabel={t('chat.scopeEditableAria', { scope: scopeLabel })}
               onPress={() => setSubjectPickerOpen(true)}
               style={({ pressed }) => [
                 styles.scopePill,
@@ -1238,7 +1249,7 @@ export default function ChatScreen() {
             </Pressable>
           ) : (
             <View
-              accessibilityLabel={`Subject scope locked to ${scopeLabel}`}
+              accessibilityLabel={t('chat.scopeLockedAria', { scope: scopeLabel })}
               style={[styles.scopePill, styles.scopePillLocked]}
             >
               {activeSubject ? (
@@ -1258,12 +1269,12 @@ export default function ChatScreen() {
             multiline
             value={draft}
             onChangeText={setDraft}
-            placeholder="Ask a question about your notes..."
+            placeholder={t('chat.inputPlaceholder')}
             placeholderTextColor={colors.placeholder}
             selectionColor={colors.primary}
             editable={!loadingSession}
             textAlignVertical="top"
-            accessibilityLabel="Ask a question about your notes"
+            accessibilityLabel={t('chat.inputAria')}
             style={[
               styles.composerInput,
               Platform.OS === 'web' ? ({ outlineStyle: 'none' } as never) : undefined,
@@ -1273,7 +1284,7 @@ export default function ChatScreen() {
           {isStreaming ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Stop generating"
+              accessibilityLabel={t('chat.stopGeneratingAria')}
               onPress={handleStopGenerating}
               style={({ pressed }) => [
                 styles.actionCircle,
@@ -1291,7 +1302,7 @@ export default function ChatScreen() {
           ) : (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Send question"
+              accessibilityLabel={t('chat.sendQuestionAria')}
               disabled={!canSend}
               onPress={handleSendDraft}
               style={({ pressed }) => [
@@ -1306,9 +1317,7 @@ export default function ChatScreen() {
           )}
         </View>
 
-        <Text style={styles.disclaimerText}>
-          Give Me Pic AI can make mistakes. Check important info.
-        </Text>
+        <Text style={styles.disclaimerText}>{t('chat.disclaimer')}</Text>
       </View>
 
       <ChatHistorySheet
@@ -1327,13 +1336,13 @@ export default function ChatScreen() {
 
       <SubjectPickerSheet
         visible={subjectPickerOpen}
-        title="Search scope"
-        subtitle="Filter AI answers to a specific subject or search all notes"
+        title={t('chat.scopeLabel')}
+        subtitle={t('chat.scopeSubtitle')}
         subjects={activeSubjects}
         selectedSubjectId={selectedSubjectId}
         allowNullOption
-        nullOptionLabel="All subjects"
-        nullOptionSubtitle="Search across all your subjects"
+        nullOptionLabel={t('chat.scopeAll')}
+        nullOptionSubtitle={t('chat.scopeAllSubtitle')}
         onSelect={(subjectId) => setSelectedSubjectId(subjectId)}
         onClose={() => setSubjectPickerOpen(false)}
       />
@@ -1349,17 +1358,17 @@ export default function ChatScreen() {
         onClose={() => {
           if (!renaming) setRenameOpen(false);
         }}
-        title="Rename conversation"
+        title={t('chat.renameConversationTitle')}
       >
         <View style={styles.renameSheetBody}>
           <Input
-            label="Title"
+            label={t('chat.titleFieldLabel')}
             value={renameDraft}
             onChangeText={(text) => {
               setRenameDraft(text);
               if (renameError) setRenameError(null);
             }}
-            placeholder="Conversation title"
+            placeholder={t('chat.renamePlaceholder')}
             autoFocus
             editable={!renaming}
             returnKeyType="done"
@@ -1370,14 +1379,14 @@ export default function ChatScreen() {
           />
           <View style={styles.renameSheetActions}>
             <Button
-              label="Cancel"
+              label={t('common.cancel')}
               variant="outline"
               disabled={renaming}
               onPress={() => setRenameOpen(false)}
               style={styles.renameSheetBtn}
             />
             <Button
-              label="Save"
+              label={t('common.save')}
               variant="primary"
               loading={renaming}
               disabled={renaming || !renameDraft.trim()}

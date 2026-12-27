@@ -17,6 +17,7 @@ import {
 } from '../src/lib/i18n-engine.ts';
 import {
   computeEarliestNextReviewLocalized,
+  computeEarliestReviewInLocalized,
   formatNextReviewLocalized,
   formatRelativeTimeLocalized,
   formatReviewInLocalized,
@@ -167,6 +168,27 @@ describe('createTranslator', () => {
   });
 
   const t = createTranslator({ en: enFlat, vi: viFlat }, 'en');
+
+  it('falls back cleanly when Intl.PluralRules is unavailable (Hermes runtime)', () => {
+    const originalDescriptor = Object.getOwnPropertyDescriptor(Intl, 'PluralRules');
+    try {
+      Object.defineProperty(Intl, 'PluralRules', {
+        value: undefined,
+        configurable: true,
+        writable: true,
+      });
+      assert.equal(t('en', 'items', { count: 0 }), '0 items');
+      assert.equal(t('en', 'items', { count: 1 }), '1 item');
+      assert.equal(t('en', 'items', { count: 3 }), '3 items');
+      assert.equal(t('vi', 'items', { count: 1 }), '1 mục');
+      assert.equal(t('vi', 'onlyEn', { count: 1 }), '1 note');
+      assert.equal(t('vi', 'onlyEn', { count: 2 }), '2 notes');
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(Intl, 'PluralRules', originalDescriptor);
+      }
+    }
+  });
 
   it('resolves plural forms for count 0, 1, 2, 12 in en and vi', () => {
     assert.equal(t('en', 'items', { count: 0 }), '0 items');
@@ -389,6 +411,43 @@ describe('localized relative time and SM-2 formatters', () => {
         now,
       ),
       'Sau 6 ngày',
+    );
+  });
+
+  it('computeEarliestReviewInLocalized returns null if empty or any card due, else earliest review-in label', () => {
+    assert.equal(computeEarliestReviewInLocalized([], enT, now), null);
+    assert.equal(
+      computeEarliestReviewInLocalized(
+        [
+          { nextReviewAt: '2026-12-28T12:00:00.000Z' },
+          { nextReviewAt: '2026-12-26T11:59:59.000Z' },
+        ],
+        enT,
+        now,
+      ),
+      null,
+    );
+    assert.equal(
+      computeEarliestReviewInLocalized(
+        [
+          { nextReviewAt: '2027-01-02T12:00:00.000Z' },
+          { nextReviewAt: '2027-01-01T12:00:00.000Z' },
+        ],
+        enT,
+        now,
+      ),
+      'Review in 6d',
+    );
+    assert.equal(
+      computeEarliestReviewInLocalized(
+        [
+          { nextReviewAt: '2027-01-02T12:00:00.000Z' },
+          { nextReviewAt: '2027-01-01T12:00:00.000Z' },
+        ],
+        viT,
+        now,
+      ),
+      'Ôn sau 6 ngày',
     );
   });
 });
