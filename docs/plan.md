@@ -6,8 +6,8 @@
 
 ## Current Status
 
-Phase: Milestone D complete (Phases D1, D2, D3 — Full Web Feature Parity on Expo Go); ready for Bilingual VI/EN localization or Phase 6 Production Hardening
-Last updated: 2026-12-26
+Phase: Multilingual UI (VI/EN) & AI Study Studio Output Language — Phase I1 & I2 complete, starting Phase I3 (Web UI)
+Last updated: 2026-12-27
 
 ## Completed
 
@@ -37,10 +37,12 @@ Last updated: 2026-12-26
 - [x] Milestone D (Phase D1) — Native Mobile Foundation (`mobile/` — Expo SDK 54, Expo Go) & Backend Auth/Storage Contracts (Flyway `V17` unique/partial/expiry indexes on `refresh_tokens`; `POST /api/auth/refresh` rotation + replay revocation with `noRollbackFor` + IP-keyed `30 req/min` LRU rate limiter; DB revocation in `POST /api/auth/logout`; daily `@Scheduled` expired-token cleanup; multi-client Google verification; `AwsS3StorageService` presigner endpoint override; `GET /api/media/presigned-url` `contentType` + `MediaService` proxy URL across all 4 retry paths; Expo SDK 54 app with `DESIGN.md` tokens, `SecureStore` + `authGeneration` single-flight refresh client, `credentials: "omit"`, origin-guarded `<Image>` headers, Auth screens, Subjects/Unsorted/MediaDetailModal, `<CameraView>` + per-user `documentDirectory` offline photo queue; 165/165 backend tests + 35/35 mobile unit tests + `tsc --noEmit` + 18/18 `expo-doctor` + Android bundle verified)
 - [x] Milestone D (Phase D2) — Grounded Ask AI, Offline KaTeX, Spatial BBox Viewer & Native Polish (`expo/fetch` SSE streaming with trailing UTF-8 carry decoder, single-flight pre-stream `401` refresh, `402`/`429` handling, and bounded `AppState` foreground resync; locally bundled offline KaTeX CSS/WOFF2 + strict-CSP `<MathMarkdownView>`; full-screen dark `#000000` photo & BBox citation lightbox + document excerpt/native viewer; Antigravity subject-grouped chat history + inline rename + scope selector; 3-column phone `PhotoGrid` gallery; `<CameraView>` pinch-to-zoom & landscape capture; RN 0.88 Android Fabric authenticated image disk cache with `401` retry & logout purge; cleaned `ActionSheet` menus; 83/83 mobile unit tests + `tsc --noEmit` + 20/20 `expo-doctor` + live E2E verified)
 - [x] Milestone D (Phase D3) — AI Study Studio, Profile & PayOS VietQR Billing + Mobile UI Polish (Study Studio Hub with 3-row cards, subject filter, Today's Review banner & GenerateStudioModal; Study Guide Focus Canvas Read/Edit with internally scrollable offline-KaTeX WebView, capped 10×1.5 MB base64 crops, Outline jump, sanitized Sources, usePreventRemove guard, and .md/PDF expo-print export; 60fps Reanimated 3D Flashcards with Smart schedule toggle, 2-button SM-2 review, Cards in this set KaTeX preview, and Today's Review; Learn/Test/Retry-missed Quizzes; Profile avatar upload, display name, bottom-sheet Set/Change Password with invalidateLocalSession/authNotice, 5 mono usage meters, and app-wide PayOS VietQR UpgradeProModal; unified 3-row Subject cards; 120/120 mobile unit tests + tsc exit 0 + 20/20 expo-doctor + Android 4,369-module export + live 390×844 & 375×667 browser audit verified)
+- [x] Multilingual Phase I1 — Backend Language Contracts & Core EN/VI Catalogs (`db3f16a`: Flyway `V18` nullable `users.preferred_language`, `UiLocale` allowlist & `PATCH /api/auth/language` preserving profile fields, `StudioOutputLanguage` 9-code allowlist validated before quota + prompt rules + VI quiz fallback; pure-TS `i18n-engine.ts` + `i18n-format.ts` + `i18n.ts` + canonical `en.json`/`vi.json` catalogs & cross-app parity tests in `mobile/` & `frontend/`; 172/172 backend + 141/141 mobile + 44/44 frontend tests + lint/build passing)
+- [x] Multilingual Phase I2 — Mobile (`mobile/`) Full EN/VI Localization & Study Studio Output Language Selector (`beda4f4`: zero-flash dual-settlement `I18nProvider` hydrated before splash hide, `i18n-sync.ts` race-safe cross-device sync, scalable `<LanguagePickerSheet />` in Profile + registry-driven `<LanguageToggleChip />` on Auth, inline collapsible 9-language Output language selector in `GenerateStudioModal`, localized Subjects/Media/Camera/Upload/Chat/Studio/Guides/Flashcards/Quizzes/Profile/UpgradeProModal + verbatim `billing` sync to `frontend/locales/`; 153/153 mobile + 44/44 frontend tests + `tsc` + 20/20 `expo-doctor` + Android 4,378-module export + `0 Alert.alert` / `0 ·`)
 
 ## In Progress
 
-- [ ] None — ready to pick next milestone (Bilingual VI/EN UI localization across Web & Mobile, or Phase 6 Production Hardening)
+- [ ] Multilingual Phase I3 — Web (`frontend/`) full EN/VI localization, Landing sync, and Study Studio output language selector
 
 ## Technical Debt / TODO
 
@@ -48,7 +50,6 @@ Last updated: 2026-12-26
 
 ## Not Started
 
-- [ ] Bilingual (`VI`/`EN`) UI localization across Web (`frontend/`) & Mobile (`mobile/`) after Milestone D Phase D3
 - [ ] Phase 6: Remaining Production Hardening (deploy `ingestion-service/`, paid Gemini quota, domain/DNS, Sentry/Actuator monitoring, Postgres backups, HNSW vector index at scale)
 - [ ] Phase 6 (Legal & Launch Compliance):
   - Public Free/Beta: `/terms` & `/privacy` pages (disclosing cross-border Gemini API processing), explicit unchecked consent checkbox on register, self-service account & data deletion (DB + S3)
