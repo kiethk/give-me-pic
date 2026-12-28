@@ -622,7 +622,8 @@
     "autoIncludeHint": "Leave unchecked to include up to 20 recent notes in this subject.",
     "photoBadge": "Photo",
     "lecturePhotoIndexed": "Lecture photo {index}",
-    "generatingButton": "Generating…"
+    "generatingButton": "Generating…",
+    "previewSourcePhotoAria": "Preview {label}"
   },
   "guide": {
     "title": "Study Guide",

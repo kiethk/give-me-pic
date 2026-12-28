@@ -21,6 +21,7 @@ export interface BottomSheetProps {
   subtitle?: string;
   children: React.ReactNode;
   scrollable?: boolean;
+  overlay?: React.ReactNode;
 }
 
 export function BottomSheet({
@@ -30,6 +31,7 @@ export function BottomSheet({
   subtitle,
   children,
   scrollable = false,
+  overlay,
 }: BottomSheetProps) {
   const insets = useSafeAreaInsets();
   const { t } = useI18n();
@@ -42,6 +44,7 @@ export function BottomSheet({
       statusBarTranslucent
       onRequestClose={onClose}
     >
+      <View style={styles.modalRoot}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.root}
@@ -93,11 +96,16 @@ export function BottomSheet({
           )}
         </View>
       </KeyboardAvoidingView>
+      {overlay}
+      </View>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  modalRoot: {
+    flex: 1,
+  },
   root: {
     flex: 1,
     justifyContent: 'flex-end',

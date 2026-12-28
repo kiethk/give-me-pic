@@ -622,7 +622,8 @@
     "autoIncludeHint": "Để trống để tự động dùng tối đa 20 ghi chú gần đây trong môn này.",
     "photoBadge": "Ảnh",
     "lecturePhotoIndexed": "Ảnh bài giảng {index}",
-    "generatingButton": "Đang tạo…"
+    "generatingButton": "Đang tạo…",
+    "previewSourcePhotoAria": "Xem trước {label}"
   },
   "guide": {
     "title": "Đề cương",

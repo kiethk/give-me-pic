@@ -592,7 +592,8 @@
     "emptyDecksBody": "Tạo flashcard lặp lại ngắt quãng từ ảnh bài giảng và tài liệu.",
     "emptyQuizzesTitle": "Chưa có bài quiz nào",
     "emptyQuizzesBody": "Tạo bài trắc nghiệm kèm giải thích bám sát tài liệu môn học.",
-    "dueBadge": "{count} đến hạn"
+    "dueBadge": "{count} đến hạn",
+    "previewSourcePhotoAria": "Xem trước {label}"
   },
   "guide": {
     "title": "Đề cương",

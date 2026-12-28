@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, BookOpen, CheckSquare, FileText, HelpCircle, Layers, Loader2, Sparkles } from "lucide-react";
+import { AlertCircle, BookOpen, CheckSquare, FileText, HelpCircle, Layers, Loader2, Sparkles, X } from "lucide-react";
 import {
     generateFlashcardDeck,
     generateQuiz,
@@ -19,7 +19,9 @@ import {
     type StudioOutputLanguageCode,
     type TranslateFn,
 } from "@/lib/i18n";
+import { formatRelativeTimeLocalized } from "@/lib/i18n-format";
 import { BottomSheet } from "@/components/BottomSheet";
+import { ImageZoomViewer } from "@/components/preview/ImageZoomViewer";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Input";
@@ -97,7 +99,12 @@ function GenerateStudioModalContent({
     defaultSubjectId,
     defaultType = "guide",
     onGenerated,
-}: Omit<GenerateStudioModalProps, "open">) {
+    onPreview,
+    onClearPreview,
+}: Omit<GenerateStudioModalProps, "open"> & {
+    onPreview: (item: MediaItem, label: string, trigger: HTMLButtonElement) => void;
+    onClearPreview: () => void;
+}) {
     const { t } = useI18n();
     const tRef = useRef(t);
     useEffect(() => {
@@ -156,6 +163,7 @@ function GenerateStudioModalContent({
     }, [subjectId]);
 
     function handleSubjectChange(nextSubjectId: string) {
+        onClearPreview();
         setSubjectId(nextSubjectId);
         setSelectedMediaIds([]);
         setErrorMessage(null);
@@ -442,30 +450,55 @@ function GenerateStudioModalContent({
                                 const isChecked = selectedMediaIds.includes(item.id);
                                 const isDisabled =
                                     !isChecked && selectedMediaIds.length >= MAX_SOURCE_MEDIA;
+                                const checkboxId = `studio-source-${item.id}`;
 
                                 return (
-                                    <label
+                                    <div
                                         key={item.id}
-                                        className={`flex items-center gap-3 px-3 py-2.5 text-xs transition-colors ${
-                                            isDisabled
-                                                ? "cursor-not-allowed opacity-50"
-                                                : "cursor-pointer hover:bg-surface-hover/60"
-                                        }`}
+                                        className="flex items-center gap-3 px-3 py-2 text-xs transition-colors hover:bg-surface-hover/60"
                                     >
                                         <input
+                                            id={checkboxId}
                                             type="checkbox"
                                             checked={isChecked}
                                             disabled={isDisabled}
                                             onChange={() => toggleMedia(item.id)}
-                                            className="h-4 w-4 rounded border-border-strong text-primary focus:ring-2 focus:ring-primary/30"
+                                            className="h-4 w-4 shrink-0 rounded border-border-strong text-primary focus:ring-2 focus:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50"
                                         />
-                                        <span className="min-w-0 flex-1 truncate font-medium text-ink">
-                                            {label}
-                                        </span>
-                                        <Badge variant="neutral" className="shrink-0 uppercase text-[10px]">
-                                            {sourceType === "image" ? t("studio.photoBadge") : sourceType}
-                                        </Badge>
-                                    </label>
+                                        {sourceType === "image" && item.url ? (
+                                            <button
+                                                type="button"
+                                                onClick={(e) => onPreview(item, label, e.currentTarget)}
+                                                aria-label={t("studio.previewSourcePhotoAria", { label })}
+                                                title={t("studio.previewSourcePhotoAria", { label })}
+                                                className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-border bg-surface-subtle transition-all hover:ring-2 hover:ring-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 cursor-pointer"
+                                            >
+                                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                <img
+                                                    src={item.url}
+                                                    alt={label}
+                                                    loading="lazy"
+                                                    decoding="async"
+                                                    className="h-full w-full object-cover"
+                                                />
+                                            </button>
+                                        ) : null}
+                                        <label
+                                            htmlFor={checkboxId}
+                                            className={`flex min-w-0 flex-1 items-center gap-2 ${
+                                                isDisabled
+                                                    ? "cursor-not-allowed opacity-50"
+                                                    : "cursor-pointer"
+                                            }`}
+                                        >
+                                            <span className="min-w-0 flex-1 truncate font-medium text-ink">
+                                                {label}
+                                            </span>
+                                            <Badge variant="neutral" className="shrink-0 uppercase text-[10px]">
+                                                {sourceType === "image" ? t("studio.photoBadge") : sourceType}
+                                            </Badge>
+                                        </label>
+                                    </div>
                                 );
                             })}
                         </div>
@@ -506,19 +539,78 @@ export function GenerateStudioModal({
     defaultType,
     onGenerated,
 }: GenerateStudioModalProps) {
-    const { t } = useI18n();
+    const { t, bcp47 } = useI18n();
     const [sessionKey, setSessionKey] = useState(0);
     const [prevOpen, setPrevOpen] = useState(open);
+    const [previewTarget, setPreviewTarget] = useState<{ item: MediaItem; label: string } | null>(null);
+    const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
 
     if (open !== prevOpen) {
         setPrevOpen(open);
+        setPreviewTarget(null);
         if (open) {
             setSessionKey((k) => k + 1);
         }
     }
 
+    function closePreview() {
+        setPreviewTarget(null);
+        requestAnimationFrame(() => lastTriggerRef.current?.focus());
+    }
+
+    const previewOverlay = previewTarget ? (
+        <div
+            className="absolute inset-0 z-20 flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label={previewTarget.label}
+        >
+            <div
+                className="absolute inset-0 bg-ink/75 backdrop-blur-sm"
+                onClick={closePreview}
+                aria-hidden="true"
+            />
+            <div className="relative z-10 flex w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl">
+                <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+                    <div className="min-w-0 flex-1">
+                        <h3 className="truncate text-sm font-semibold text-ink">
+                            {previewTarget.label}
+                        </h3>
+                        <p className="font-mono text-[11px] tabular-nums text-ink-muted">
+                            {formatRelativeTimeLocalized(previewTarget.item.createdAt, t, bcp47)}
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={closePreview}
+                        aria-label={t("common.close")}
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
+                    >
+                        <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                    </button>
+                </div>
+                <ImageZoomViewer
+                    src={previewTarget.item.url}
+                    alt={previewTarget.label}
+                    className="rounded-none border-0"
+                />
+            </div>
+        </div>
+    ) : undefined;
+
     return (
-        <BottomSheet open={open} onClose={onClose} title={t("studio.modalHeading")}>
+        <BottomSheet
+            open={open}
+            onClose={() => {
+                if (previewTarget) {
+                    closePreview();
+                } else {
+                    onClose();
+                }
+            }}
+            title={t("studio.modalHeading")}
+            overlay={previewOverlay}
+        >
             <GenerateStudioModalContent
                 key={sessionKey}
                 onClose={onClose}
@@ -526,6 +618,11 @@ export function GenerateStudioModal({
                 defaultSubjectId={defaultSubjectId}
                 defaultType={defaultType}
                 onGenerated={onGenerated}
+                onPreview={(item, label, trigger) => {
+                    lastTriggerRef.current = trigger;
+                    setPreviewTarget({ item, label });
+                }}
+                onClearPreview={() => setPreviewTarget(null)}
             />
         </BottomSheet>
     );

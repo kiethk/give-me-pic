@@ -1,12 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   Platform,
   Pressable,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   BookOpen,
   Check,
@@ -17,13 +20,17 @@ import {
   HelpCircle,
   Image as ImageIcon,
   Layers,
+  X,
 } from 'lucide-react-native';
+import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
-import { QuotaExceededError } from '../lib/api-client';
+import { apiClient, QuotaExceededError } from '../lib/api-client';
+import { getAuthImageHeaders } from '../lib/auth-headers';
 import {
   STUDIO_OUTPUT_LANGUAGES,
   type StudioOutputLanguageCode,
 } from '../lib/i18n';
+import { formatRelativeTimeLocalized } from '../lib/i18n-format';
 import { listMedia } from '../lib/media-api';
 import { isDocumentMedia } from '../lib/media-filters';
 import {
@@ -41,7 +48,7 @@ import {
   type StudyGuideDetail,
   type Subject,
 } from '../types/api';
-import { BottomSheet, Button, Input } from './ui';
+import { AuthenticatedImage, BottomSheet, Button, Input } from './ui';
 
 export interface GenerateStudioModalProps {
   visible: boolean;
@@ -78,7 +85,10 @@ export function GenerateStudioModal({
   onGenerated,
   onQuotaExceeded,
 }: GenerateStudioModalProps) {
-  const { t } = useI18n();
+  const { apiBaseUrl, accessToken } = useAuth();
+  const { t, bcp47 } = useI18n();
+  const insets = useSafeAreaInsets();
+  const { width: winWidth, height: winHeight } = useWindowDimensions();
   const tRef = useRef(t);
   tRef.current = t;
 
@@ -129,6 +139,7 @@ export function GenerateStudioModal({
 
   const [mediaItems, setMediaItems] = useState<MediaItem[]>([]);
   const [selectedMediaIds, setSelectedMediaIds] = useState<string[]>([]);
+  const [previewTarget, setPreviewTarget] = useState<{ item: MediaItem; label: string } | null>(null);
   const [isLoadingMedia, setIsLoadingMedia] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
 
@@ -163,6 +174,7 @@ export function GenerateStudioModal({
       setCardCount(12);
       setQuestionCount(10);
       setSelectedMediaIds([]);
+      setPreviewTarget(null);
       setMediaError(null);
       setSubmitError(null);
       setSubmitting(false);
@@ -170,6 +182,7 @@ export function GenerateStudioModal({
       mediaRequestIdRef.current += 1;
       setMediaItems([]);
       setSelectedMediaIds([]);
+      setPreviewTarget(null);
       setIsLoadingMedia(false);
       setSubjectListOpen(false);
       setOutputLanguage('auto');
@@ -184,6 +197,7 @@ export function GenerateStudioModal({
       mediaRequestIdRef.current += 1;
       setMediaItems([]);
       setSelectedMediaIds([]);
+      setPreviewTarget(null);
       setIsLoadingMedia(false);
       setMediaError(null);
       return;
@@ -194,6 +208,7 @@ export function GenerateStudioModal({
     setIsLoadingMedia(true);
     setMediaError(null);
     setSelectedMediaIds([]);
+    setPreviewTarget(null);
     setMediaItems([]);
 
     void (async () => {
@@ -342,12 +357,89 @@ export function GenerateStudioModal({
         : null;
   const activeCountValue = artifactType === 'deck' ? cardCount : questionCount;
 
+  const resolveImageUri = (url: string | null | undefined): string | null => {
+    if (!url) return null;
+    if (/^https?:\/\//i.test(url)) return url;
+    if (!apiBaseUrl) return null;
+    try {
+      return apiClient.resolveUrl(url);
+    } catch {
+      return null;
+    }
+  };
+
+  const handleSheetClose = () => {
+    if (previewTarget) {
+      setPreviewTarget(null);
+      return;
+    }
+    if (!submitting) {
+      onClose();
+    }
+  };
+
+  const previewUri = previewTarget ? resolveImageUri(previewTarget.item.url) : null;
+  const previewHeaders = previewUri
+    ? getAuthImageHeaders(previewUri, apiBaseUrl, accessToken)
+    : undefined;
+  const previewFitWidth = Math.max(200, winWidth - 24);
+  const previewFitHeight = Math.max(220, winHeight - insets.top - insets.bottom - 140);
+
+  const previewOverlay = previewTarget ? (
+    <View
+      style={[
+        styles.previewOverlay,
+        {
+          paddingTop: insets.top + 8,
+          paddingBottom: Math.max(insets.bottom, 16),
+        },
+      ]}
+    >
+      <View style={styles.previewHeader}>
+        <View style={styles.previewHeaderCopy}>
+          <Text numberOfLines={1} style={styles.previewTitle}>
+            {previewTarget.label}
+          </Text>
+          <Text numberOfLines={1} style={styles.previewMeta}>
+            {formatRelativeTimeLocalized(previewTarget.item.createdAt, t, bcp47)}
+          </Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('media.closePhoto')}
+          hitSlop={8}
+          onPress={() => setPreviewTarget(null)}
+          style={({ pressed }) => [
+            styles.previewCloseBtn,
+            pressed && styles.previewCloseBtnPressed,
+          ]}
+        >
+          <X size={20} color="#ffffff" strokeWidth={1.75} />
+        </Pressable>
+      </View>
+
+      <View style={styles.previewCanvas}>
+        {previewUri ? (
+          <AuthenticatedImage
+            uri={previewUri}
+            headers={previewHeaders}
+            style={{ width: previewFitWidth, height: previewFitHeight }}
+            resizeMode="contain"
+          />
+        ) : (
+          <ImageIcon size={40} color="rgba(255,255,255,0.5)" strokeWidth={1.5} />
+        )}
+      </View>
+    </View>
+  ) : undefined;
+
   return (
     <BottomSheet
       visible={visible}
-      onClose={submitting ? () => {} : onClose}
+      onClose={handleSheetClose}
       scrollable
       title={t('studio.modalSheetTitle')}
+      overlay={previewOverlay}
     >
       <View style={styles.form}>
         {submitError ? (
@@ -666,46 +758,97 @@ export function GenerateStudioModal({
                     !isSelected && selectedMediaIds.length >= MAX_SOURCE_MEDIA;
                   const isLast = index === sourceRows.length - 1;
 
+                  const thumbUri = !isDoc ? resolveImageUri(item.url) : null;
+                  const thumbHeaders = thumbUri
+                    ? getAuthImageHeaders(thumbUri, apiBaseUrl, accessToken)
+                    : undefined;
+
                   return (
-                    <Pressable
+                    <View
                       key={item.id}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{
-                        checked: isSelected,
-                        disabled: reachedCap,
-                      }}
-                      disabled={reachedCap}
-                      onPress={() => toggleMediaSelection(item.id)}
-                      style={({ pressed }) => [
+                      style={[
                         styles.mediaRow,
                         !isLast && styles.rowDivider,
                         isSelected && styles.inlineRowActive,
-                        reachedCap && styles.rowDisabled,
-                        pressed && !reachedCap && !isSelected && styles.pressedSubtle,
                       ]}
                     >
-                      <View
+                      <Pressable
+                        accessibilityRole="checkbox"
+                        accessibilityLabel={label}
+                        accessibilityState={{
+                          checked: isSelected,
+                          disabled: reachedCap,
+                        }}
+                        disabled={reachedCap}
+                        hitSlop={6}
+                        onPress={() => toggleMediaSelection(item.id)}
                         style={[
-                          styles.checkbox,
-                          isSelected && styles.checkboxActive,
+                          styles.checkboxTouch,
+                          reachedCap && styles.rowDisabled,
                         ]}
                       >
-                        {isSelected ? (
-                          <Check size={13} color={colors.surface} strokeWidth={2.5} />
-                        ) : null}
-                      </View>
-                      <View style={styles.mediaIconWrap}>
-                        {isDoc ? (
-                          <FileText size={16} color={colors.inkSecondary} strokeWidth={1.75} />
-                        ) : (
-                          <ImageIcon size={16} color={colors.inkSecondary} strokeWidth={1.75} />
-                        )}
-                      </View>
-                      <Text numberOfLines={1} style={styles.mediaLabel}>
-                        {label}
-                      </Text>
-                      <Text style={styles.mediaKind}>{kindLabel}</Text>
-                    </Pressable>
+                        <View
+                          style={[
+                            styles.checkbox,
+                            isSelected && styles.checkboxActive,
+                          ]}
+                        >
+                          {isSelected ? (
+                            <Check size={13} color={colors.surface} strokeWidth={2.5} />
+                          ) : null}
+                        </View>
+                      </Pressable>
+
+                      {!isDoc && thumbUri ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={t('studio.previewSourcePhotoAria', { label })}
+                          onPress={() => {
+                            Keyboard.dismiss();
+                            setPreviewTarget({ item, label });
+                          }}
+                          style={({ pressed }) => [
+                            styles.thumbBtn,
+                            pressed && styles.thumbBtnPressed,
+                          ]}
+                        >
+                          <AuthenticatedImage
+                            uri={thumbUri}
+                            headers={thumbHeaders}
+                            style={styles.mediaThumb}
+                            resizeMode="cover"
+                          />
+                        </Pressable>
+                      ) : (
+                        <View style={[styles.mediaDocBadge, reachedCap && styles.rowDisabled]}>
+                          {isDoc ? (
+                            <FileText size={16} color={colors.primary} strokeWidth={1.75} />
+                          ) : (
+                            <ImageIcon size={16} color={colors.inkSecondary} strokeWidth={1.75} />
+                          )}
+                        </View>
+                      )}
+
+                      <Pressable
+                        accessibilityRole="checkbox"
+                        accessibilityState={{
+                          checked: isSelected,
+                          disabled: reachedCap,
+                        }}
+                        disabled={reachedCap}
+                        onPress={() => toggleMediaSelection(item.id)}
+                        style={({ pressed }) => [
+                          styles.mediaInfoPressable,
+                          reachedCap && styles.rowDisabled,
+                          pressed && !reachedCap && !isSelected && styles.pressedSubtle,
+                        ]}
+                      >
+                        <Text numberOfLines={1} style={styles.mediaLabel}>
+                          {label}
+                        </Text>
+                        <Text style={styles.mediaKind}>{kindLabel}</Text>
+                      </Pressable>
+                    </View>
                   );
                 })}
               </View>
@@ -955,8 +1098,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 12,
-    paddingVertical: 11,
-    minHeight: 46,
+    paddingVertical: 8,
+    minHeight: 60,
+  },
+  checkboxTouch: {
+    width: 28,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   checkbox: {
     width: 20,
@@ -972,10 +1121,42 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
     backgroundColor: colors.primary,
   },
-  mediaIconWrap: {
-    width: 20,
+  thumbBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: radii.md,
+    overflow: 'hidden',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surfaceSubtle,
+  },
+  thumbBtnPressed: {
+    opacity: 0.75,
+  },
+  mediaThumb: {
+    width: 44,
+    height: 44,
+  },
+  mediaDocBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: radii.md,
+    backgroundColor: colors.primarySoft,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  mediaInfoPressable: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 4,
+    paddingHorizontal: 4,
+    borderRadius: radii.sm,
   },
   mediaLabel: {
     flex: 1,
@@ -990,6 +1171,53 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontVariant: ['tabular-nums'],
     color: colors.inkMuted,
+  },
+  previewOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: 'rgba(10, 15, 26, 0.96)',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+  },
+  previewHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 8,
+  },
+  previewHeaderCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  previewTitle: {
+    fontFamily: fontFamilies.semibold,
+    fontSize: 15,
+    color: '#ffffff',
+  },
+  previewMeta: {
+    fontFamily: fontFamilies.mono,
+    fontSize: 11,
+    fontVariant: ['tabular-nums'],
+    color: 'rgba(255, 255, 255, 0.72)',
+  },
+  previewCloseBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: radii.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  previewCloseBtnPressed: {
+    backgroundColor: 'rgba(255, 255, 255, 0.24)',
+  },
+  previewCanvas: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   actions: {
     flexDirection: 'row',

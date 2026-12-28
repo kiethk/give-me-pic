@@ -13,6 +13,8 @@ interface BottomSheetProps {
     title?: string;
     /** Content rendered inside the sheet */
     children: React.ReactNode;
+    /** Optional fullscreen overlay rendered above the sheet (outside transform/clipping) */
+    overlay?: React.ReactNode;
     /** Max height as a Tailwind / CSS value. Defaults to 90dvh */
     maxHeight?: string;
     /** If true, sheet snaps to full screen height */
@@ -36,6 +38,7 @@ export function BottomSheet({
     onClose,
     title,
     children,
+    overlay,
     maxHeight = "90dvh",
     fullScreen = false,
 }: BottomSheetProps) {
@@ -227,6 +230,7 @@ export function BottomSheet({
                     {children}
                 </div>
             </div>
+            {overlay}
         </div>
     );
 }

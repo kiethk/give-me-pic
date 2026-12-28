@@ -592,7 +592,8 @@
     "emptyDecksBody": "Create spaced-repetition flashcards directly from your lecture captures and documents.",
     "emptyQuizzesTitle": "No quizzes yet",
     "emptyQuizzesBody": "Build multiple-choice quizzes with explanations grounded in your course materials.",
-    "dueBadge": "{count} due"
+    "dueBadge": "{count} due",
+    "previewSourcePhotoAria": "Preview {label}"
   },
   "guide": {
     "title": "Study Guide",
