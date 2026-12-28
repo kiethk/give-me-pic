@@ -6,8 +6,8 @@
 
 ## Current Status
 
-Phase: Multilingual UI (VI/EN) & AI Study Studio Output Language — Phase I1 & I2 complete, starting Phase I3 (Web UI)
-Last updated: 2026-12-27
+Phase: Phase 6 (Branch A — Public Free/Beta Legal & Account Deletion Compliance) — Multilingual Phases I1–I3 complete
+Last updated: 2026-12-28
 
 ## Completed
 
@@ -39,10 +39,11 @@ Last updated: 2026-12-27
 - [x] Milestone D (Phase D3) — AI Study Studio, Profile & PayOS VietQR Billing + Mobile UI Polish (Study Studio Hub with 3-row cards, subject filter, Today's Review banner & GenerateStudioModal; Study Guide Focus Canvas Read/Edit with internally scrollable offline-KaTeX WebView, capped 10×1.5 MB base64 crops, Outline jump, sanitized Sources, usePreventRemove guard, and .md/PDF expo-print export; 60fps Reanimated 3D Flashcards with Smart schedule toggle, 2-button SM-2 review, Cards in this set KaTeX preview, and Today's Review; Learn/Test/Retry-missed Quizzes; Profile avatar upload, display name, bottom-sheet Set/Change Password with invalidateLocalSession/authNotice, 5 mono usage meters, and app-wide PayOS VietQR UpgradeProModal; unified 3-row Subject cards; 120/120 mobile unit tests + tsc exit 0 + 20/20 expo-doctor + Android 4,369-module export + live 390×844 & 375×667 browser audit verified)
 - [x] Multilingual Phase I1 — Backend Language Contracts & Core EN/VI Catalogs (`db3f16a`: Flyway `V18` nullable `users.preferred_language`, `UiLocale` allowlist & `PATCH /api/auth/language` preserving profile fields, `StudioOutputLanguage` 9-code allowlist validated before quota + prompt rules + VI quiz fallback; pure-TS `i18n-engine.ts` + `i18n-format.ts` + `i18n.ts` + canonical `en.json`/`vi.json` catalogs & cross-app parity tests in `mobile/` & `frontend/`; 172/172 backend + 141/141 mobile + 44/44 frontend tests + lint/build passing)
 - [x] Multilingual Phase I2 — Mobile (`mobile/`) Full EN/VI Localization & Study Studio Output Language Selector (`beda4f4`: zero-flash dual-settlement `I18nProvider` hydrated before splash hide, `i18n-sync.ts` race-safe cross-device sync, scalable `<LanguagePickerSheet />` in Profile + registry-driven `<LanguageToggleChip />` on Auth, inline collapsible 9-language Output language selector in `GenerateStudioModal`, localized Subjects/Media/Camera/Upload/Chat/Studio/Guides/Flashcards/Quizzes/Profile/UpgradeProModal + verbatim `billing` sync to `frontend/locales/`; 153/153 mobile + 44/44 frontend tests + `tsc` + 20/20 `expo-doctor` + Android 4,378-module export + `0 Alert.alert` / `0 ·`)
+- [x] Multilingual Phase I3 — Web (`frontend/`) Full EN/VI Localization, Landing Sync & Study Studio Output Language Selector (`568c795`: `useSyncExternalStore` `I18nProvider` with Safari private-mode fallback & zero hydration warnings, shared `LOCALE_SYNC_EVENT` `Landing ↔ App` sync, `role="menuitemradio"` sidebar/mobile & Profile/Auth language switchers, 9-language Study Studio `outputLanguage` selector, TipTap v3 node-view localization, structured upload-queue error localization; 60/60 unit tests + `tsc` + `lint` + `build` + 23/23 Playwright E2E) + Mobile Uploads redesign (`6718723`), multilingual OCR/empty-text failure handling, and Studio source photo thumbnails with tap-to-preview on Mobile & Web
 
 ## In Progress
 
-- [ ] Multilingual Phase I3 — Web (`frontend/`) full EN/VI localization, Landing sync, and Study Studio output language selector
+- [ ] Phase 6 (Legal & Public Beta Compliance): `/terms` & `/privacy` pages (VI/EN, disclosing cross-border Google Gemini API processing), explicit unchecked consent checkbox on register (Web + Mobile + backend validation), and self-service account & data deletion (DB + S3 + session invalidation)
 
 ## Technical Debt / TODO
 
@@ -52,7 +53,6 @@ Last updated: 2026-12-27
 
 - [ ] Phase 6: Remaining Production Hardening (deploy `ingestion-service/`, paid Gemini quota, domain/DNS, Sentry/Actuator monitoring, Postgres backups, HNSW vector index at scale)
 - [ ] Phase 6 (Legal & Launch Compliance):
-  - Public Free/Beta: `/terms` & `/privacy` pages (disclosing cross-border Gemini API processing), explicit unchecked consent checkbox on register, self-service account & data deletion (DB + S3)
   - Paid Pro Live (VN): business/household registration + tax ID, MoIT e-commerce notification (`online.gov.vn` + footer badge), PDPL (Law 91/2025/QH15) data/cross-border compliance before enabling live PayOS keys
   - Mobile Store Submission (if publishing to App Store / Google Play): review/replace in-app VietQR digital subscription flow with store-compliant In-App Purchase (or web-only upgrade)
 
