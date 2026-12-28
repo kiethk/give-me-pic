@@ -13,6 +13,7 @@ import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
 import software.amazon.awssdk.services.s3.model.Delete;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectsRequest;
+import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
@@ -132,10 +133,14 @@ public class AwsS3StorageService implements ObjectStorageService {
                         .map(obj -> ObjectIdentifier.builder().key(obj.key()).build())
                         .toList();
                 if (!keys.isEmpty()) {
-                    s3Client.deleteObjects(DeleteObjectsRequest.builder()
+                    DeleteObjectsResponse resp = s3Client.deleteObjects(DeleteObjectsRequest.builder()
                             .bucket(bucket)
                             .delete(Delete.builder().objects(keys).build())
                             .build());
+                    if (resp.hasErrors()) {
+                        throw new IllegalStateException(
+                                "S3 batch delete failed for " + resp.errors().size() + " object(s)");
+                    }
                 }
             }
         } catch (Exception ex) {

@@ -68,6 +68,31 @@ export async function uploadFileToPresignedPutUrl(
   }
 }
 
+export function getUserQueueDirectory(userId: string): string {
+  const base = documentDirectory ?? '';
+  if (!base) return '';
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+  const safeUser = userId.replace(/[^a-zA-Z0-9_-]/g, '_');
+  return `${normalizedBase}upload-queue/${safeUser}`;
+}
+
+export async function purgeStorageForUser(userId: string): Promise<void> {
+  const storageKey = getUserQueueStorageKey(userId);
+  try {
+    await AsyncStorage.removeItem(storageKey);
+  } catch {
+    // Best-effort AsyncStorage cleanup.
+  }
+  const userDir = getUserQueueDirectory(userId);
+  if (userDir) {
+    try {
+      await deleteAsync(userDir, { idempotent: true });
+    } catch {
+      // Best-effort disk directory cleanup.
+    }
+  }
+}
+
 export function createRuntimeUploadQueueEngine(
   userId: string,
   callbacks: Pick<

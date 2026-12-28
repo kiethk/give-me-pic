@@ -41,6 +41,15 @@ export class QuotaExceededError extends Error {
     }
 }
 
+export class ConsentRequiredError extends Error {
+    readonly code = "CONSENT_REQUIRED";
+
+    constructor(message: string) {
+        super(message);
+        this.name = "ConsentRequiredError";
+    }
+}
+
 export interface BillingSummary {
     tier: string;
     activePlan: string | null;
@@ -327,7 +336,7 @@ export async function renameChatSession(sessionId: string, title: string) {
     });
 }
 
-export async function register(payload: Required<AuthPayload>) {
+export async function register(payload: Required<AuthPayload> & { termsAccepted: boolean }) {
     return request<AuthResponse>("/api/auth/register", {
         method: "POST",
         body: payload,
@@ -341,10 +350,22 @@ export async function login(payload: Omit<AuthPayload, "displayName">) {
     });
 }
 
-export async function loginWithGoogle(idToken: string) {
+export async function loginWithGoogle(idToken: string, termsAccepted?: boolean) {
+    const body = termsAccepted === undefined ? { idToken } : { idToken, termsAccepted };
     return request<AuthResponse>("/api/auth/google", {
         method: "POST",
-        body: { idToken },
+        body,
+    });
+}
+
+export async function deleteAccount(payload: {
+    currentPassword?: string;
+    googleIdToken?: string;
+    confirmationText: string;
+}): Promise<void> {
+    await request<null>("/api/auth/account", {
+        method: "DELETE",
+        body: payload,
     });
 }
 
@@ -1051,6 +1072,11 @@ async function request<T>(
         const quotaErr = toQuotaExceededError(response.status, data);
         if (quotaErr) {
             throw quotaErr;
+        }
+        if (response.status === 428 || data?.code === "CONSENT_REQUIRED") {
+            throw new ConsentRequiredError(
+                data?.message || "Please accept the Terms of Service and Privacy Policy to create your account.",
+            );
         }
         if (response.status === 401) {
             throw new Error(data?.message || "Unauthorized: Session expired or invalid.");

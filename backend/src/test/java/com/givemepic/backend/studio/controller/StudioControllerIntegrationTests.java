@@ -665,7 +665,7 @@ class StudioControllerIntegrationTests {
         MockHttpServletResponse response = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"" + email
-                                + "\",\"password\":\"password123\",\"displayName\":\"Studio Test User\"}"))
+                                + "\",\"password\":\"password123\",\"displayName\":\"Studio Test User\",\"termsAccepted\":true}"))
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse();

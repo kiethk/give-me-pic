@@ -10,6 +10,15 @@ export class QuotaExceededError extends Error {
   }
 }
 
+export class ConsentRequiredError extends Error {
+  readonly code = 'CONSENT_REQUIRED';
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'ConsentRequiredError';
+  }
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code?: string;
@@ -226,6 +235,11 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
           retryAfterSeconds = Math.max(1, Math.ceil(parsed));
         }
       }
+    }
+    if (response.status === 428 || data?.code === 'CONSENT_REQUIRED') {
+      throw new ConsentRequiredError(
+        data?.message || 'Please accept the Terms of Service and Privacy Policy to create your account.',
+      );
     }
     throw new ApiError(
       data?.message || `Request failed with status ${response.status}`,

@@ -11,6 +11,7 @@ import * as Haptics from 'expo-haptics';
 import Svg, { Path } from 'react-native-svg';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
+import { ConsentRequiredError } from '../lib/api-client';
 import { colors, fontFamilies, radii } from '../theme/tokens';
 
 interface GoogleGsiWindow extends Window {
@@ -41,6 +42,11 @@ interface GoogleGsiWindow extends Window {
 
 export interface GoogleSignInButtonProps {
   onError?: (message: string) => void;
+  termsAccepted?: boolean;
+  requireConsentBeforeClick?: boolean;
+  onConsentBlocked?: () => void;
+  onConsentRequired?: (idToken: string) => void;
+  onCredential?: (idToken: string) => void;
   disabled?: boolean;
 }
 
@@ -72,6 +78,11 @@ function GoogleLogoSvg() {
 
 export function GoogleSignInButton({
   onError,
+  termsAccepted,
+  requireConsentBeforeClick = false,
+  onConsentBlocked,
+  onConsentRequired,
+  onCredential,
   disabled = false,
 }: GoogleSignInButtonProps) {
   const { loginWithGoogle } = useAuth();
@@ -91,16 +102,24 @@ export function GoogleSignInButton({
         onError?.(tRef.current('auth.googleNoToken'));
         return;
       }
+      if (onCredential) {
+        onCredential(response.credential);
+        return;
+      }
       setLoading(true);
       try {
-        await loginWithGoogle(response.credential);
+        await loginWithGoogle(response.credential, termsAccepted);
       } catch (err) {
+        if (err instanceof ConsentRequiredError && onConsentRequired) {
+          onConsentRequired(response.credential);
+          return;
+        }
         onError?.(err instanceof Error ? err.message : tRef.current('auth.googleFailed'));
       } finally {
         setLoading(false);
       }
     },
-    [loginWithGoogle, onError],
+    [loginWithGoogle, onConsentRequired, onCredential, onError, termsAccepted],
   );
 
   const onErrorRef = useRef(onError);
@@ -175,7 +194,13 @@ export function GoogleSignInButton({
     }
   }, [webClientId, gsiReady]);
 
+  const blockedByConsent = requireConsentBeforeClick && !termsAccepted;
+
   const handleFallbackPress = () => {
+    if (blockedByConsent) {
+      onConsentBlocked?.();
+      return;
+    }
     if (Platform.OS !== 'web') {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
       onError?.(t('auth.googleNativeBuildRequired'));
@@ -190,7 +215,12 @@ export function GoogleSignInButton({
     onError?.(t('auth.googleInitializing'));
   };
 
-  const hasLiveWebOverlay = Platform.OS === 'web' && Boolean(webClientId) && gsiReady && !loading;
+  const hasLiveWebOverlay =
+    Platform.OS === 'web' &&
+    Boolean(webClientId) &&
+    gsiReady &&
+    !loading &&
+    !blockedByConsent;
 
   return (
     <View style={styles.wrapper}>

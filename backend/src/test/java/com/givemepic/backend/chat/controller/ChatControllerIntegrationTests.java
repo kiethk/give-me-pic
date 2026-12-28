@@ -62,7 +62,7 @@ class ChatControllerIntegrationTests {
         String email = "chat-" + UUID.randomUUID() + "@example.com";
         MockHttpServletResponse authResponse = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Chat User\"}"))
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Chat User\",\"termsAccepted\":true}"))
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse();
@@ -140,7 +140,7 @@ class ChatControllerIntegrationTests {
         String email = "chat-spatial-" + UUID.randomUUID() + "@example.com";
         MockHttpServletResponse authResponse = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Spatial User\"}"))
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Spatial User\",\"termsAccepted\":true}"))
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse();

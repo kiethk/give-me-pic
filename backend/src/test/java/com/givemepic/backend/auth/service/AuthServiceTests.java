@@ -82,7 +82,7 @@ class AuthServiceTests {
     @Test
     void register_Success() {
         // Arrange
-        RegisterRequest request = new RegisterRequest("test@example.com", "password", "Test User");
+        RegisterRequest request = new RegisterRequest("test@example.com", "password", "Test User", true);
         when(userRepository.findByEmailIgnoreCase("test@example.com")).thenReturn(Optional.empty());
         when(passwordEncoder.encode("password")).thenReturn("hashed-password");
         
@@ -112,7 +112,7 @@ class AuthServiceTests {
     @Test
     void register_ThrowsException_WhenEmailExists() {
         // Arrange
-        RegisterRequest request = new RegisterRequest("test@example.com", "password", "Test User");
+        RegisterRequest request = new RegisterRequest("test@example.com", "password", "Test User", true);
         when(userRepository.findByEmailIgnoreCase("test@example.com")).thenReturn(Optional.of(testUser));
 
         // Act & Assert
@@ -133,7 +133,7 @@ class AuthServiceTests {
                 .provider("google")
                 .providerId("sub-1")
                 .build();
-        RegisterRequest request = new RegisterRequest("GOOGLE@example.com", "password123", "Google User");
+        RegisterRequest request = new RegisterRequest("GOOGLE@example.com", "password123", "Google User", true);
         when(userRepository.findByEmailIgnoreCase("google@example.com")).thenReturn(Optional.of(googleOnlyUser));
 
         assertThatThrownBy(() -> authService.register(request))
@@ -221,7 +221,7 @@ class AuthServiceTests {
     @Test
     void authenticateWithGoogle_NewUser_CreatesUser() {
         // Arrange
-        GoogleAuthRequest request = new GoogleAuthRequest("valid-id-token");
+        GoogleAuthRequest request = new GoogleAuthRequest("valid-id-token", true);
         GoogleTokenPayload payload = new GoogleTokenPayload(
                 "google-sub-123",
                 "googleuser@example.com",
@@ -258,7 +258,29 @@ class AuthServiceTests {
         assertThat(savedUser.getProviderId()).isEqualTo("google-sub-123");
         assertThat(savedUser.getPasswordHash()).isNull();
         assertThat(savedUser.getAvatarUrl()).isEqualTo("https://avatar.url/pic.jpg");
+        assertThat(savedUser.getTermsAcceptedAt()).isNotNull();
+        assertThat(savedUser.getTermsVersion()).isEqualTo(AuthService.CURRENT_TERMS_VERSION);
         verify(emailService).sendWelcomeEmail("googleuser@example.com", "Google User");
+    }
+
+    @Test
+    void authenticateWithGoogle_NewUserWithoutConsent_ThrowsConsentRequired() {
+        GoogleAuthRequest request = new GoogleAuthRequest("valid-id-token");
+        GoogleTokenPayload payload = new GoogleTokenPayload(
+                "google-sub-no-consent",
+                "noconsent@example.com",
+                "true",
+                "No Consent",
+                null,
+                "client-id-123",
+                "https://accounts.google.com"
+        );
+        when(googleTokenVerifier.verify("valid-id-token")).thenReturn(payload);
+        when(userRepository.findByEmailIgnoreCase("noconsent@example.com")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> authService.authenticateWithGoogle(request))
+                .isInstanceOf(com.givemepic.backend.common.exception.ConsentRequiredException.class);
+        verify(userRepository, never()).save(any(User.class));
     }
 
     @Test
@@ -266,7 +288,7 @@ class AuthServiceTests {
         // Arrange
         String veryLongName = "A".repeat(150);
         String veryLongAvatar = "https://example.com/" + "x".repeat(600);
-        GoogleAuthRequest request = new GoogleAuthRequest("valid-id-token");
+        GoogleAuthRequest request = new GoogleAuthRequest("valid-id-token", true);
         GoogleTokenPayload payload = new GoogleTokenPayload(
                 "google-sub-789",
                 "LONGNAME@EXAMPLE.COM",

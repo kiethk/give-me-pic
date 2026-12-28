@@ -16,7 +16,7 @@ import {
   type UploadDocumentInput,
   type UploadQueueEngine,
 } from '../lib/upload-queue';
-import { createRuntimeUploadQueueEngine } from '../lib/upload-queue-storage';
+import { createRuntimeUploadQueueEngine, purgeStorageForUser } from '../lib/upload-queue-storage';
 import type { MediaItem } from '../types/api';
 import { useAuth } from './AuthContext';
 import { useBilling } from './BillingContext';
@@ -44,6 +44,7 @@ export interface UploadQueueContextValue {
   retryItem: (id: string) => Promise<void>;
   dismissItem: (id: string) => Promise<void>;
   clearAll: () => Promise<void>;
+  purgeQueueForCurrentUser: () => Promise<void>;
   uploadDocumentOnline: (input: UploadDocumentInput) => Promise<MediaItem>;
   refreshRecentUploads: () => Promise<void>;
 }
@@ -260,6 +261,26 @@ export function UploadQueueProvider({ children }: { children: React.ReactNode })
     retryItem: (id) => requireEngine().retryItem(id),
     dismissItem: (id) => requireEngine().dismissItem(id),
     clearAll: () => requireEngine().clearAll(),
+    purgeQueueForCurrentUser: async () => {
+      clearRetryTimer();
+      clearQuotaTimer();
+      setRateLimitSeconds(null);
+      const uid = activeUserIdRef.current;
+      if (engineRef.current) {
+        try {
+          await engineRef.current.clearAll();
+        } catch {
+          // Best-effort engine clear before hard purge.
+        }
+      }
+      if (uid) {
+        await purgeStorageForUser(uid);
+      }
+      setItems([]);
+      setRecentUploads([]);
+      setDestinationSubjectId(null);
+      setCaption('');
+    },
     uploadDocumentOnline: (input) => requireEngine().uploadDocumentOnline(input),
     refreshRecentUploads,
   };

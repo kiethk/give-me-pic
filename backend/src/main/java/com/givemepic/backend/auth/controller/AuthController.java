@@ -1,6 +1,7 @@
 package com.givemepic.backend.auth.controller;
 
 import com.givemepic.backend.auth.dto.AuthResponse;
+import com.givemepic.backend.auth.dto.DeleteAccountRequest;
 import com.givemepic.backend.auth.dto.ForgotPasswordRequest;
 import com.givemepic.backend.auth.dto.GoogleAuthRequest;
 import com.givemepic.backend.auth.dto.LoginRequest;
@@ -117,12 +118,23 @@ public class AuthController {
         return withAuthCookies(authService.refresh(rawToken), HttpStatus.OK);
     }
 
+    @DeleteMapping("/account")
+    public ResponseEntity<Void> deleteAccount(
+            @AuthenticationPrincipal UUID userId,
+            @Valid @RequestBody DeleteAccountRequest request) {
+        authService.deleteAccount(userId, request);
+        return clearAuthCookiesResponse();
+    }
+
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(
             @RequestBody(required = false) RefreshTokenRequest body,
             @CookieValue(name = "refresh_token", required = false) String refreshCookie) {
         authService.logout(resolveRefreshToken(body, refreshCookie));
+        return clearAuthCookiesResponse();
+    }
 
+    private ResponseEntity<Void> clearAuthCookiesResponse() {
         ResponseCookie accessCookie = ResponseCookie.from("access_token", "")
                 .httpOnly(true)
                 .secure(cookieSecure)

@@ -9,7 +9,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import {
   AlertCircle,
@@ -19,12 +19,15 @@ import {
   Crown,
   Eye,
   EyeOff,
+  FileText,
   Globe,
   KeyRound,
   Lock,
   LogOut,
+  Trash2,
   User as UserIcon,
 } from 'lucide-react-native';
+import { GoogleSignInButton } from '../../src/components/GoogleSignInButton';
 import { LanguagePickerSheet } from '../../src/components/LanguagePickerSheet';
 import {
   AuthenticatedImage,
@@ -37,6 +40,7 @@ import {
 import { useAuth } from '../../src/context/AuthContext';
 import { useBilling } from '../../src/context/BillingContext';
 import { useI18n } from '../../src/context/I18nContext';
+import { useUploadQueue } from '../../src/context/UploadQueueContext';
 import { getAuthImageHeaders } from '../../src/lib/auth-headers';
 import {
   setOrChangePasswordRequest,
@@ -159,7 +163,10 @@ export default function ProfileTabScreen() {
     logout,
     refreshProfile,
     invalidateLocalSession,
+    deleteAccount,
   } = useAuth();
+  const { purgeQueueForCurrentUser } = useUploadQueue();
+  const router = useRouter();
   const {
     summary,
     isLoading: billingLoading,
@@ -172,6 +179,46 @@ export default function ProfileTabScreen() {
 
   // Language picker sheet state
   const [languageSheetOpen, setLanguageSheetOpen] = useState(false);
+
+  // Delete account state
+  const [deleteSheetOpen, setDeleteSheetOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteGoogleToken, setDeleteGoogleToken] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+
+  const handleDeleteAccount = async () => {
+    setDeleteError(null);
+    if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') {
+      setDeleteError(t('profile.deleteConfirmMismatch'));
+      return;
+    }
+    if (user?.hasPassword && !deletePassword) {
+      setDeleteError(t('profile.deletePasswordRequired'));
+      return;
+    }
+    if (!user?.hasPassword && !deleteGoogleToken) {
+      setDeleteError(t('profile.deleteGoogleRequired'));
+      return;
+    }
+    setDeletingAccount(true);
+    try {
+      await purgeQueueForCurrentUser();
+      await deleteAccount({
+        confirmationText: deleteConfirmText.trim(),
+        currentPassword: user?.hasPassword ? deletePassword : undefined,
+        googleIdToken: !user?.hasPassword ? deleteGoogleToken ?? undefined : undefined,
+      });
+      setDeleteSheetOpen(false);
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : t('profile.deleteAccountFailed'),
+      );
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
 
   // Account info form state
   const [displayName, setDisplayName] = useState(user?.displayName ?? '');
@@ -802,6 +849,135 @@ export default function ProfileTabScreen() {
           </View>
         </BottomSheet>
 
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>{t('profile.legalSectionTitle')}</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/legal?doc=terms')}
+            style={({ pressed }) => [
+              styles.inlineLegalRow,
+              pressed && styles.settingsRowPressed,
+            ]}
+          >
+            <View style={styles.iconTile}>
+              <FileText size={18} color={colors.primary} strokeWidth={1.75} />
+            </View>
+            <Text style={styles.settingsRowTitle}>{t('legal.termsTitle')}</Text>
+            <ChevronRight size={18} color={colors.inkMuted} strokeWidth={1.75} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/legal?doc=privacy')}
+            style={({ pressed }) => [
+              styles.inlineLegalRow,
+              pressed && styles.settingsRowPressed,
+            ]}
+          >
+            <View style={styles.iconTile}>
+              <FileText size={18} color={colors.primary} strokeWidth={1.75} />
+            </View>
+            <Text style={styles.settingsRowTitle}>{t('legal.privacyTitle')}</Text>
+            <ChevronRight size={18} color={colors.inkMuted} strokeWidth={1.75} />
+          </Pressable>
+        </View>
+
+        <View style={[styles.card, styles.dangerCard]}>
+          <Text style={styles.dangerTitle}>{t('profile.dangerZoneTitle')}</Text>
+          <Text style={styles.cardSubtitle}>{t('profile.dangerZoneSubtitle')}</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              setDeleteConfirmText('');
+              setDeletePassword('');
+              setDeleteGoogleToken(null);
+              setDeleteError(null);
+              setDeleteSheetOpen(true);
+            }}
+            style={({ pressed }) => [
+              styles.deleteTriggerBtn,
+              pressed && styles.signOutBtnPressed,
+            ]}
+          >
+            <Trash2 size={16} color={colors.danger} strokeWidth={1.75} />
+            <Text style={styles.signOutText}>{t('profile.deleteAccountButton')}</Text>
+          </Pressable>
+        </View>
+
+        <BottomSheet
+          visible={deleteSheetOpen}
+          onClose={() => {
+            if (!deletingAccount) setDeleteSheetOpen(false);
+          }}
+          title={t('profile.deleteAccountSheetTitle')}
+          scrollable
+        >
+          <View style={styles.formStack}>
+            <View style={styles.errorBanner}>
+              <AlertCircle size={15} color={colors.danger} strokeWidth={1.75} />
+              <Text style={styles.errorText}>{t('profile.deleteAccountWarning')}</Text>
+            </View>
+
+            {deleteError ? (
+              <View style={styles.errorBanner}>
+                <AlertCircle size={15} color={colors.danger} strokeWidth={1.75} />
+                <Text style={styles.errorText}>{deleteError}</Text>
+              </View>
+            ) : null}
+
+            {user?.hasPassword ? (
+              <Input
+                label={t('profile.deletePasswordLabel')}
+                value={deletePassword}
+                onChangeText={setDeletePassword}
+                placeholder={t('profile.currentPasswordPlaceholder')}
+                secureTextEntry
+                autoCapitalize="none"
+                autoComplete="current-password"
+                leftAccessory={<Lock size={16} color={colors.inkMuted} strokeWidth={1.75} />}
+              />
+            ) : (
+              <View style={styles.formStack}>
+                <Text style={styles.cardSubtitle}>{t('profile.deleteGoogleReauthHint')}</Text>
+                {deleteGoogleToken ? (
+                  <View style={styles.successBanner}>
+                    <CheckCircle2 size={15} color={colors.success} strokeWidth={1.75} />
+                    <Text style={styles.successText}>{t('profile.deleteGoogleVerified')}</Text>
+                  </View>
+                ) : (
+                  <GoogleSignInButton
+                    onCredential={(idToken) => {
+                      setDeleteGoogleToken(idToken);
+                      setDeleteError(null);
+                    }}
+                    onError={(msg) => setDeleteError(msg)}
+                  />
+                )}
+              </View>
+            )}
+
+            <Input
+              label={t('profile.deleteConfirmLabel')}
+              value={deleteConfirmText}
+              onChangeText={setDeleteConfirmText}
+              placeholder={t('profile.deleteConfirmPlaceholder')}
+              autoCapitalize="characters"
+            />
+
+            <Button
+              label={t('profile.deleteAccountButton')}
+              variant="danger"
+              fullWidth
+              loading={deletingAccount}
+              disabled={
+                deletingAccount ||
+                deleteConfirmText.trim().toUpperCase() !== 'DELETE' ||
+                (user?.hasPassword ? !deletePassword : !deleteGoogleToken)
+              }
+              onPress={() => void handleDeleteAccount()}
+            />
+          </View>
+        </BottomSheet>
+
         <Pressable
           accessibilityRole="button"
           disabled={signingOut}
@@ -1149,5 +1325,33 @@ const styles = StyleSheet.create({
   },
   disabled: {
     opacity: 0.5,
+  },
+  inlineLegalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  dangerCard: {
+    borderColor: colors.dangerSoft,
+    backgroundColor: colors.surface,
+  },
+  dangerTitle: {
+    fontFamily: fontFamilies.semibold,
+    fontSize: 15,
+    color: colors.dangerInk,
+  },
+  deleteTriggerBtn: {
+    minHeight: 46,
+    borderRadius: radii.control,
+    borderWidth: 1,
+    borderColor: colors.danger,
+    backgroundColor: colors.dangerSoft,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
   },
 });

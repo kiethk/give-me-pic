@@ -58,6 +58,7 @@ test.describe('Give Me Pic - End-to-End User Flow', () => {
     await page.getByPlaceholder('e.g. Alex Student').fill(testName);
     await page.locator('input[type="email"]').fill(testEmail);
     await page.locator('input[type="password"]').fill(testPassword);
+    await page.locator('#register-consent').check();
 
     const submitBtn = page.getByRole('button', { name: /create account|sign up|register|tạo/i });
     await submitBtn.click();

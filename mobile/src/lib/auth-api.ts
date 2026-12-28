@@ -10,11 +10,15 @@ export function loginRequest(email: string, password: string): Promise<AuthRespo
   });
 }
 
-export function googleLoginRequest(idToken: string): Promise<AuthResponse> {
+export function googleLoginRequest(
+  idToken: string,
+  termsAccepted?: boolean,
+): Promise<AuthResponse> {
+  const body = termsAccepted === undefined ? { idToken } : { idToken, termsAccepted };
   return apiFetch<AuthResponse>('/api/auth/google', {
     method: 'POST',
     skipAuth: true,
-    body: { idToken },
+    body,
   });
 }
 
@@ -22,11 +26,23 @@ export function registerRequest(
   email: string,
   password: string,
   displayName: string,
+  termsAccepted: boolean,
 ): Promise<AuthResponse> {
   return apiFetch<AuthResponse>('/api/auth/register', {
     method: 'POST',
     skipAuth: true,
-    body: { email, password, displayName },
+    body: { email, password, displayName, termsAccepted },
+  });
+}
+
+export function deleteAccountRequest(payload: {
+  currentPassword?: string;
+  googleIdToken?: string;
+  confirmationText: string;
+}): Promise<void> {
+  return apiFetch<void>('/api/auth/account', {
+    method: 'DELETE',
+    body: payload,
   });
 }
 

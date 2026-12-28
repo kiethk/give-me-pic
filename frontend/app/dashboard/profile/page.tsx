@@ -1,10 +1,12 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, Check, Globe, KeyRound, Loader2, Sparkles, Upload } from "lucide-react";
+import { AlertCircle, Check, FileText, Globe, KeyRound, Loader2, Sparkles, Trash2, Upload } from "lucide-react";
 import {
     BillingSummary,
+    deleteAccount,
     getBillingOrderStatus,
     getBillingSummary,
     getProfile,
@@ -14,6 +16,8 @@ import {
     UserProfile,
 } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
+import { BottomSheet } from "@/components/BottomSheet";
+import GoogleSignInButton from "@/components/GoogleSignInButton";
 import { useI18n } from "@/components/I18nProvider";
 import { LanguageSelect } from "@/components/LanguageSwitcher";
 import { Badge } from "@/components/ui/Badge";
@@ -21,6 +25,8 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import type { TranslateFn } from "@/lib/i18n";
+import { consumePendingUploadFiles } from "@/lib/pending-upload-store";
+import { clearAllUploads } from "@/lib/upload-queue";
 
 function formatPlanLabel(summary: BillingSummary, t: TranslateFn): string {
     if (summary.tier === "pro") {
@@ -98,6 +104,54 @@ export default function ProfilePage() {
     const [currentPassword, setCurrentPassword] = useState("");
     const [newPassword, setNewPassword] = useState("");
     const [confirmPassword, setConfirmPassword] = useState("");
+
+    const [deleteOpen, setDeleteOpen] = useState(false);
+    const [deleteConfirmText, setDeleteConfirmText] = useState("");
+    const [deletePassword, setDeletePassword] = useState("");
+    const [deleteGoogleToken, setDeleteGoogleToken] = useState<string | null>(null);
+    const [deleteError, setDeleteError] = useState("");
+    const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+
+    async function handleDeleteAccount() {
+        if (!profile) return;
+        setDeleteError("");
+        if (deleteConfirmText.trim().toUpperCase() !== "DELETE") {
+            setDeleteError(t("profile.deleteConfirmMismatch"));
+            return;
+        }
+        if (profile.hasPassword && !deletePassword) {
+            setDeleteError(t("profile.deletePasswordRequired"));
+            return;
+        }
+        if (!profile.hasPassword && !deleteGoogleToken) {
+            setDeleteError(t("profile.deleteGoogleRequired"));
+            return;
+        }
+
+        setIsDeletingAccount(true);
+        try {
+            await deleteAccount({
+                confirmationText: deleteConfirmText.trim(),
+                currentPassword: profile.hasPassword ? deletePassword : undefined,
+                googleIdToken: !profile.hasPassword ? deleteGoogleToken ?? undefined : undefined,
+            });
+            try {
+                await clearAllUploads();
+            } catch {
+                // Best-effort local queue cleanup.
+            }
+            consumePendingUploadFiles();
+            syncServerProfile(null);
+            setDeleteOpen(false);
+            router.replace("/login");
+        } catch (err) {
+            setDeleteError(
+                err instanceof Error ? err.message : t("profile.deleteAccountFailed"),
+            );
+        } finally {
+            setIsDeletingAccount(false);
+        }
+    }
     const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
     const [passwordError, setPasswordError] = useState("");
     const [passwordSuccess, setPasswordSuccess] = useState("");
@@ -778,8 +832,159 @@ export default function ProfilePage() {
                                 : t("profile.freeFooterNote")}
                         </p>
                     </Card>
+
+                    <Card className="p-5 md:p-6 space-y-3">
+                        <div className="flex items-start gap-2.5">
+                            <FileText className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                            <div>
+                                <h2 className="text-[15px] font-semibold text-ink">
+                                    {t("profile.legalSectionTitle")}
+                                </h2>
+                                <p className="mt-0.5 text-[13px] text-ink-muted">
+                                    {t("profile.legalSectionSubtitle")}
+                                </p>
+                            </div>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                            <Link
+                                href="/terms"
+                                className="inline-flex min-h-[38px] items-center rounded-lg border border-border bg-surface px-3.5 text-xs font-semibold text-ink transition-colors hover:bg-surface-hover"
+                            >
+                                {t("legal.termsTitle")}
+                            </Link>
+                            <Link
+                                href="/privacy"
+                                className="inline-flex min-h-[38px] items-center rounded-lg border border-border bg-surface px-3.5 text-xs font-semibold text-ink transition-colors hover:bg-surface-hover"
+                            >
+                                {t("legal.privacyTitle")}
+                            </Link>
+                        </div>
+                    </Card>
+
+                    <Card className="border-danger/30 bg-danger-soft/20 p-5 md:p-6 space-y-3">
+                        <div>
+                            <h2 className="text-[15px] font-semibold text-danger-ink">
+                                {t("profile.dangerZoneTitle")}
+                            </h2>
+                            <p className="mt-0.5 text-[13px] text-ink-secondary">
+                                {t("profile.dangerZoneSubtitle")}
+                            </p>
+                        </div>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className="border-danger/40 text-danger hover:bg-danger-soft"
+                            onClick={() => {
+                                setDeleteConfirmText("");
+                                setDeletePassword("");
+                                setDeleteGoogleToken(null);
+                                setDeleteError("");
+                                setDeleteOpen(true);
+                            }}
+                        >
+                            <Trash2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                            {t("profile.deleteAccountButton")}
+                        </Button>
+                    </Card>
                 </div>
             </div>
+
+            <BottomSheet
+                open={deleteOpen}
+                onClose={() => {
+                    if (!isDeletingAccount) setDeleteOpen(false);
+                }}
+                title={t("profile.deleteAccountSheetTitle")}
+            >
+                <div className="space-y-4 px-5 py-4">
+                    <div className="rounded-xl border border-danger/25 bg-danger-soft p-3 text-xs leading-relaxed text-danger-ink">
+                        {t("profile.deleteAccountWarning")}
+                    </div>
+
+                    {deleteError && (
+                        <div role="alert" className="flex items-start gap-2 rounded-lg border border-danger/25 bg-danger-soft p-2.5 text-xs text-danger-ink">
+                            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" strokeWidth={1.75} aria-hidden="true" />
+                            <span>{deleteError}</span>
+                        </div>
+                    )}
+
+                    {profile.hasPassword ? (
+                        <div>
+                            <label htmlFor="delete-account-password" className="block text-xs font-medium text-ink-secondary">
+                                {t("profile.deletePasswordLabel")}
+                            </label>
+                            <Input
+                                id="delete-account-password"
+                                type="password"
+                                autoComplete="current-password"
+                                value={deletePassword}
+                                onChange={(e) => setDeletePassword(e.target.value)}
+                                placeholder={t("profile.currentPasswordPlaceholder")}
+                                className="mt-1.5"
+                            />
+                        </div>
+                    ) : (
+                        <div className="space-y-2">
+                            <p className="text-xs font-medium text-ink-secondary">
+                                {t("profile.deleteGoogleReauthHint")}
+                            </p>
+                            {deleteGoogleToken ? (
+                                <div className="flex items-center gap-2 rounded-lg border border-success/25 bg-success-soft px-3 py-2 text-xs font-medium text-success">
+                                    <Check className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+                                    <span>{t("profile.deleteGoogleVerified")}</span>
+                                </div>
+                            ) : (
+                                <GoogleSignInButton
+                                    mode="login"
+                                    onCredential={(idToken) => {
+                                        setDeleteGoogleToken(idToken);
+                                        setDeleteError("");
+                                    }}
+                                    onError={setDeleteError}
+                                />
+                            )}
+                        </div>
+                    )}
+
+                    <div>
+                        <label htmlFor="delete-account-confirm" className="block text-xs font-medium text-ink-secondary">
+                            {t("profile.deleteConfirmLabel")}
+                        </label>
+                        <Input
+                            id="delete-account-confirm"
+                            value={deleteConfirmText}
+                            onChange={(e) => setDeleteConfirmText(e.target.value)}
+                            placeholder={t("profile.deleteConfirmPlaceholder")}
+                            className="mt-1.5 font-mono"
+                            autoComplete="off"
+                        />
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2 border-t border-border pt-3">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            disabled={isDeletingAccount}
+                            onClick={() => setDeleteOpen(false)}
+                        >
+                            {t("common.cancel")}
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="danger"
+                            loading={isDeletingAccount}
+                            disabled={
+                                isDeletingAccount ||
+                                deleteConfirmText.trim().toUpperCase() !== "DELETE" ||
+                                (profile.hasPassword ? !deletePassword : !deleteGoogleToken)
+                            }
+                            onClick={handleDeleteAccount}
+                        >
+                            {t("profile.deleteAccountButton")}
+                        </Button>
+                    </div>
+                </div>
+            </BottomSheet>
         </div>
     );
 }

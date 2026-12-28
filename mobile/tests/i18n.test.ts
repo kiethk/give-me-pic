@@ -44,6 +44,7 @@ const REQUIRED_NAMESPACES = [
   'time',
   'language',
   'studioOutputLanguage',
+  'legal',
 ] as const;
 
 function readCatalog(path: string): NestedCatalog {

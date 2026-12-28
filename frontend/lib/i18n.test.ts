@@ -46,6 +46,7 @@ const REQUIRED_NAMESPACES = [
   'time',
   'language',
   'studioOutputLanguage',
+  'legal',
 ] as const;
 
 const SHARED_CROSS_APP_NAMESPACES = [
@@ -251,7 +252,7 @@ describe('web canonical catalogs (en.json <-> vi.json)', () => {
   const enFlat = flattenCatalog(enNested);
   const viFlat = flattenCatalog(viNested);
 
-  it('contains all 16 required top-level namespaces', () => {
+  it('contains all 17 required top-level namespaces', () => {
     assert.deepEqual(Object.keys(enNested).sort(), [...REQUIRED_NAMESPACES].sort());
     assert.deepEqual(Object.keys(viNested).sort(), [...REQUIRED_NAMESPACES].sort());
   });

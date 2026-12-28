@@ -4,7 +4,7 @@ import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AlertCircle, Eye, EyeOff, Lock, Mail } from "lucide-react";
-import { login } from "@/lib/api-client";
+import { login, loginWithGoogle } from "@/lib/api-client";
 import GoogleSignInButton from "@/components/GoogleSignInButton";
 import { useI18n } from "@/components/I18nProvider";
 import { Button } from "@/components/ui/Button";
@@ -17,6 +17,27 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pendingGoogleToken, setPendingGoogleToken] = useState<string | null>(null);
+  const [googleConsentChecked, setGoogleConsentChecked] = useState(false);
+  const [isConfirmingGoogle, setIsConfirmingGoogle] = useState(false);
+
+  async function handleConfirmGoogleConsent() {
+    if (!pendingGoogleToken) return;
+    if (!googleConsentChecked) {
+      setMessage(t("auth.consentRequired"));
+      return;
+    }
+    setIsConfirmingGoogle(true);
+    setMessage("");
+    try {
+      await loginWithGoogle(pendingGoogleToken, true);
+      router.push("/dashboard/chat");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : t("auth.googleFailed"));
+    } finally {
+      setIsConfirmingGoogle(false);
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -144,7 +165,81 @@ export default function LoginPage() {
         </div>
 
         {/* Google sign-in */}
-        <GoogleSignInButton mode="login" onError={setMessage} />
+        {pendingGoogleToken ? (
+          <div className="space-y-3 rounded-xl border border-primary/25 bg-primary-soft/50 p-3.5">
+            <p className="text-xs font-semibold text-ink">
+              {t("auth.googleConsentHeading")}
+            </p>
+            <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-ink-secondary">
+              <input
+                type="checkbox"
+                checked={googleConsentChecked}
+                onChange={(e) => {
+                  setGoogleConsentChecked(e.target.checked);
+                  if (e.target.checked && message === t("auth.consentRequired")) {
+                    setMessage("");
+                  }
+                }}
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-border-strong text-primary focus:ring-2 focus:ring-primary/30"
+              />
+              <span>
+                {t("auth.consentPrefix")}{" "}
+                <Link
+                  href="/terms"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-primary hover:underline"
+                >
+                  {t("legal.termsTitle")}
+                </Link>{" "}
+                {t("auth.consentAnd")}{" "}
+                <Link
+                  href="/privacy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-primary hover:underline"
+                >
+                  {t("legal.privacyTitle")}
+                </Link>
+                {t("auth.consentSuffix")}
+              </span>
+            </label>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="flex-1"
+                disabled={isConfirmingGoogle}
+                onClick={() => {
+                  setPendingGoogleToken(null);
+                  setGoogleConsentChecked(false);
+                }}
+              >
+                {t("common.cancel")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="flex-[1.6] font-semibold"
+                loading={isConfirmingGoogle}
+                onClick={handleConfirmGoogleConsent}
+              >
+                {t("auth.googleConsentAcceptButton")}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <GoogleSignInButton
+            mode="login"
+            onConsentRequired={(idToken) => {
+              setPendingGoogleToken(idToken);
+              setGoogleConsentChecked(false);
+              setMessage("");
+            }}
+            onError={setMessage}
+          />
+        )}
       </form>
 
       {/* Footer link inside card */}

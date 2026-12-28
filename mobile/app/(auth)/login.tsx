@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import {
   AlertCircle,
   AlertTriangle,
+  Check,
   CheckCircle2,
   Eye,
   EyeOff,
@@ -19,7 +20,7 @@ import { colors, fontFamilies, radii, spacing } from '../../src/theme/tokens';
 
 export default function LoginScreen() {
   const router = useRouter();
-  const { login, apiWarning, authNotice, clearAuthNotice } = useAuth();
+  const { login, loginWithGoogle, apiWarning, authNotice, clearAuthNotice } = useAuth();
   const { t } = useI18n();
 
   const [email, setEmail] = useState('');
@@ -29,6 +30,26 @@ export default function LoginScreen() {
   const [emailError, setEmailError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
+  const [pendingGoogleToken, setPendingGoogleToken] = useState<string | null>(null);
+  const [googleConsentChecked, setGoogleConsentChecked] = useState(false);
+  const [confirmingGoogle, setConfirmingGoogle] = useState(false);
+
+  const handleConfirmGoogleConsent = async () => {
+    if (!pendingGoogleToken) return;
+    if (!googleConsentChecked) {
+      setServerError(t('auth.consentRequired'));
+      return;
+    }
+    setConfirmingGoogle(true);
+    setServerError(null);
+    try {
+      await loginWithGoogle(pendingGoogleToken, true);
+    } catch (err) {
+      setServerError(err instanceof Error ? err.message : t('auth.googleFailed'));
+    } finally {
+      setConfirmingGoogle(false);
+    }
+  };
 
   const handleLogin = async () => {
     setEmailError(null);
@@ -168,10 +189,79 @@ export default function LoginScreen() {
           <View style={styles.dividerLine} />
         </View>
 
-        <GoogleSignInButton
-          disabled={submitting}
-          onError={(msg) => setServerError(msg)}
-        />
+        {pendingGoogleToken ? (
+          <View style={styles.consentCard}>
+            <Text style={styles.consentCardTitle}>{t('auth.googleConsentHeading')}</Text>
+            <View style={styles.consentRow}>
+              <Pressable
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: googleConsentChecked }}
+                hitSlop={8}
+                onPress={() => {
+                  setGoogleConsentChecked((prev) => {
+                    const next = !prev;
+                    if (next && serverError === t('auth.consentRequired')) {
+                      setServerError(null);
+                    }
+                    return next;
+                  });
+                }}
+                style={[styles.checkbox, googleConsentChecked && styles.checkboxChecked]}
+              >
+                {googleConsentChecked ? (
+                  <Check size={13} color={colors.surface} strokeWidth={2.5} />
+                ) : null}
+              </Pressable>
+              <Text style={styles.consentText}>
+                {t('auth.consentPrefix')}{' '}
+                <Text
+                  onPress={() => router.push('/legal?doc=terms')}
+                  style={styles.consentLink}
+                >
+                  {t('legal.termsTitle')}
+                </Text>{' '}
+                {t('auth.consentAnd')}{' '}
+                <Text
+                  onPress={() => router.push('/legal?doc=privacy')}
+                  style={styles.consentLink}
+                >
+                  {t('legal.privacyTitle')}
+                </Text>
+                {t('auth.consentSuffix')}
+              </Text>
+            </View>
+            <View style={styles.consentActions}>
+              <Button
+                label={t('common.cancel')}
+                variant="outline"
+                size="sm"
+                disabled={confirmingGoogle}
+                onPress={() => {
+                  setPendingGoogleToken(null);
+                  setGoogleConsentChecked(false);
+                }}
+                style={styles.consentCancelBtn}
+              />
+              <Button
+                label={t('auth.googleConsentAcceptButton')}
+                size="sm"
+                loading={confirmingGoogle}
+                onPress={() => void handleConfirmGoogleConsent()}
+                style={styles.consentAcceptBtn}
+              />
+            </View>
+          </View>
+        ) : (
+          <GoogleSignInButton
+            disabled={submitting}
+            onConsentRequired={(idToken) => {
+              setPendingGoogleToken(idToken);
+              setGoogleConsentChecked(false);
+              setServerError(null);
+            }}
+            onError={(msg) => setServerError(msg)}
+          />
+        )}
       </View>
 
       <View style={styles.footerRow}>
@@ -206,6 +296,60 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     color: colors.inkSecondary,
+  },
+  consentCard: {
+    gap: 12,
+    padding: 12,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    backgroundColor: colors.primarySoft,
+  },
+  consentCardTitle: {
+    fontFamily: fontFamilies.semibold,
+    fontSize: 13,
+    color: colors.ink,
+  },
+  consentRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  checkbox: {
+    width: 20,
+    height: 20,
+    marginTop: 1,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxChecked: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
+  },
+  consentText: {
+    flex: 1,
+    fontFamily: fontFamilies.regular,
+    fontSize: 12,
+    lineHeight: 18,
+    color: colors.inkSecondary,
+  },
+  consentLink: {
+    fontFamily: fontFamilies.semibold,
+    color: colors.primary,
+  },
+  consentActions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  consentCancelBtn: {
+    flex: 0.9,
+  },
+  consentAcceptBtn: {
+    flex: 1.6,
   },
   bannerIcon: {
     marginTop: 1,

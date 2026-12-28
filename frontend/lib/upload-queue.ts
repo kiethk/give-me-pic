@@ -158,6 +158,22 @@ export async function clearFailedUploads(): Promise<void> {
     });
 }
 
+/** Clear every item from the offline upload queue (used on account deletion). */
+export async function clearAllUploads(): Promise<void> {
+    if (typeof indexedDB === "undefined") {
+        return;
+    }
+    const db = await openDb();
+
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        const store = tx.objectStore(STORE_NAME);
+        const req = store.clear();
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+    });
+}
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------

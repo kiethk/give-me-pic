@@ -4,14 +4,27 @@ import { Check, Globe } from "lucide-react";
 import { SUPPORTED_LOCALES, type UiLocale } from "@/lib/i18n";
 import { useI18n } from "@/components/I18nProvider";
 
-export function LanguageToggleChip({ className = "" }: { className?: string }) {
+export function LanguageToggleChip({
+  className = "",
+  variant = "dark",
+  syncRemote = true,
+}: {
+  className?: string;
+  variant?: "dark" | "light";
+  syncRemote?: boolean;
+}) {
   const { locale, t, setLocale } = useI18n();
+  const isLight = variant === "light";
 
   return (
     <div
       role="group"
       aria-label={t("language.label")}
-      className={`inline-flex shrink-0 items-center rounded-lg border border-surface/25 bg-ink/60 p-0.5 backdrop-blur-sm ${className}`}
+      className={`inline-flex shrink-0 items-center rounded-lg border p-0.5 ${
+        isLight
+          ? "border-border bg-surface-subtle"
+          : "border-surface/25 bg-ink/60 backdrop-blur-sm"
+      } ${className}`}
     >
       {SUPPORTED_LOCALES.map((item) => {
         const active = locale === item.code;
@@ -19,13 +32,17 @@ export function LanguageToggleChip({ className = "" }: { className?: string }) {
           <button
             key={item.code}
             type="button"
-            onClick={() => void setLocale(item.code)}
+            onClick={() => void setLocale(item.code, { syncRemote })}
             aria-pressed={active}
             aria-label={item.nativeLabel}
-            className={`inline-flex min-h-[34px] min-w-[36px] items-center justify-center rounded-md px-2.5 font-mono text-xs font-semibold uppercase transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-soft/60 ${
-              active
-                ? "bg-surface text-primary shadow-sm"
-                : "bg-transparent text-surface/80 hover:text-surface"
+            className={`inline-flex min-h-[34px] min-w-[36px] items-center justify-center rounded-md px-2.5 font-mono text-xs font-semibold uppercase transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${
+              isLight
+                ? active
+                  ? "bg-surface text-primary shadow-sm focus-visible:ring-primary/30"
+                  : "bg-transparent text-ink-secondary hover:text-ink focus-visible:ring-primary/30"
+                : active
+                  ? "bg-surface text-primary shadow-sm focus-visible:ring-primary-soft/60"
+                  : "bg-transparent text-surface/80 hover:text-surface focus-visible:ring-primary-soft/60"
             }`}
           >
             {item.code.toUpperCase()}

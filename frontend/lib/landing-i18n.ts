@@ -125,6 +125,8 @@ export interface LandingCopy {
         signIn: string;
         register: string;
         openWorkspace: string;
+        terms: string;
+        privacy: string;
         copyright: string;
     };
 }
@@ -278,6 +280,8 @@ export const LANDING_COPY: Record<LandingLocale, LandingCopy> = {
             signIn: "Đăng nhập",
             register: "Đăng ký",
             openWorkspace: "Mở không gian học",
+            terms: "Điều khoản",
+            privacy: "Bảo mật",
             copyright: "© 2026 Give Me Pic",
         },
     },
@@ -429,6 +433,8 @@ export const LANDING_COPY: Record<LandingLocale, LandingCopy> = {
             signIn: "Sign in",
             register: "Sign up",
             openWorkspace: "Open Workspace",
+            terms: "Terms",
+            privacy: "Privacy",
             copyright: "© 2026 Give Me Pic",
         },
     },

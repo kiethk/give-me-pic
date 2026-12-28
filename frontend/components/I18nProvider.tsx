@@ -34,7 +34,7 @@ export interface I18nContextValue {
   locale: UiLocale;
   bcp47: string;
   t: TranslateFn;
-  setLocale: (next: UiLocale) => Promise<void>;
+  setLocale: (next: UiLocale, options?: { syncRemote?: boolean }) => Promise<void>;
   syncServerProfile: (profile: Pick<UserProfile, "userId" | "preferredLanguage"> | null) => void;
   syncError: string | null;
   clearSyncError: () => void;
@@ -197,7 +197,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const setLocale = useCallback(async (next: UiLocale) => {
+  const setLocale = useCallback(async (next: UiLocale, options?: { syncRemote?: boolean }) => {
+    const syncRemote = options?.syncRemote !== false;
     const requestUserId = currentUserIdRef.current;
     const requestId = ++syncSeqRef.current;
 
@@ -206,7 +207,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     localeRef.current = next;
     writeLocalLocale(next);
 
-    if (requestUserId === null) {
+    if (!syncRemote || requestUserId === null) {
       return;
     }
 

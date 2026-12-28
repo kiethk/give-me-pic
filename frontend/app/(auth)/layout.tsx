@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useI18n } from "@/components/I18nProvider";
 import { LanguageToggleChip } from "@/components/LanguageSwitcher";
 
@@ -69,6 +70,15 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
 
           {/* Children: Login or Register card */}
           {children}
+
+          <div className="mt-4 flex items-center justify-center gap-4 text-xs text-primary-soft/80">
+            <Link href="/terms" className="hover:text-surface hover:underline">
+              {t("legal.termsTitle")}
+            </Link>
+            <Link href="/privacy" className="hover:text-surface hover:underline">
+              {t("legal.privacyTitle")}
+            </Link>
+          </div>
         </div>
       </div>
     </main>

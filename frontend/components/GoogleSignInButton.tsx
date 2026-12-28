@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Script from "next/script";
 import { Loader2 } from "lucide-react";
-import { loginWithGoogle } from "@/lib/api-client";
+import { ConsentRequiredError, loginWithGoogle } from "@/lib/api-client";
 import { useI18n } from "@/components/I18nProvider";
 
 declare global {
@@ -40,6 +40,11 @@ declare global {
 
 interface GoogleSignInButtonProps {
   mode?: "login" | "register";
+  termsAccepted?: boolean;
+  requireConsentBeforeClick?: boolean;
+  onConsentBlocked?: () => void;
+  onConsentRequired?: (idToken: string) => void;
+  onCredential?: (idToken: string) => void;
   onError?: (message: string) => void;
   onSuccess?: () => void;
   className?: string;
@@ -70,6 +75,11 @@ function GoogleIcon({ className }: { className?: string }) {
 
 export default function GoogleSignInButton({
   mode = "login",
+  termsAccepted,
+  requireConsentBeforeClick = false,
+  onConsentBlocked,
+  onConsentRequired,
+  onCredential,
   onError,
   onSuccess,
   className = "",
@@ -95,21 +105,30 @@ export default function GoogleSignInButton({
         return;
       }
 
+      if (onCredential) {
+        onCredential(response.credential);
+        return;
+      }
+
       setIsLoading(true);
       try {
-        await loginWithGoogle(response.credential);
+        await loginWithGoogle(response.credential, termsAccepted);
         if (onSuccess) {
           onSuccess();
         } else {
           router.push("/dashboard/chat");
         }
       } catch (err) {
+        if (err instanceof ConsentRequiredError && onConsentRequired) {
+          onConsentRequired(response.credential);
+          return;
+        }
         onError?.(err instanceof Error ? err.message : tRef.current("auth.googleFailed"));
       } finally {
         setIsLoading(false);
       }
     },
-    [onError, onSuccess, router]
+    [onConsentRequired, onCredential, onError, onSuccess, router, termsAccepted]
   );
 
   useEffect(() => {
@@ -144,6 +163,8 @@ export default function GoogleSignInButton({
     }
   }, [clientId, scriptLoaded, mode, handleCredentialResponse]);
 
+  const blockedByConsent = requireConsentBeforeClick && !termsAccepted;
+
   return (
     <div className={`w-full ${className}`}>
       {clientId && (
@@ -171,16 +192,19 @@ export default function GoogleSignInButton({
             {/* Visible Outline Button matching DESIGN.md */}
             <button
               type="button"
-              tabIndex={clientId ? -1 : 0}
-              aria-hidden={clientId ? true : undefined}
-              className="pointer-events-none flex h-full w-full items-center justify-center gap-2.5 rounded-lg border border-border-strong bg-surface px-4 text-sm font-medium text-ink transition-colors duration-150 group-hover:bg-surface-hover group-focus-within:ring-2 group-focus-within:ring-primary/30"
+              onClick={blockedByConsent ? () => onConsentBlocked?.() : undefined}
+              tabIndex={clientId && !blockedByConsent ? -1 : 0}
+              aria-hidden={clientId && !blockedByConsent ? true : undefined}
+              className={`${
+                blockedByConsent ? "cursor-pointer" : "pointer-events-none"
+              } flex h-full w-full items-center justify-center gap-2.5 rounded-lg border border-border-strong bg-surface px-4 text-sm font-medium text-ink transition-colors duration-150 group-hover:bg-surface-hover group-focus-within:ring-2 group-focus-within:ring-primary/30`}
             >
               <GoogleIcon className="h-5 w-5 shrink-0" />
               <span>{t("auth.googleButton")}</span>
             </button>
 
-            {/* Invisible Google GIS Click Target on top */}
-            {clientId && (
+            {/* Invisible Google GIS Click Target on top (suppressed until consent checked) */}
+            {clientId && !blockedByConsent && (
               <div
                 ref={googleBtnContainerRef}
                 data-testid="google-signin-btn"

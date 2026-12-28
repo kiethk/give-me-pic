@@ -20,6 +20,7 @@ import org.springframework.http.HttpStatus;
 import jakarta.servlet.http.Cookie;
 import com.givemepic.backend.auth.service.GoogleTokenVerifier;
 import com.givemepic.backend.auth.dto.GoogleTokenPayload;
+import com.givemepic.backend.media.storage.ObjectStorageService;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -29,7 +30,10 @@ import java.util.Base64;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -57,11 +61,14 @@ class AuthControllerIntegrationTests {
     @MockitoBean
     private GoogleTokenVerifier googleTokenVerifier;
 
+    @MockitoBean
+    private ObjectStorageService objectStorageService;
+
     @Test
     void registerIsPublicAndReturnsTokens() throws Exception {
         String email = "test-" + UUID.randomUUID() + "@example.com";
         String request = "{\"email\":\"" + email
-                + "\",\"password\":\"password123\",\"displayName\":\"Test User\"}";
+                + "\",\"password\":\"password123\",\"displayName\":\"Test User\",\"termsAccepted\":true}";
 
         mockMvc.perform(post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -85,7 +92,7 @@ class AuthControllerIntegrationTests {
     void registerRejectsDuplicateEmail() throws Exception {
         String email = "duplicate-" + UUID.randomUUID() + "@example.com";
         String request = "{\"email\":\"" + email
-                + "\",\"password\":\"password123\",\"displayName\":\"Test User\"}";
+                + "\",\"password\":\"password123\",\"displayName\":\"Test User\",\"termsAccepted\":true}";
 
         mockMvc.perform(post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -102,7 +109,7 @@ class AuthControllerIntegrationTests {
     void loginReturnsTokensForValidCredentials() throws Exception {
         String email = "login-" + UUID.randomUUID() + "@example.com";
         String registerRequest = "{\"email\":\"" + email
-                + "\",\"password\":\"password123\",\"displayName\":\"Test User\"}";
+                + "\",\"password\":\"password123\",\"displayName\":\"Test User\",\"termsAccepted\":true}";
 
         mockMvc.perform(post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -122,7 +129,7 @@ class AuthControllerIntegrationTests {
     void loginRejectsWrongPassword() throws Exception {
         String email = "wrong-password-" + UUID.randomUUID() + "@example.com";
         String registerRequest = "{\"email\":\"" + email
-                + "\",\"password\":\"password123\",\"displayName\":\"Test User\"}";
+                + "\",\"password\":\"password123\",\"displayName\":\"Test User\",\"termsAccepted\":true}";
 
         mockMvc.perform(post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -139,7 +146,7 @@ class AuthControllerIntegrationTests {
     void meReturnsProfileWithAccessCookie() throws Exception {
         String email = "me-" + UUID.randomUUID() + "@example.com";
         String registerRequest = "{\"email\":\"" + email
-                + "\",\"password\":\"password123\",\"displayName\":\"Test User\"}";
+                + "\",\"password\":\"password123\",\"displayName\":\"Test User\",\"termsAccepted\":true}";
 
         MockHttpServletResponse registerResponse = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -214,7 +221,7 @@ class AuthControllerIntegrationTests {
 
         mockMvc.perform(post("/api/auth/google")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"idToken\":\"valid-google-id-token\"}"))
+                        .content("{\"idToken\":\"valid-google-id-token\",\"termsAccepted\":true}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").isNotEmpty())
                 .andExpect(jsonPath("$.refreshToken").isNotEmpty())
@@ -253,7 +260,7 @@ class AuthControllerIntegrationTests {
         String email = "refresh-json-" + UUID.randomUUID() + "@example.com";
         MockHttpServletResponse registerRes = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Refresh User\"}"))
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Refresh User\",\"termsAccepted\":true}"))
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse();
@@ -285,7 +292,7 @@ class AuthControllerIntegrationTests {
         String email = "refresh-cookie-" + UUID.randomUUID() + "@example.com";
         MockHttpServletResponse registerRes = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Cookie User\"}"))
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Cookie User\",\"termsAccepted\":true}"))
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse();
@@ -310,7 +317,7 @@ class AuthControllerIntegrationTests {
         String email = "refresh-replay-" + UUID.randomUUID() + "@example.com";
         MockHttpServletResponse registerRes = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Replay User\"}"))
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Replay User\",\"termsAccepted\":true}"))
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse();
@@ -341,7 +348,7 @@ class AuthControllerIntegrationTests {
         String email = "refresh-expired-" + UUID.randomUUID() + "@example.com";
         MockHttpServletResponse registerRes = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Expired User\"}"))
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Expired User\",\"termsAccepted\":true}"))
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse();
@@ -382,7 +389,7 @@ class AuthControllerIntegrationTests {
         String email = "logout-revoke-" + UUID.randomUUID() + "@example.com";
         MockHttpServletResponse registerRes = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Logout User\"}"))
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Logout User\",\"termsAccepted\":true}"))
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse();
@@ -428,7 +435,7 @@ class AuthControllerIntegrationTests {
         String email = "cleanup-" + UUID.randomUUID() + "@example.com";
         MockHttpServletResponse registerRes = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Cleanup User\"}"))
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Cleanup User\",\"termsAccepted\":true}"))
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse();
@@ -463,7 +470,7 @@ class AuthControllerIntegrationTests {
         String email = "lang-" + UUID.randomUUID() + "@example.com";
         MockHttpServletResponse registerRes = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Original User\"}"))
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Original User\",\"termsAccepted\":true}"))
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse();
@@ -514,7 +521,7 @@ class AuthControllerIntegrationTests {
         String email = "lang-invalid-" + UUID.randomUUID() + "@example.com";
         MockHttpServletResponse registerRes = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Lang User\"}"))
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Lang User\",\"termsAccepted\":true}"))
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse();
@@ -538,6 +545,160 @@ class AuthControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"language\":\"en; DROP TABLE users\"}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void registerRequiresTermsAcceptedAndPersistsConsentMetadata() throws Exception {
+        String email = "consent-check-" + UUID.randomUUID() + "@example.com";
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"No Consent\",\"termsAccepted\":false}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Terms of Service")));
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Missing Consent\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").isNotEmpty());
+
+        MockHttpServletResponse ok = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Consented User\",\"termsAccepted\":true}"))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse();
+
+        User saved = userRepository.findByEmailIgnoreCase(email).orElseThrow();
+        assertThat(saved.getTermsAcceptedAt()).isNotNull();
+        assertThat(saved.getTermsVersion()).isEqualTo("2026-12-28");
+        assertThat(ok.getCookie("access_token")).isNotNull();
+    }
+
+    @Test
+    void googleLoginRequiresConsentForBrandNewUserAndAllowsReturningUser() throws Exception {
+        String email = "google-consent-" + UUID.randomUUID() + "@example.com";
+        GoogleTokenPayload payload = new GoogleTokenPayload(
+                "sub-" + UUID.randomUUID(),
+                email,
+                "true",
+                "Google Beta User",
+                null,
+                "client-id",
+                "https://accounts.google.com"
+        );
+        when(googleTokenVerifier.verify("tok-new")).thenReturn(payload);
+
+        mockMvc.perform(post("/api/auth/google")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"idToken\":\"tok-new\"}"))
+                .andExpect(status().isPreconditionRequired())
+                .andExpect(jsonPath("$.code").value("CONSENT_REQUIRED"));
+
+        mockMvc.perform(post("/api/auth/google")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"idToken\":\"tok-new\",\"termsAccepted\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(email));
+
+        // Returning user does not need termsAccepted again
+        mockMvc.perform(post("/api/auth/google")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"idToken\":\"tok-new\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(email));
+    }
+
+    @Test
+    void deleteAccountValidatesReauthRevokesJwtAndCleansS3Prefixes() throws Exception {
+        String email = "delete-me-" + UUID.randomUUID() + "@example.com";
+        MockHttpServletResponse registerRes = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Delete User\",\"termsAccepted\":true}"))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse();
+
+        JsonNode json = OBJECT_MAPPER.readTree(registerRes.getContentAsString());
+        UUID userId = UUID.fromString(json.get("userId").asText());
+        String accessToken = json.get("accessToken").asText();
+
+        // Wrong confirmation text
+        mockMvc.perform(delete("/api/auth/account")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"password123\",\"confirmationText\":\"NOPE\"}"))
+                .andExpect(status().isBadRequest());
+
+        // Wrong password
+        mockMvc.perform(delete("/api/auth/account")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"wrong-pass\",\"confirmationText\":\"DELETE\"}"))
+                .andExpect(status().isBadRequest());
+
+        // Valid deletion
+        MockHttpServletResponse deleteRes = mockMvc.perform(delete("/api/auth/account")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"password123\",\"confirmationText\":\"DELETE\"}"))
+                .andExpect(status().isNoContent())
+                .andReturn()
+                .getResponse();
+
+        assertThat(userRepository.existsById(userId)).isFalse();
+        assertThat(deleteRes.getCookie("access_token").getMaxAge()).isZero();
+        assertThat(deleteRes.getCookie("refresh_token").getMaxAge()).isZero();
+        assertThat(deleteRes.getCookie("refresh_token").getPath()).isEqualTo("/api/auth");
+
+        // Unexpired JWT is immediately rejected (no 15-minute zombie window)
+        mockMvc.perform(get("/api/auth/me")
+                        .header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isUnauthorized());
+
+        verify(objectStorageService, timeout(2_000)).deleteByPrefix("users/" + userId + "/");
+        verify(objectStorageService, timeout(2_000)).deleteByPrefix("avatars/" + userId + "/");
+    }
+
+    @Test
+    void deleteGoogleOnlyAccountRequiresMatchingGoogleIdToken() throws Exception {
+        String email = "google-delete-" + UUID.randomUUID() + "@example.com";
+        String sub = "sub-del-" + UUID.randomUUID();
+        GoogleTokenPayload ownPayload = new GoogleTokenPayload(
+                sub, email, "true", "Google Del", null, "client-id", "https://accounts.google.com");
+        GoogleTokenPayload otherPayload = new GoogleTokenPayload(
+                "other-sub", "other-" + UUID.randomUUID() + "@example.com", "true", "Other", null, "client-id", "https://accounts.google.com");
+        when(googleTokenVerifier.verify("tok-own")).thenReturn(ownPayload);
+        when(googleTokenVerifier.verify("tok-other")).thenReturn(otherPayload);
+
+        MockHttpServletResponse loginRes = mockMvc.perform(post("/api/auth/google")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"idToken\":\"tok-own\",\"termsAccepted\":true}"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse();
+        String accessToken = OBJECT_MAPPER.readTree(loginRes.getContentAsString()).get("accessToken").asText();
+
+        mockMvc.perform(delete("/api/auth/account")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"confirmationText\":\"DELETE\"}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(delete("/api/auth/account")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"googleIdToken\":\"tok-other\",\"confirmationText\":\"DELETE\"}"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(delete("/api/auth/account")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"googleIdToken\":\"tok-own\",\"confirmationText\":\"DELETE\"}"))
+                .andExpect(status().isNoContent());
+
+        assertThat(userRepository.findByEmailIgnoreCase(email)).isEmpty();
     }
 
     private String sha256Base64(String rawToken) throws Exception {

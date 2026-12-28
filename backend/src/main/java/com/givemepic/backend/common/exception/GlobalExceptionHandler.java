@@ -25,8 +25,20 @@ public class GlobalExceptionHandler {
         Map<String, Object> body = new HashMap<>();
         body.put("timestamp", Instant.now());
         body.put("errors", fieldErrors);
+        body.put("message", fieldErrors.values().stream().findFirst().orElse("Validation failed"));
 
         return ResponseEntity.badRequest().body(body);
+    }
+
+    @ExceptionHandler(ConsentRequiredException.class)
+    public ResponseEntity<Map<String, Object>> handleConsentRequired(ConsentRequiredException ex) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("timestamp", Instant.now());
+        body.put("status", HttpStatus.PRECONDITION_REQUIRED.value());
+        body.put("code", "CONSENT_REQUIRED");
+        body.put("message", ex.getMessage());
+
+        return ResponseEntity.status(HttpStatus.PRECONDITION_REQUIRED).body(body);
     }
 
     @ExceptionHandler(BadCredentialsException.class)

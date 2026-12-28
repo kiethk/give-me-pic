@@ -1,5 +1,6 @@
 import {
   ApiError,
+  ConsentRequiredError,
   QuotaExceededError,
   createApiClient,
   type ApiClient,
@@ -64,6 +65,7 @@ export function getStoredTokens(): Promise<StoredTokens> {
 
 export {
   ApiError,
+  ConsentRequiredError,
   QuotaExceededError,
   createApiClient,
   type ApiClient,

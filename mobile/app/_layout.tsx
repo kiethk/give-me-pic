@@ -50,8 +50,9 @@ function RootNavigator() {
   useEffect(() => {
     if (!isReady) return;
     const inAuthGroup = segments[0] === '(auth)';
+    const isPublicRoute = inAuthGroup || segments[0] === 'legal';
 
-    if (!user && !inAuthGroup) {
+    if (!user && !isPublicRoute) {
       router.replace('/(auth)/login');
     } else if (user && inAuthGroup) {
       router.replace('/(tabs)/subjects');
@@ -82,6 +83,7 @@ function RootNavigator() {
         <Stack.Screen name="studio/decks/[id]" />
         <Stack.Screen name="studio/review" />
         <Stack.Screen name="studio/quizzes/[id]" />
+        <Stack.Screen name="legal" />
       </Stack>
     </>
   );

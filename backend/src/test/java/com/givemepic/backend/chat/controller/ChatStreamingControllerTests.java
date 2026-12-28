@@ -92,7 +92,7 @@ class ChatStreamingControllerTests {
         String email = "stream-" + UUID.randomUUID() + "@example.com";
         MockHttpServletResponse authResponse = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Stream User\"}"))
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Stream User\",\"termsAccepted\":true}"))
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse();
@@ -176,7 +176,7 @@ class ChatStreamingControllerTests {
         String email = "compat-" + UUID.randomUUID() + "@example.com";
         MockHttpServletResponse authResponse = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Compat User\"}"))
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Compat User\",\"termsAccepted\":true}"))
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse();
@@ -215,7 +215,7 @@ class ChatStreamingControllerTests {
         String email = "stream-quota-" + UUID.randomUUID() + "@example.com";
         MockHttpServletResponse authResponse = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Stream Quota User\"}"))
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Stream Quota User\",\"termsAccepted\":true}"))
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse();
@@ -266,7 +266,7 @@ class ChatStreamingControllerTests {
         String email = "chat-quota-" + UUID.randomUUID() + "@example.com";
         MockHttpServletResponse authResponse = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Chat Quota User\"}"))
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Chat Quota User\",\"termsAccepted\":true}"))
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse();
@@ -318,7 +318,7 @@ class ChatStreamingControllerTests {
         String email = "stream-spatial-" + UUID.randomUUID() + "@example.com";
         MockHttpServletResponse authResponse = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Stream Spatial\"}"))
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\",\"displayName\":\"Stream Spatial\",\"termsAccepted\":true}"))
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse();

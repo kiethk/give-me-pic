@@ -8,6 +8,7 @@ import {
   setSessionTokens,
 } from '../lib/api-client';
 import {
+  deleteAccountRequest,
   getMeRequest,
   googleLoginRequest,
   loginRequest,
@@ -30,8 +31,18 @@ export interface AuthContextValue {
   invalidateLocalSession: (notice?: TranslationKey) => Promise<void>;
   updateUserPreferredLanguage: (language: string | null) => void;
   login: (email: string, password: string) => Promise<void>;
-  loginWithGoogle: (idToken: string) => Promise<void>;
-  register: (email: string, password: string, displayName: string) => Promise<void>;
+  loginWithGoogle: (idToken: string, termsAccepted?: boolean) => Promise<void>;
+  register: (
+    email: string,
+    password: string,
+    displayName: string,
+    termsAccepted: boolean,
+  ) => Promise<void>;
+  deleteAccount: (payload: {
+    currentPassword?: string;
+    googleIdToken?: string;
+    confirmationText: string;
+  }) => Promise<void>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
@@ -148,8 +159,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
-  const loginWithGoogle = useCallback(async (idToken: string) => {
-    const auth = await googleLoginRequest(idToken);
+  const loginWithGoogle = useCallback(async (idToken: string, termsAccepted?: boolean) => {
+    const auth = await googleLoginRequest(idToken, termsAccepted);
     await setSessionTokens(auth.accessToken, auth.refreshToken);
     setAuthNotice(null);
     setAccessToken(auth.accessToken);
@@ -170,8 +181,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const register = useCallback(
-    async (email: string, password: string, displayName: string) => {
-      const auth = await registerRequest(email.trim(), password, displayName.trim());
+    async (
+      email: string,
+      password: string,
+      displayName: string,
+      termsAccepted: boolean,
+    ) => {
+      const auth = await registerRequest(
+        email.trim(),
+        password,
+        displayName.trim(),
+        termsAccepted,
+      );
       await setSessionTokens(auth.accessToken, auth.refreshToken);
       setAuthNotice(null);
       setAccessToken(auth.accessToken);
@@ -191,6 +212,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [],
+  );
+
+  const deleteAccount = useCallback(
+    async (payload: {
+      currentPassword?: string;
+      googleIdToken?: string;
+      confirmationText: string;
+    }) => {
+      await deleteAccountRequest(payload);
+      await invalidateLocalSession('auth.accountDeletedNotice');
+    },
+    [invalidateLocalSession],
   );
 
   const logout = useCallback(async () => {
@@ -226,6 +259,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         login,
         loginWithGoogle,
         register,
+        deleteAccount,
         logout,
         refreshProfile,
       }}

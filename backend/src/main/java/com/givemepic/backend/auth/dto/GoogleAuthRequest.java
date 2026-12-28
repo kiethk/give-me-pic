@@ -4,5 +4,10 @@ import jakarta.validation.constraints.NotBlank;
 
 public record GoogleAuthRequest(
         @NotBlank(message = "idToken must not be blank")
-        String idToken
-) {}
+        String idToken,
+        Boolean termsAccepted
+) {
+    public GoogleAuthRequest(String idToken) {
+        this(idToken, null);
+    }
+}

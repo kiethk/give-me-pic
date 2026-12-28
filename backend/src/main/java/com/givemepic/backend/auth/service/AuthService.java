@@ -1,6 +1,7 @@
 package com.givemepic.backend.auth.service;
 
 import com.givemepic.backend.auth.dto.AuthResponse;
+import com.givemepic.backend.auth.dto.DeleteAccountRequest;
 import com.givemepic.backend.auth.dto.ForgotPasswordRequest;
 import com.givemepic.backend.auth.dto.GoogleAuthRequest;
 import com.givemepic.backend.auth.dto.GoogleTokenPayload;
@@ -19,10 +20,13 @@ import com.givemepic.backend.auth.entity.User;
 import com.givemepic.backend.auth.repository.PasswordResetTokenRepository;
 import com.givemepic.backend.auth.repository.RefreshTokenRepository;
 import com.givemepic.backend.auth.repository.UserRepository;
+import com.givemepic.backend.common.exception.ConsentRequiredException;
 import com.givemepic.backend.common.mail.EmailService;
 import com.givemepic.backend.common.security.JwtService;
 import com.givemepic.backend.media.storage.ObjectStorageService;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -42,11 +46,15 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 @Service
 @RequiredArgsConstructor
 public class AuthService {
 
+    public static final String CURRENT_TERMS_VERSION = "2026-12-28";
+
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
     private static final long PASSWORD_RESET_TTL_SECONDS = 15 * 60L;
     private static final long PASSWORD_RESET_COOLDOWN_SECONDS = 60L;
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
@@ -83,6 +91,8 @@ public class AuthService {
                 .email(normalizedEmail)
                 .passwordHash(passwordEncoder.encode(request.password()))
                 .displayName(request.displayName())
+                .termsAcceptedAt(Instant.now())
+                .termsVersion(CURRENT_TERMS_VERSION)
                 .build();
 
         userRepository.save(user);
@@ -141,6 +151,9 @@ public class AuthService {
             }
             return existingUser;
         }).orElseGet(() -> {
+            if (!Boolean.TRUE.equals(request.termsAccepted())) {
+                throw new ConsentRequiredException();
+            }
             String rawDisplayName = StringUtils.hasText(name) ? name.trim() : email.split("@")[0];
             String displayName = rawDisplayName.length() > 100 ? rawDisplayName.substring(0, 100) : rawDisplayName;
             User newUser = User.builder()
@@ -150,6 +163,8 @@ public class AuthService {
                     .provider("google")
                     .providerId(sub)
                     .passwordHash(null)
+                    .termsAcceptedAt(Instant.now())
+                    .termsVersion(CURRENT_TERMS_VERSION)
                     .build();
             User saved = userRepository.save(newUser);
             runAfterCommit(() -> emailService.sendWelcomeEmail(saved.getEmail(), saved.getDisplayName()));
@@ -405,6 +420,58 @@ public class AuthService {
         refreshTokenRepository.save(existingToken);
 
         return buildAuthResponse(user);
+    }
+
+    @Transactional
+    public void deleteAccount(UUID userId, DeleteAccountRequest request) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+
+        if (request.confirmationText() == null || !"DELETE".equalsIgnoreCase(request.confirmationText().trim())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Please type DELETE to confirm account deletion");
+        }
+
+        boolean hasPassword = user.getPasswordHash() != null && !user.getPasswordHash().isBlank();
+        if (hasPassword) {
+            if (!StringUtils.hasText(request.currentPassword())
+                    || !passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Current password is incorrect");
+            }
+        } else {
+            if (!StringUtils.hasText(request.googleIdToken())) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "Please verify your Google account to delete this account");
+            }
+            GoogleTokenPayload payload = googleTokenVerifier.verify(request.googleIdToken().trim());
+            boolean subMatches = StringUtils.hasText(user.getProviderId())
+                    && user.getProviderId().equals(payload.sub());
+            boolean emailMatches = payload.email() != null
+                    && user.getEmail().equalsIgnoreCase(payload.email().trim());
+            if (!subMatches && !emailMatches) {
+                throw new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED, "Google account verification does not match this account");
+            }
+        }
+
+        refreshTokenRepository.revokeAllActiveByUserId(userId);
+        userRepository.deleteById(userId);
+        userRepository.flush();
+
+        String userMediaPrefix = "users/" + userId + "/";
+        String userAvatarPrefix = "avatars/" + userId + "/";
+        runAfterCommit(() -> CompletableFuture.runAsync(() -> {
+            try {
+                storageService.deleteByPrefix(userMediaPrefix);
+            } catch (Exception ex) {
+                log.error("Failed to delete S3 media prefix for deleted userId={}: {}", userId, ex.getMessage());
+            }
+            try {
+                storageService.deleteByPrefix(userAvatarPrefix);
+            } catch (Exception ex) {
+                log.error("Failed to delete S3 avatar prefix for deleted userId={}: {}", userId, ex.getMessage());
+            }
+        }));
     }
 
     @Transactional

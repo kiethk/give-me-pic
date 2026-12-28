@@ -47,6 +47,8 @@ public class RateLimitInterceptor implements HandlerInterceptor {
             actionType = RateLimitingService.ActionType.LOGIN;
         } else if (uri.equals("/api/auth/refresh") && request.getMethod().equalsIgnoreCase("POST")) {
             actionType = RateLimitingService.ActionType.REFRESH;
+        } else if (uri.equals("/api/auth/account") && request.getMethod().equalsIgnoreCase("DELETE")) {
+            actionType = RateLimitingService.ActionType.DELETE_ACCOUNT;
         }
 
         if (actionType != null) {

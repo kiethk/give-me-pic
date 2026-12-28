@@ -54,6 +54,18 @@ public class OcrStateService {
     public void persistSuccess(UUID mediaId, IngestionServiceClient.IngestionOutcome outcome) {
         Media media = mediaRepository.findById(mediaId).orElse(null);
         if (media == null) {
+            if (outcome != null && outcome.blocks() != null) {
+                for (IngestionServiceClient.IngestionBlockItem item : outcome.blocks()) {
+                    String cropPath = item != null ? item.croppedStoragePath() : null;
+                    if (cropPath != null && !cropPath.isBlank()) {
+                        try {
+                            objectStorageService.delete(cropPath);
+                        } catch (Exception ex) {
+                            log.warn("Best-effort orphaned crop deletion failed for {}: {}", cropPath, ex.getMessage());
+                        }
+                    }
+                }
+            }
             return;
         }
 

@@ -45,6 +45,12 @@ public class User {
     @Column(name = "preferred_language", length = 16)
     private String preferredLanguage;
 
+    @Column(name = "terms_accepted_at")
+    private Instant termsAcceptedAt;
+
+    @Column(name = "terms_version", length = 32)
+    private String termsVersion;
+
     @Column(name = "subscription_tier", nullable = false, length = 20)
     @Builder.Default
     private String subscriptionTier = "free";

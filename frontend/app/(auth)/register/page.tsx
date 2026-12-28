@@ -16,16 +16,21 @@ export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [message, setMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage("");
+    if (!termsAccepted) {
+      setMessage(t("auth.consentRequired"));
+      return;
+    }
     setIsSubmitting(true);
 
     try {
-      await register({ email, password, displayName });
+      await register({ email, password, displayName, termsAccepted: true });
       router.push("/dashboard/chat");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : t("auth.genericError"));
@@ -135,6 +140,43 @@ export default function RegisterPage() {
           </div>
         </div>
 
+        {/* Explicit Consent Checkbox (unchecked by default) */}
+        <label className="flex cursor-pointer items-start gap-2.5 pt-0.5 text-xs leading-relaxed text-ink-secondary">
+          <input
+            id="register-consent"
+            type="checkbox"
+            checked={termsAccepted}
+            onChange={(e) => {
+              setTermsAccepted(e.target.checked);
+              if (e.target.checked && message === t("auth.consentRequired")) {
+                setMessage("");
+              }
+            }}
+            className="mt-0.5 h-4 w-4 shrink-0 rounded border-border-strong text-primary focus:ring-2 focus:ring-primary/30"
+          />
+          <span>
+            {t("auth.consentPrefix")}{" "}
+            <Link
+              href="/terms"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-primary hover:underline"
+            >
+              {t("legal.termsTitle")}
+            </Link>{" "}
+            {t("auth.consentAnd")}{" "}
+            <Link
+              href="/privacy"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-primary hover:underline"
+            >
+              {t("legal.privacyTitle")}
+            </Link>
+            {t("auth.consentSuffix")}
+          </span>
+        </label>
+
         {/* Submit button */}
         <Button
           type="submit"
@@ -154,7 +196,13 @@ export default function RegisterPage() {
         </div>
 
         {/* Google sign-in */}
-        <GoogleSignInButton mode="register" onError={setMessage} />
+        <GoogleSignInButton
+          mode="register"
+          termsAccepted={termsAccepted}
+          requireConsentBeforeClick
+          onConsentBlocked={() => setMessage(t("auth.consentRequired"))}
+          onError={setMessage}
+        />
       </form>
 
       {/* Footer link inside card */}

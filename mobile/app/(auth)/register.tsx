@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { AlertCircle, Eye, EyeOff, Lock, Mail, User } from 'lucide-react-native';
+import { AlertCircle, Check, Eye, EyeOff, Lock, Mail, User } from 'lucide-react-native';
 import { AuthBackdropShell } from '../../src/components/AuthBackdropShell';
 import { GoogleSignInButton } from '../../src/components/GoogleSignInButton';
 import { Button, Input } from '../../src/components/ui';
@@ -20,6 +20,7 @@ export default function RegisterScreen() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
   const [emailError, setEmailError] = useState<string | null>(null);
@@ -54,11 +55,15 @@ export default function RegisterScreen() {
       setConfirmError(t('auth.passwordsMismatch'));
       hasError = true;
     }
+    if (!termsAccepted) {
+      setServerError(t('auth.consentRequired'));
+      hasError = true;
+    }
     if (hasError) return;
 
     setSubmitting(true);
     try {
-      await register(trimmedEmail, password, trimmedName);
+      await register(trimmedEmail, password, trimmedName, true);
     } catch (err) {
       setServerError(err instanceof Error ? err.message : t('auth.registerFailed'));
     } finally {
@@ -183,6 +188,44 @@ export default function RegisterScreen() {
           }
         />
 
+        <View style={styles.consentRow}>
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: termsAccepted }}
+            accessibilityLabel={`${t('legal.termsTitle')} ${t('legal.privacyTitle')}`}
+            hitSlop={8}
+            onPress={() => {
+              setTermsAccepted((prev) => {
+                const next = !prev;
+                if (next && serverError === t('auth.consentRequired')) {
+                  setServerError(null);
+                }
+                return next;
+              });
+            }}
+            style={[styles.checkbox, termsAccepted && styles.checkboxChecked]}
+          >
+            {termsAccepted ? <Check size={13} color={colors.surface} strokeWidth={2.5} /> : null}
+          </Pressable>
+          <Text style={styles.consentText}>
+            {t('auth.consentPrefix')}{' '}
+            <Text
+              onPress={() => router.push('/legal?doc=terms')}
+              style={styles.consentLink}
+            >
+              {t('legal.termsTitle')}
+            </Text>{' '}
+            {t('auth.consentAnd')}{' '}
+            <Text
+              onPress={() => router.push('/legal?doc=privacy')}
+              style={styles.consentLink}
+            >
+              {t('legal.privacyTitle')}
+            </Text>
+            {t('auth.consentSuffix')}
+          </Text>
+        </View>
+
         <Button
           label={submitting ? t('auth.registering') : t('auth.registerButton')}
           size="lg"
@@ -200,6 +243,9 @@ export default function RegisterScreen() {
 
         <GoogleSignInButton
           disabled={submitting}
+          termsAccepted={termsAccepted}
+          requireConsentBeforeClick
+          onConsentBlocked={() => setServerError(t('auth.consentRequired'))}
           onError={(msg) => setServerError(msg)}
         />
       </View>
@@ -236,6 +282,38 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     color: colors.inkSecondary,
+  },
+  consentRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    marginTop: 2,
+  },
+  checkbox: {
+    width: 20,
+    height: 20,
+    marginTop: 1,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxChecked: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
+  },
+  consentText: {
+    flex: 1,
+    fontFamily: fontFamilies.regular,
+    fontSize: 12,
+    lineHeight: 18,
+    color: colors.inkSecondary,
+  },
+  consentLink: {
+    fontFamily: fontFamilies.semibold,
+    color: colors.primary,
   },
   bannerIcon: {
     marginTop: 1,

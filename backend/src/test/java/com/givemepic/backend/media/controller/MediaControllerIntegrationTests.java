@@ -704,7 +704,7 @@ class MediaControllerIntegrationTests {
         MockHttpServletResponse response = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"" + email
-                                + "\",\"password\":\"password123\",\"displayName\":\"Media User\"}"))
+                                + "\",\"password\":\"password123\",\"displayName\":\"Media User\",\"termsAccepted\":true}"))
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse();
@@ -735,7 +735,7 @@ class MediaControllerIntegrationTests {
         MockHttpServletResponse response = mockMvc.perform(post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"" + email
-                        + "\",\"password\":\"password123\",\"displayName\":\"Media User\"}"))
+                        + "\",\"password\":\"password123\",\"displayName\":\"Media User\",\"termsAccepted\":true}"))
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse();

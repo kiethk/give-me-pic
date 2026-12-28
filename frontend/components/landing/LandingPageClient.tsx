@@ -688,6 +688,19 @@ export function LandingPageClient({ isAuthenticated }: LandingPageClientProps) {
                             </>
                         )}
 
+                        <Link
+                            href={`/terms?lang=${locale}`}
+                            className="inline-flex min-h-[44px] items-center text-xs font-medium text-ink-secondary transition-colors duration-150 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 sm:min-h-[32px] sm:text-[13px]"
+                        >
+                            {copy.footer.terms}
+                        </Link>
+                        <Link
+                            href={`/privacy?lang=${locale}`}
+                            className="inline-flex min-h-[44px] items-center text-xs font-medium text-ink-secondary transition-colors duration-150 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 sm:min-h-[32px] sm:text-[13px]"
+                        >
+                            {copy.footer.privacy}
+                        </Link>
+
                         <span className="font-mono text-xs text-ink-secondary">
                             {copy.footer.copyright}
                         </span>

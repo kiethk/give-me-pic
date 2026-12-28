@@ -20,7 +20,8 @@ public class RateLimitingService {
         CHAT,
         STUDIO,
         LOGIN,
-        REFRESH
+        REFRESH,
+        DELETE_ACCOUNT
     }
 
     // Bounded LRU cache per user/IP per action type to prevent heap OOM from rotating IP headers
@@ -71,6 +72,11 @@ public class RateLimitingService {
             case REFRESH -> {
                 // 30 requests per minute per IP
                 Bandwidth limit = Bandwidth.classic(30, Refill.intervally(30, Duration.ofMinutes(1)));
+                yield Bucket.builder().addLimit(limit).build();
+            }
+            case DELETE_ACCOUNT -> {
+                // 5 requests per 15 minutes per user
+                Bandwidth limit = Bandwidth.classic(5, Refill.intervally(5, Duration.ofMinutes(15)));
                 yield Bucket.builder().addLimit(limit).build();
             }
         };
