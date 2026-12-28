@@ -3,6 +3,7 @@ name: Deploy
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: deploy-production
@@ -16,7 +17,29 @@ jobs:
     environment: production
 
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check backend changes
+        id: changes
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            BEFORE="${{ github.event.before }}"
+            if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+            elif git diff --name-only "$BEFORE" "${{ github.sha }}" -- backend/ | grep -q .; then
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+              echo "No backend/ changes in this push — skipping Render deploy."
+            fi
+          fi
+
       - name: Trigger Render deploy hook
+        if: steps.changes.outputs.changed == 'true'
         env:
           RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
         run: |
@@ -27,6 +50,10 @@ jobs:
           RESPONSE=$(curl -sS -w "\n%{http_code}" -X POST "$RENDER_DEPLOY_HOOK_URL")
           HTTP_CODE=$(printf '%s\n' "$RESPONSE" | tail -n 1)
           BODY=$(printf '%s\n' "$RESPONSE" | sed '$d')
+          if [ "$HTTP_CODE" -eq 409 ] && printf '%s' "$BODY" | grep -qi "service is suspended"; then
+            echo "::warning::Render backend service is currently suspended (HTTP 409: $BODY). Skipping deploy until service resumes."
+            exit 0
+          fi
           if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
             echo "Render deploy hook failed with HTTP $HTTP_CODE: $BODY" >&2
             exit 1
