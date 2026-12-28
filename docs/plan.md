@@ -6,7 +6,7 @@
 
 ## Current Status
 
-Phase: Phase 6 (Branch A — Public Free/Beta Legal & Account Deletion Compliance) — Multilingual Phases I1–I3 complete
+Phase: Phase 6 (Production Hardening & Launch Readiness) — Phase 6A (Legal & Public Beta Compliance) complete
 Last updated: 2026-12-28
 
 ## Completed
@@ -40,10 +40,11 @@ Last updated: 2026-12-28
 - [x] Multilingual Phase I1 — Backend Language Contracts & Core EN/VI Catalogs (`db3f16a`: Flyway `V18` nullable `users.preferred_language`, `UiLocale` allowlist & `PATCH /api/auth/language` preserving profile fields, `StudioOutputLanguage` 9-code allowlist validated before quota + prompt rules + VI quiz fallback; pure-TS `i18n-engine.ts` + `i18n-format.ts` + `i18n.ts` + canonical `en.json`/`vi.json` catalogs & cross-app parity tests in `mobile/` & `frontend/`; 172/172 backend + 141/141 mobile + 44/44 frontend tests + lint/build passing)
 - [x] Multilingual Phase I2 — Mobile (`mobile/`) Full EN/VI Localization & Study Studio Output Language Selector (`beda4f4`: zero-flash dual-settlement `I18nProvider` hydrated before splash hide, `i18n-sync.ts` race-safe cross-device sync, scalable `<LanguagePickerSheet />` in Profile + registry-driven `<LanguageToggleChip />` on Auth, inline collapsible 9-language Output language selector in `GenerateStudioModal`, localized Subjects/Media/Camera/Upload/Chat/Studio/Guides/Flashcards/Quizzes/Profile/UpgradeProModal + verbatim `billing` sync to `frontend/locales/`; 153/153 mobile + 44/44 frontend tests + `tsc` + 20/20 `expo-doctor` + Android 4,378-module export + `0 Alert.alert` / `0 ·`)
 - [x] Multilingual Phase I3 — Web (`frontend/`) Full EN/VI Localization, Landing Sync & Study Studio Output Language Selector (`568c795`: `useSyncExternalStore` `I18nProvider` with Safari private-mode fallback & zero hydration warnings, shared `LOCALE_SYNC_EVENT` `Landing ↔ App` sync, `role="menuitemradio"` sidebar/mobile & Profile/Auth language switchers, 9-language Study Studio `outputLanguage` selector, TipTap v3 node-view localization, structured upload-queue error localization; 60/60 unit tests + `tsc` + `lint` + `build` + 23/23 Playwright E2E) + Mobile Uploads redesign (`6718723`), multilingual OCR/empty-text failure handling, and Studio source photo thumbnails with tap-to-preview on Mobile & Web
+- [x] Phase 6A — Legal & Public Beta Compliance (Flyway `V19` `users.terms_accepted_at`/`terms_version`; `428 CONSENT_REQUIRED` for first-time Google OAuth sign-ins without consent; `DELETE /api/auth/account` with password/Google re-auth, `5/15min` rate limit, immediate JWT revocation, DB cascade, async S3 prefix cleanup & in-flight OCR crop cleanup; static bilingual VI/EN `/terms` & `/privacy` Web pages and offline Mobile `/legal` screen disclosing Google Gemini API cross-border processing; unchecked Register consent checkboxes & Profile Danger Zone account deletion with local upload-queue purge; 182/182 backend + 60/60 web + 154/154 mobile tests, `tsc`, `eslint`, `next build`, and Babel parse verified)
 
 ## In Progress
 
-- [ ] Phase 6 (Legal & Public Beta Compliance): `/terms` & `/privacy` pages (VI/EN, disclosing cross-border Google Gemini API processing), explicit unchecked consent checkbox on register (Web + Mobile + backend validation), and self-service account & data deletion (DB + S3 + session invalidation)
+- [ ] Phase 6: Remaining Production Hardening (deploy `ingestion-service/`, Render backend resume/tier decision, paid Gemini quota, domain/DNS, Sentry/Actuator monitoring)
 
 ## Technical Debt / TODO
 
