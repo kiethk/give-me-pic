@@ -404,7 +404,19 @@
     "photoTooLarge": "Photo exceeds the 20 MB maximum size limit.",
     "docRequiresOnline": "Document uploads require an internet connection.",
     "storageUnavailable": "Device persistent document directory is unavailable.",
-    "uploadFilesAria": "Upload Files"
+    "uploadFilesAria": "Upload Files",
+    "statusSubAllSynced": "All synced",
+    "statusSubSyncing_one": "Syncing {count} item",
+    "statusSubSyncing_other": "Syncing {count} items",
+    "statusSubOfflineWaiting_one": "Offline — {count} item waiting",
+    "statusSubOfflineWaiting_other": "Offline — {count} items waiting",
+    "statusSubFailed_one": "{count} upload needs attention",
+    "statusSubFailed_other": "{count} uploads need attention",
+    "pendingQueueCount": "Pending ({count})",
+    "clearQueueShort": "Clear",
+    "recentSectionCount": "Recent ({count})",
+    "aiSortingPending": "AI sorting...",
+    "moveSubjectAria": "Change subject"
   },
   "chat": {
     "title": "Ask AI",

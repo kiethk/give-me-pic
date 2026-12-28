@@ -12,6 +12,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
   ArrowLeft,
+  FileText,
+  FolderInput,
   Plus,
   RotateCw,
   Trash2,
@@ -21,10 +23,9 @@ import {
 } from 'lucide-react-native';
 import { CaptureSheet } from '../src/components/CaptureSheet';
 import { MediaDetailModal } from '../src/components/MediaDetailModal';
-import { MediaRowCard } from '../src/components/MediaRowCard';
-import { PhotoGrid } from '../src/components/PhotoGrid';
 import { SubjectPickerSheet } from '../src/components/SubjectPickerSheet';
 import {
+  AuthenticatedImage,
   Badge,
   type BadgeVariant,
   Button,
@@ -35,10 +36,18 @@ import {
 import { useAuth } from '../src/context/AuthContext';
 import { useI18n } from '../src/context/I18nContext';
 import { useUploadQueue } from '../src/context/UploadQueueContext';
+import { apiClient } from '../src/lib/api-client';
+import { getAuthImageHeaders } from '../src/lib/auth-headers';
 import { formatBytes } from '../src/lib/format-time';
 import type { TranslateFn } from '../src/lib/i18n';
+import { formatRelativeTimeLocalized } from '../src/lib/i18n-format';
 import { deleteMedia, retryMedia, updateMediaSubject } from '../src/lib/media-api';
-import { isDocumentMedia, isMediaProcessing } from '../src/lib/media-filters';
+import {
+  getMediaStatusBadge,
+  isDocumentMedia,
+  isMediaProcessing,
+  type MediaStatusBadge,
+} from '../src/lib/media-filters';
 import { listSubjects } from '../src/lib/subjects-api';
 import type { QueueItem, QueueItemStatus } from '../src/lib/upload-queue';
 import { colors, fontFamilies, radii, spacing } from '../src/theme/tokens';
@@ -56,6 +65,164 @@ function localizeQueueError(rawError: string, t: TranslateFn): string {
     return t('upload.rateLimitedItemError', { seconds: Number(rateMatch[1]) });
   }
   return rawError;
+}
+
+function getRecentBadgeLabel(
+  label: MediaStatusBadge['label'],
+  t: TranslateFn,
+): string {
+  switch (label) {
+    case 'Failed':
+      return t('media.statusFailed');
+    case 'Processing':
+      return t('media.statusProcessing');
+    case 'Pending':
+      return t('media.statusPending');
+  }
+}
+
+interface RecentMediaRowProps {
+  item: MediaItem;
+  subject: Subject | undefined;
+  apiBaseUrl: string | null;
+  accessToken: string | null;
+  retrying: boolean;
+  onPress: (item: MediaItem) => void;
+  onMove: (item: MediaItem) => void;
+  onRetry: (item: MediaItem) => void;
+}
+
+function RecentMediaRow({
+  item,
+  subject,
+  apiBaseUrl,
+  accessToken,
+  retrying,
+  onPress,
+  onMove,
+  onRetry,
+}: RecentMediaRowProps) {
+  const { t, bcp47 } = useI18n();
+  const isDoc = isDocumentMedia(item);
+  const badge = getMediaStatusBadge(item.ocrStatus, item.embeddingStatus);
+  const resolvedImageUri = !isDoc && item.url ? apiClient.resolveUrl(item.url) : null;
+  const imageHeaders = resolvedImageUri
+    ? getAuthImageHeaders(resolvedImageUri, apiBaseUrl, accessToken)
+    : undefined;
+
+  const isSorting =
+    !subject &&
+    (isMediaProcessing(item) ||
+      item.classificationStatus?.toLowerCase() === 'pending');
+
+  const destinationLabel = subject
+    ? subject.name
+    : isSorting
+      ? t('upload.aiSortingPending')
+      : t('subjects.unsortedTitle');
+
+  const detailText = isDoc
+    ? item.fileName
+    : item.caption?.trim() || t('upload.photoCapture');
+
+  const relativeTime = formatRelativeTimeLocalized(item.createdAt, t, bcp47);
+
+  return (
+    <Card noPadding style={styles.recentCard}>
+      <View style={styles.recentRowContainer}>
+        <Pressable
+          accessibilityRole="button"
+          android_ripple={{ color: 'rgba(0, 80, 203, 0.06)' }}
+          onPress={() => onPress(item)}
+          style={({ pressed }) => [styles.recentMainPressable, pressed && styles.pressed]}
+        >
+          {isDoc || !resolvedImageUri ? (
+            <View style={styles.recentDocThumb}>
+              <FileText size={18} color={colors.primary} strokeWidth={1.75} />
+              <Text style={styles.recentDocExt}>
+                {(item.sourceType ?? 'doc').toUpperCase()}
+              </Text>
+            </View>
+          ) : (
+            <AuthenticatedImage
+              uri={resolvedImageUri}
+              headers={imageHeaders}
+              style={styles.recentThumb}
+              resizeMode="cover"
+            />
+          )}
+
+          <View style={styles.recentMeta}>
+            <View style={styles.recentTopLine}>
+              <View style={styles.recentDestinationRow}>
+                {subject ? (
+                  <View
+                    style={[
+                      styles.subjectDot,
+                      { backgroundColor: subject.colorHex || colors.primary },
+                    ]}
+                  />
+                ) : null}
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.recentSubjectName,
+                    !subject && styles.recentSubjectMuted,
+                  ]}
+                >
+                  {destinationLabel}
+                </Text>
+              </View>
+              {badge ? (
+                <Badge
+                  label={getRecentBadgeLabel(badge.label, t)}
+                  variant={badge.variant}
+                  dot
+                />
+              ) : null}
+            </View>
+
+            <View style={styles.recentBottomLine}>
+              <Text numberOfLines={1} style={styles.recentDetail}>
+                {detailText}
+              </Text>
+              {relativeTime ? (
+                <Text style={styles.recentTime}>{relativeTime}</Text>
+              ) : null}
+            </View>
+          </View>
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('upload.moveSubjectAria')}
+          hitSlop={8}
+          onPress={() => onMove(item)}
+          style={({ pressed }) => [styles.moveBtn, pressed && styles.pressed]}
+        >
+          <FolderInput size={17} color={colors.inkMuted} strokeWidth={1.75} />
+        </Pressable>
+      </View>
+
+      {badge?.label === 'Failed' ? (
+        <View style={styles.recentErrorStrip}>
+          {item.ocrError || item.embeddingError ? (
+            <Text numberOfLines={2} style={styles.queueError}>
+              {item.ocrError || item.embeddingError}
+            </Text>
+          ) : null}
+          <Button
+            label={t('media.retryProcessing')}
+            size="sm"
+            variant="secondary"
+            loading={retrying}
+            onPress={() => onRetry(item)}
+            icon={<RotateCw size={14} color={colors.primary} strokeWidth={1.75} />}
+          />
+        </View>
+      ) : null}
+    </Card>
+  );
 }
 
 export default function UploadQueueScreen() {
@@ -129,17 +296,65 @@ export default function UploadQueueScreen() {
     setRefreshing(false);
   };
 
-  const stagedItems = items.filter((item) => item.status === 'staged');
+  const subjectMap = useMemo(
+    () => new Map(subjects.map((subject) => [subject.id, subject])),
+    [subjects],
+  );
+
+  // Exclude completed queue records so finished uploads do not appear twice
+  // (once as blank-thumbnail "Done" queue cards and again in Recent).
+  const activeQueueItems = useMemo(
+    () => items.filter((item) => item.status !== 'done'),
+    [items],
+  );
+  const stagedItems = useMemo(
+    () => activeQueueItems.filter((item) => item.status === 'staged'),
+    [activeQueueItems],
+  );
+  const failedQueueCount = useMemo(
+    () =>
+      activeQueueItems.filter(
+        (item) => item.status === 'failed' || item.status === 'quota_exceeded',
+      ).length,
+    [activeQueueItems],
+  );
+  const syncingQueueCount = useMemo(
+    () =>
+      activeQueueItems.filter(
+        (item) => item.status === 'queued' || item.status === 'uploading',
+      ).length,
+    [activeQueueItems],
+  );
+
+  const { statusDotColor, statusSubtitle } = useMemo(() => {
+    if (!isOnline) {
+      return {
+        statusDotColor: colors.warning,
+        statusSubtitle:
+          activeQueueItems.length > 0
+            ? t('upload.statusSubOfflineWaiting', { count: activeQueueItems.length })
+            : t('upload.offlineSaving'),
+      };
+    }
+    if (failedQueueCount > 0) {
+      return {
+        statusDotColor: colors.danger,
+        statusSubtitle: t('upload.statusSubFailed', { count: failedQueueCount }),
+      };
+    }
+    if (syncingQueueCount > 0) {
+      return {
+        statusDotColor: colors.primary,
+        statusSubtitle: t('upload.statusSubSyncing', { count: syncingQueueCount }),
+      };
+    }
+    return {
+      statusDotColor: colors.success,
+      statusSubtitle: t('upload.statusSubAllSynced'),
+    };
+  }, [activeQueueItems.length, failedQueueCount, isOnline, syncingQueueCount, t]);
 
   const recentSlice = useMemo(() => recentUploads.slice(0, 24), [recentUploads]);
-  const recentPhotos = useMemo(
-    () => recentSlice.filter((item) => !isDocumentMedia(item)),
-    [recentSlice],
-  );
-  const recentDocs = useMemo(
-    () => recentSlice.filter((item) => isDocumentMedia(item)),
-    [recentSlice],
-  );
 
   const handleConfirmClearAll = async () => {
     await clearAll();
@@ -190,7 +405,8 @@ export default function UploadQueueScreen() {
   const renderQueueCard = (item: QueueItem) => {
     const statusBadge = queueStatusBadges[item.status];
     const subjectName =
-      subjects.find((s) => s.id === item.subjectId)?.name ?? t('subjects.autoSortByAi');
+      (item.subjectId ? subjectMap.get(item.subjectId)?.name : undefined) ??
+      t('subjects.autoSortByAi');
 
     return (
       <Card key={item.id} noPadding style={styles.queueCard}>
@@ -275,13 +491,10 @@ export default function UploadQueueScreen() {
           <Text style={styles.topBarTitle}>{t('upload.uploadsTitle')}</Text>
           <View style={styles.statusRow}>
             <View
-              style={[
-                styles.statusDot,
-                { backgroundColor: isOnline ? colors.success : colors.warning },
-              ]}
+              style={[styles.statusDot, { backgroundColor: statusDotColor }]}
             />
-            <Text style={styles.topBarSub}>
-              {isOnline ? t('upload.autoSyncOn') : t('upload.offlineSaving')}
+            <Text numberOfLines={1} style={styles.topBarSub}>
+              {statusSubtitle}
             </Text>
           </View>
         </View>
@@ -313,9 +526,7 @@ export default function UploadQueueScreen() {
         {!isOnline ? (
           <View style={styles.warningBanner}>
             <WifiOff size={18} color={colors.warning} strokeWidth={1.75} />
-            <Text style={styles.warningText}>
-              {t('upload.offlineDetail')}
-            </Text>
+            <Text style={styles.warningText}>{t('upload.offlineDetail')}</Text>
           </View>
         ) : null}
 
@@ -331,11 +542,11 @@ export default function UploadQueueScreen() {
           </View>
         ) : null}
 
-        {items.length > 0 ? (
+        {activeQueueItems.length > 0 ? (
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>
-                {t('upload.inQueueCount', { count: items.length })}
+                {t('upload.pendingQueueCount', { count: activeQueueItems.length })}
               </Text>
               <View style={styles.sectionActions}>
                 {stagedItems.length > 0 ? (
@@ -346,54 +557,39 @@ export default function UploadQueueScreen() {
                   />
                 ) : null}
                 <Button
-                  label={t('upload.clearAll')}
+                  label={t('upload.clearQueueShort')}
                   size="sm"
                   variant="ghost"
                   onPress={() => setClearQueueOpen(true)}
                 />
               </View>
             </View>
-            <View style={styles.listGap}>{items.map(renderQueueCard)}</View>
+            <View style={styles.listGap}>{activeQueueItems.map(renderQueueCard)}</View>
           </View>
         ) : null}
 
-        {recentUploads.length > 0 ? (
+        {recentSlice.length > 0 ? (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>
-              {t('upload.recentUploadsCount', { count: recentUploads.length })}
+              {t('upload.recentSectionCount', { count: recentUploads.length })}
             </Text>
-            {recentPhotos.length > 0 ? (
-              <PhotoGrid
-                items={recentPhotos}
-                apiBaseUrl={apiBaseUrl}
-                accessToken={accessToken}
-                moveLabel={t('media.moveToSubject')}
-                onPress={setDetailTarget}
-                onMove={setReassignTarget}
-                onRetry={handleRetryMedia}
-                onDelete={setDeleteTarget}
-              />
-            ) : null}
-            {recentDocs.length > 0 ? (
-              <View style={styles.listGap}>
-                {recentDocs.map((media) => (
-                  <MediaRowCard
-                    key={media.id}
-                    item={media}
-                    apiBaseUrl={apiBaseUrl}
-                    accessToken={accessToken}
-                    moveLabel={t('media.moveToSubject')}
-                    retrying={retryingMediaId === media.id}
-                    onPress={setDetailTarget}
-                    onMove={setReassignTarget}
-                    onRetry={handleRetryMedia}
-                    onDelete={setDeleteTarget}
-                  />
-                ))}
-              </View>
-            ) : null}
+            <View style={styles.listGap}>
+              {recentSlice.map((media) => (
+                <RecentMediaRow
+                  key={media.id}
+                  item={media}
+                  subject={media.subjectId ? subjectMap.get(media.subjectId) : undefined}
+                  apiBaseUrl={apiBaseUrl}
+                  accessToken={accessToken}
+                  retrying={retryingMediaId === media.id}
+                  onPress={setDetailTarget}
+                  onMove={setReassignTarget}
+                  onRetry={handleRetryMedia}
+                />
+              ))}
+            </View>
           </View>
-        ) : items.length === 0 ? (
+        ) : activeQueueItems.length === 0 ? (
           <EmptyState
             icon={<UploadCloud size={22} color={colors.primary} strokeWidth={1.75} />}
             title={t('upload.noUploadsTitle')}
@@ -519,6 +715,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.full,
   },
   topBarSub: {
+    flex: 1,
     fontFamily: fontFamilies.medium,
     fontSize: 12,
     color: colors.inkMuted,
@@ -669,5 +866,111 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
     backgroundColor: colors.canvas,
+  },
+  recentCard: {
+    borderRadius: radii.lg,
+    overflow: 'hidden',
+  },
+  recentRowContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  recentMainPressable: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 10,
+    paddingLeft: 12,
+    paddingRight: 6,
+  },
+  recentThumb: {
+    width: 52,
+    height: 52,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceSubtle,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  recentDocThumb: {
+    width: 52,
+    height: 52,
+    borderRadius: radii.md,
+    backgroundColor: colors.primarySoft,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  recentDocExt: {
+    fontFamily: fontFamilies.monoBold,
+    fontSize: 9,
+    color: colors.primary,
+  },
+  recentMeta: {
+    flex: 1,
+    gap: 4,
+  },
+  recentTopLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.xs,
+  },
+  recentDestinationRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  subjectDot: {
+    width: 8,
+    height: 8,
+    borderRadius: radii.full,
+  },
+  recentSubjectName: {
+    flex: 1,
+    fontFamily: fontFamilies.semibold,
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.ink,
+  },
+  recentSubjectMuted: {
+    color: colors.inkSecondary,
+    fontFamily: fontFamilies.medium,
+  },
+  recentBottomLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  recentDetail: {
+    flex: 1,
+    fontFamily: fontFamilies.regular,
+    fontSize: 12,
+    color: colors.inkMuted,
+  },
+  recentTime: {
+    fontFamily: fontFamilies.mono,
+    fontSize: 11,
+    fontVariant: ['tabular-nums'],
+    color: colors.inkMuted,
+  },
+  moveBtn: {
+    width: 40,
+    height: 40,
+    marginRight: 6,
+    borderRadius: radii.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  recentErrorStrip: {
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingBottom: 12,
+    paddingTop: 4,
+    alignItems: 'flex-start',
   },
 });

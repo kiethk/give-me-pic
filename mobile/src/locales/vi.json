@@ -404,7 +404,19 @@
     "photoTooLarge": "Ảnh vượt quá giới hạn tối đa 20 MB.",
     "docRequiresOnline": "Tải tài liệu cần kết nối Internet.",
     "storageUnavailable": "Không truy cập được bộ nhớ lưu trữ trên máy.",
-    "uploadFilesAria": "Tải tệp lên"
+    "uploadFilesAria": "Tải tệp lên",
+    "statusSubAllSynced": "Đã đồng bộ hết",
+    "statusSubSyncing_one": "Đang đồng bộ {count} mục",
+    "statusSubSyncing_other": "Đang đồng bộ {count} mục",
+    "statusSubOfflineWaiting_one": "Ngoại tuyến — {count} mục chờ gửi",
+    "statusSubOfflineWaiting_other": "Ngoại tuyến — {count} mục chờ gửi",
+    "statusSubFailed_one": "{count} mục tải lỗi",
+    "statusSubFailed_other": "{count} mục tải lỗi",
+    "pendingQueueCount": "Đang chờ ({count})",
+    "clearQueueShort": "Xóa",
+    "recentSectionCount": "Gần đây ({count})",
+    "aiSortingPending": "AI đang xếp môn...",
+    "moveSubjectAria": "Đổi môn học"
   },
   "chat": {
     "title": "Hỏi AI",
