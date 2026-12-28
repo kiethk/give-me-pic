@@ -2,16 +2,31 @@
 
 import { useEffect, useState } from "react";
 import { FileText, Loader2 } from "lucide-react";
+import { useI18n } from "@/components/I18nProvider";
 
 export interface DocxPreviewProps {
     src: string | File;
     className?: string;
 }
 
+type DocxError =
+    | { kind: "http"; status: number }
+    | { kind: "renderFailed" }
+    | { kind: "custom"; message: string };
+
+class DocxHttpError extends Error {
+    status: number;
+    constructor(status: number) {
+        super(`HTTP ${status}`);
+        this.status = status;
+    }
+}
+
 export function DocxPreview({ src, className = "" }: DocxPreviewProps) {
+    const { t } = useI18n();
     const [sanitizedHtml, setSanitizedHtml] = useState<string>("");
     const [isLoading, setIsLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+    const [error, setError] = useState<DocxError | null>(null);
 
     useEffect(() => {
         let cancelled = false;
@@ -27,7 +42,7 @@ export function DocxPreview({ src, className = "" }: DocxPreviewProps) {
                         ? await src.arrayBuffer()
                         : await fetch(src, { credentials: "include" }).then(async (res) => {
                               if (!res.ok) {
-                                  throw new Error(`Could not load document (${res.status}).`);
+                                  throw new DocxHttpError(res.status);
                               }
                               return res.arrayBuffer();
                           });
@@ -53,7 +68,13 @@ export function DocxPreview({ src, className = "" }: DocxPreviewProps) {
                 }
             } catch (err) {
                 if (!cancelled) {
-                    setError(err instanceof Error ? err.message : "Could not render DOCX preview.");
+                    if (err instanceof DocxHttpError) {
+                        setError({ kind: "http", status: err.status });
+                    } else if (err instanceof Error && err.message) {
+                        setError({ kind: "custom", message: err.message });
+                    } else {
+                        setError({ kind: "renderFailed" });
+                    }
                 }
             } finally {
                 if (!cancelled) {
@@ -73,19 +94,25 @@ export function DocxPreview({ src, className = "" }: DocxPreviewProps) {
         return (
             <div className={`flex flex-col items-center justify-center rounded-xl border border-border bg-surface py-16 text-ink-muted ${className}`}>
                 <Loader2 className="h-6 w-6 animate-spin text-primary" strokeWidth={1.75} aria-hidden="true" />
-                <p className="mt-2 text-xs">Rendering document…</p>
+                <p className="mt-2 text-xs">{t("media.previewDocxRendering")}</p>
             </div>
         );
     }
 
     if (error) {
+        const errorText =
+            error.kind === "http"
+                ? t("media.previewDocxLoadFailedStatus", { status: error.status })
+                : error.kind === "custom"
+                ? error.message
+                : t("media.previewDocxRenderFailed");
         return (
             <div className={`flex flex-col items-center justify-center rounded-xl border border-border bg-surface py-12 px-4 text-center ${className}`}>
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary-soft text-primary">
                     <FileText className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
                 </div>
-                <p className="mt-3 text-sm font-medium text-ink">Unable to preview DOCX</p>
-                <p className="mt-1 max-w-sm text-xs text-ink-muted">{error}</p>
+                <p className="mt-3 text-sm font-medium text-ink">{t("media.previewDocxRenderErrorTitle")}</p>
+                <p className="mt-1 max-w-sm text-xs text-ink-muted">{errorText}</p>
             </div>
         );
     }
@@ -94,7 +121,7 @@ export function DocxPreview({ src, className = "" }: DocxPreviewProps) {
         return (
             <div className={`flex flex-col items-center justify-center rounded-xl border border-border bg-surface py-12 text-center ${className}`}>
                 <FileText className="h-7 w-7 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
-                <p className="mt-2 text-sm text-ink-secondary">This document has no readable text content.</p>
+                <p className="mt-2 text-sm text-ink-secondary">{t("media.previewDocxEmpty")}</p>
             </div>
         );
     }

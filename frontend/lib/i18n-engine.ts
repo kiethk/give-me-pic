@@ -85,22 +85,34 @@ function getBcp47ForLocale(locale: string): string {
   return matched ? matched.bcp47 : locale;
 }
 
-function getPluralRules(tag: string): Intl.PluralRules {
-  const cached = pluralRulesCache.get(tag);
-  if (cached) return cached;
+function selectPluralCategory(tag: string, count: number): string {
+  if (typeof Intl !== 'undefined' && typeof Intl.PluralRules === 'function') {
+    const cached = pluralRulesCache.get(tag);
+    if (cached) return cached.select(count);
 
-  try {
-    const rules = new Intl.PluralRules(tag);
-    pluralRulesCache.set(tag, rules);
-    return rules;
-  } catch {
-    const fallbackTag = 'en-US';
-    const fallbackCached = pluralRulesCache.get(fallbackTag);
-    if (fallbackCached) return fallbackCached;
-    const fallbackRules = new Intl.PluralRules(fallbackTag);
-    pluralRulesCache.set(fallbackTag, fallbackRules);
-    return fallbackRules;
+    try {
+      const rules = new Intl.PluralRules(tag);
+      pluralRulesCache.set(tag, rules);
+      return rules.select(count);
+    } catch {
+      try {
+        const fallbackTag = 'en-US';
+        const fallbackCached = pluralRulesCache.get(fallbackTag);
+        if (fallbackCached) return fallbackCached.select(count);
+        const fallbackRules = new Intl.PluralRules(fallbackTag);
+        pluralRulesCache.set(fallbackTag, fallbackRules);
+        return fallbackRules.select(count);
+      } catch {
+        // Fall through to pure-JS rule below.
+      }
+    }
   }
+
+  const primary = tag.trim().split(/[-_]/)[0]?.toLowerCase();
+  if (primary === 'vi' || primary === 'ja' || primary === 'ko' || primary === 'zh') {
+    return 'other';
+  }
+  return count === 1 ? 'one' : 'other';
 }
 
 export function normalizeUiLocale(raw: string | null | undefined): UiLocale | null {
@@ -181,7 +193,7 @@ function lookupTemplate(
   const hasFiniteCount = hasCount && Number.isFinite(params.count);
 
   if (hasFiniteCount) {
-    const category = getPluralRules(getBcp47ForLocale(localeCode)).select(params.count as number);
+    const category = selectPluralCategory(getBcp47ForLocale(localeCode), params.count as number);
     const categoryKey = `${key}_${category}`;
     if (Object.hasOwn(catalog, categoryKey)) {
       return catalog[categoryKey];

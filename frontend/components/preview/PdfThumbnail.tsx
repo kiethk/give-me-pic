@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { FileText } from "lucide-react";
+import { useI18n } from "@/components/I18nProvider";
 import { openPdfDocument } from "./pdfLoader";
 
 const MAX_THUMB_CACHE = 60;
@@ -35,7 +36,9 @@ export interface PdfThumbnailProps {
     className?: string;
 }
 
-function PdfThumbnailInner({ cacheKey, src, alt = "PDF page 1 preview", className = "" }: PdfThumbnailProps) {
+function PdfThumbnailInner({ cacheKey, src, alt, className = "" }: PdfThumbnailProps) {
+    const { t } = useI18n();
+    const resolvedAlt = alt ?? t("media.previewPdfThumbAlt");
     const containerRef = useRef<HTMLDivElement>(null);
     const [dataUrl, setDataUrl] = useState<string | null>(() => getCachedThumb(cacheKey) ?? null);
     const [isVisible, setIsVisible] = useState(false);
@@ -123,7 +126,7 @@ function PdfThumbnailInner({ cacheKey, src, alt = "PDF page 1 preview", classNam
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
                     src={dataUrl}
-                    alt={alt}
+                    alt={resolvedAlt}
                     className="h-full w-full object-cover object-top"
                 />
             ) : (

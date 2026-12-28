@@ -29,7 +29,7 @@ test.describe('Give Me Pic - Public & Auth Routes', () => {
   test('Navigation between login and register retains Google button', async ({ page }) => {
     await page.goto('/login');
     await expect(page.getByTestId('google-signin-btn')).toBeVisible();
-    await page.getByRole('link', { name: /create one/i }).click();
+    await page.getByRole('link', { name: /sign up|create one/i }).click();
     await page.waitForURL(/\/register/);
     await expect(page.getByTestId('google-signin-btn')).toBeVisible();
     await page.getByRole('link', { name: /sign in/i }).click();
@@ -77,7 +77,7 @@ test.describe('Give Me Pic - End-to-End User Flow', () => {
 
     // 3. Create a subject
     await page.getByRole('button', { name: /new subject/i }).first().click();
-    await page.getByPlaceholder('e.g. Calculus 1').fill('Calculus Test E2E');
+    await page.getByPlaceholder('e.g. Calculus II').fill('Calculus Test E2E');
     await page.getByRole('dialog').getByRole('button', { name: /create subject/i }).click();
     await expect(page.getByText('Calculus Test E2E')).toBeVisible();
 
@@ -86,7 +86,7 @@ test.describe('Give Me Pic - End-to-End User Flow', () => {
     await page.getByRole('button', { name: /^edit/i }).click();
 
     await expect(page.getByRole('heading', { name: /edit subject/i })).toBeVisible();
-    await page.getByPlaceholder('e.g. Calculus 1').fill('Calculus Test Renamed');
+    await page.getByPlaceholder('e.g. Calculus II').fill('Calculus Test Renamed');
     await page.getByRole('dialog').getByRole('button', { name: /save changes/i }).click();
     await expect(page.getByText('Calculus Test Renamed')).toBeVisible();
 
@@ -111,15 +111,15 @@ test.describe('Give Me Pic - End-to-End User Flow', () => {
     });
 
     // Check that staged photo is visible
-    await expect(page.getByText(/Selected photos \(1\)/i)).toBeVisible();
+    await expect(page.getByText(/Selected files \(1\)/i)).toBeVisible();
 
     // Verify New subject name input is visible
-    const newSubjectInput = page.getByPlaceholder(/e\.g\. International Economics/i);
+    const newSubjectInput = page.getByPlaceholder(/Operating Systems/i);
     await expect(newSubjectInput).toBeVisible();
     await newSubjectInput.fill('Macroeconomics E2E');
 
     // Click upload
-    await page.getByRole('button', { name: /upload 1 photo/i }).click();
+    await page.getByRole('button', { name: /upload 1 file/i }).click();
 
     // Verify upload queue appears
     await expect(page.getByText('Uploading', { exact: true })).toBeVisible();

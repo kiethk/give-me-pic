@@ -162,7 +162,7 @@ html, body {
 }
 
 .docs-paper-editor .ProseMirror .is-editor-empty:first-child::before {
-  content: attr(data-placeholder);
+  content: var(--docs-editor-placeholder, attr(data-placeholder));
   float: left;
   color: var(--color-ink-muted);
   pointer-events: none;

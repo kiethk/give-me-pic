@@ -1,3 +1,5 @@
+import type { StudioOutputLanguageCode, UiLocale } from "./i18n-engine";
+
 // API calls use relative paths — Next.js rewrites proxy them to the backend.
 // This ensures Vercel cookies (auth) are properly set and sent.
 
@@ -23,6 +25,7 @@ export interface UserProfile {
     avatarUrl?: string;
     subscriptionTier: string;
     hasPassword: boolean;
+    preferredLanguage?: string | null;
 };
 
 export type BillingPlanCode = "pro_monthly" | "pro_yearly";
@@ -362,6 +365,13 @@ export async function updateProfile(payload: { displayName: string; avatarUrl?: 
     return request<UserProfile>("/api/auth/me", {
         method: "PATCH",
         body: payload,
+    });
+}
+
+export async function updatePreferredLanguage(language: UiLocale): Promise<UserProfile> {
+    return request<UserProfile>("/api/auth/language", {
+        method: "PATCH",
+        body: { language },
     });
 }
 
@@ -861,6 +871,7 @@ export async function generateStudyGuide(payload: {
     subjectId: string;
     mediaIds?: string[];
     title?: string;
+    outputLanguage?: StudioOutputLanguageCode;
 }): Promise<StudyGuideDetail> {
     const guide = await request<StudyGuideDetail>("/api/studio/guides/generate", {
         method: "POST",
@@ -899,6 +910,7 @@ export async function generateFlashcardDeck(payload: {
     mediaIds?: string[];
     title?: string;
     cardCount?: number;
+    outputLanguage?: StudioOutputLanguageCode;
 }): Promise<FlashcardDeckDetail> {
     const deck = await request<FlashcardDeckDetail>("/api/studio/decks/generate", {
         method: "POST",
@@ -949,6 +961,7 @@ export async function generateQuiz(payload: {
     mediaIds?: string[];
     title?: string;
     questionCount?: number;
+    outputLanguage?: StudioOutputLanguageCode;
 }): Promise<QuizDetail> {
     const quiz = await request<QuizDetail>("/api/studio/quizzes/generate", {
         method: "POST",

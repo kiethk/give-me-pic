@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Script from "next/script";
 import { Loader2 } from "lucide-react";
 import { loginWithGoogle } from "@/lib/api-client";
+import { useI18n } from "@/components/I18nProvider";
 
 declare global {
   interface Window {
@@ -74,6 +75,7 @@ export default function GoogleSignInButton({
   className = "",
 }: GoogleSignInButtonProps) {
   const router = useRouter();
+  const { t } = useI18n();
   const googleBtnContainerRef = useRef<HTMLDivElement>(null);
   const [scriptLoaded, setScriptLoaded] = useState(() => {
     return typeof window !== "undefined" && Boolean(window.google?.accounts?.id);
@@ -81,11 +83,15 @@ export default function GoogleSignInButton({
   const [isLoading, setIsLoading] = useState(false);
 
   const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+  const tRef = useRef(t);
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
 
   const handleCredentialResponse = useCallback(
     async (response: { credential?: string }) => {
       if (!response.credential) {
-        onError?.("Did not receive authentication token from Google.");
+        onError?.(tRef.current("auth.googleNoToken"));
         return;
       }
 
@@ -98,7 +104,7 @@ export default function GoogleSignInButton({
           router.push("/dashboard/chat");
         }
       } catch (err) {
-        onError?.(err instanceof Error ? err.message : "Google Sign-In failed.");
+        onError?.(err instanceof Error ? err.message : tRef.current("auth.googleFailed"));
       } finally {
         setIsLoading(false);
       }
@@ -145,7 +151,7 @@ export default function GoogleSignInButton({
           src="https://accounts.google.com/gsi/client"
           strategy="afterInteractive"
           onLoad={() => setScriptLoaded(true)}
-          onError={() => onError?.("Could not load Google Identity Services.")}
+          onError={() => onError?.(tRef.current("auth.googleScriptFailed"))}
         />
       )}
 
@@ -158,7 +164,7 @@ export default function GoogleSignInButton({
             className="flex h-full w-full items-center justify-center gap-2 rounded-lg border border-border-strong bg-surface px-4 text-sm font-medium text-ink opacity-70"
           >
             <Loader2 className="h-4 w-4 animate-spin text-primary" strokeWidth={1.75} aria-hidden="true" />
-            Connecting...
+            {t("auth.googleLoading")}
           </button>
         ) : (
           <>
@@ -170,7 +176,7 @@ export default function GoogleSignInButton({
               className="pointer-events-none flex h-full w-full items-center justify-center gap-2.5 rounded-lg border border-border-strong bg-surface px-4 text-sm font-medium text-ink transition-colors duration-150 group-hover:bg-surface-hover group-focus-within:ring-2 group-focus-within:ring-primary/30"
             >
               <GoogleIcon className="h-5 w-5 shrink-0" />
-              <span>Continue with Google</span>
+              <span>{t("auth.googleButton")}</span>
             </button>
 
             {/* Invisible Google GIS Click Target on top */}

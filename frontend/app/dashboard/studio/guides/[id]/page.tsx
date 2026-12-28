@@ -30,6 +30,7 @@ import {
     type ChatCitation,
     type StudyGuideDetail,
 } from "@/lib/api-client";
+import { useI18n } from "@/components/I18nProvider";
 import { CitationPreviewModal } from "@/components/CitationPreviewModal";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -41,6 +42,22 @@ import {
     sanitizeGuideTitle,
 } from "@/components/studio/guide-markdown";
 
+function EditorLoadingFallback() {
+    const { t } = useI18n();
+    return (
+        <div className="flex flex-1 min-h-0 items-center justify-center bg-canvas px-4">
+            <div className="flex items-center gap-2.5 text-sm text-ink-muted">
+                <Loader2
+                    className="h-4 w-4 animate-spin text-primary"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                />
+                <span>{t("guide.loadingEditor")}</span>
+            </div>
+        </div>
+    );
+}
+
 const StudyGuideDocsEditor = dynamic(
     () =>
         import("@/components/studio/StudyGuideDocsEditor").then(
@@ -48,18 +65,7 @@ const StudyGuideDocsEditor = dynamic(
         ),
     {
         ssr: false,
-        loading: () => (
-            <div className="flex flex-1 min-h-0 items-center justify-center bg-canvas px-4">
-                <div className="flex items-center gap-2.5 text-sm text-ink-muted">
-                    <Loader2
-                        className="h-4 w-4 animate-spin text-primary"
-                        strokeWidth={1.75}
-                        aria-hidden="true"
-                    />
-                    <span>Loading editor…</span>
-                </div>
-            </div>
-        ),
+        loading: () => <EditorLoadingFallback />,
     },
 );
 
@@ -68,6 +74,14 @@ type SaveState = "saved" | "unsaved" | "saving" | "error";
 const AUTO_SAVE_DEBOUNCE_MS = 1200;
 
 export default function StudyGuideDetailPage() {
+    const { t, bcp47 } = useI18n();
+    const tRef = useRef(t);
+    const bcp47Ref = useRef(bcp47);
+    useEffect(() => {
+        tRef.current = t;
+        bcp47Ref.current = bcp47;
+    }, [t, bcp47]);
+
     const params = useParams<{ id: string }>();
     const router = useRouter();
     const guideId = params?.id ?? "";
@@ -175,7 +189,7 @@ export default function StudyGuideDetailPage() {
                 if (cancelled || activeGuideIdRef.current !== guideId) return;
                 setGuide(null);
                 setLoadError(
-                    err instanceof Error ? err.message : "Could not load study guide.",
+                    err instanceof Error ? err.message : tRef.current("guide.loadFailed"),
                 );
                 setLoadedGuideId(guideId);
             });
@@ -277,7 +291,9 @@ export default function StudyGuideDetailPage() {
                     if (sanitizedMarkdown.length > MAX_GUIDE_MARKDOWN_LENGTH) {
                         setSaveState("error");
                         setSaveError(
-                            `Study guide exceeds the ${MAX_GUIDE_MARKDOWN_LENGTH.toLocaleString()} character limit.`,
+                            tRef.current("guide.maxLengthError", {
+                                max: MAX_GUIDE_MARKDOWN_LENGTH.toLocaleString(bcp47Ref.current),
+                            }),
                         );
                         allSucceeded = false;
                         break;
@@ -368,7 +384,7 @@ export default function StudyGuideDetailPage() {
                         setSaveError(
                             err instanceof Error
                                 ? err.message
-                                : "Could not save changes.",
+                                : tRef.current("guide.saveFailed"),
                         );
                         allSucceeded = false;
                         break;
@@ -463,8 +479,8 @@ export default function StudyGuideDetailPage() {
             };
             setTitleError(
                 !trimmed
-                    ? "Title cannot be empty — reverted to last saved title."
-                    : "Title contains disallowed content — reverted to last saved title.",
+                    ? tRef.current("guide.titleEmptyReverted")
+                    : tRef.current("guide.titleDisallowedReverted"),
             );
 
             const currentSanitizedMd = sanitizeGuideMarkdown(
@@ -566,6 +582,9 @@ export default function StudyGuideDetailPage() {
         const exportMarkdown = sanitizeGuideMarkdown(draft.contentMarkdown);
         const safeSlug =
             exportTitle
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .replace(/[đĐ]/g, "d")
                 .toLowerCase()
                 .replace(/[^a-z0-9]+/g, "-")
                 .replace(/(^-|-$)/g, "") || "study-guide";
@@ -592,7 +611,7 @@ export default function StudyGuideDetailPage() {
             return;
         }
         const displayTitle = title.trim() || lastValidTitleRef.current || guide.title;
-        if (!confirm(`Delete "${displayTitle}" permanently?`)) return;
+        if (!confirm(tRef.current("studio.deleteItemConfirm", { title: displayTitle }))) return;
 
         if (debounceTimerRef.current) {
             clearTimeout(debounceTimerRef.current);
@@ -610,7 +629,7 @@ export default function StudyGuideDetailPage() {
         } catch (err) {
             deletedRef.current = false;
             setDeleteError(
-                err instanceof Error ? err.message : "Could not delete study guide.",
+                err instanceof Error ? err.message : tRef.current("guide.deleteFailed"),
             );
             setIsDeleting(false);
         }
@@ -655,7 +674,7 @@ export default function StudyGuideDetailPage() {
                             strokeWidth={1.75}
                             aria-hidden="true"
                         />
-                        <span>Loading study guide…</span>
+                        <span>{t("guide.loadingGuide")}</span>
                     </div>
                 </div>
             </div>
@@ -671,13 +690,13 @@ export default function StudyGuideDetailPage() {
                         className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                     >
                         <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                        Study Studio
+                        {t("studio.title")}
                     </Link>
                 </header>
                 <div className="flex-1 overflow-y-auto px-4 py-8">
                     <div className="mx-auto max-w-xl space-y-4">
                         <h1 className="text-xl font-bold tracking-tight text-ink">
-                            Study guide unavailable
+                            {t("guide.unavailableTitle")}
                         </h1>
                         <div
                             role="alert"
@@ -688,7 +707,7 @@ export default function StudyGuideDetailPage() {
                                 strokeWidth={1.75}
                                 aria-hidden="true"
                             />
-                            <span>{loadError || "Study guide not found."}</span>
+                            <span>{loadError || t("guide.notFound")}</span>
                         </div>
                     </div>
                 </div>
@@ -712,7 +731,7 @@ export default function StudyGuideDetailPage() {
                         className="order-1 inline-flex shrink-0 min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm sm:text-xs lg:text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                     >
                         <ArrowLeft className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                        <span>Study Studio</span>
+                        <span>{t("studio.title")}</span>
                     </Link>
 
                     {/* Single Delete button (Row 1 Right on mobile, Far Right on desktop) */}
@@ -720,14 +739,14 @@ export default function StudyGuideDetailPage() {
                         type="button"
                         variant="ghost"
                         size="sm"
-                        aria-label="Delete"
+                        aria-label={t("studio.deleteArtifact")}
                         disabled={isDeleteDisabled}
                         loading={isDeleting}
                         onClick={handleDelete}
                         className="order-2 ml-auto sm:order-4 sm:ml-0 shrink-0 min-h-[44px] sm:min-h-0 px-2.5 text-ink-muted hover:text-danger"
                     >
                         <Trash2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                        <span>Delete</span>
+                        <span>{t("studio.deleteArtifact")}</span>
                     </Button>
 
                     {/* Title input + Save status + Action buttons (Row 2 on mobile, inline on desktop) */}
@@ -741,7 +760,7 @@ export default function StudyGuideDetailPage() {
                                 />
                                 <input
                                     type="text"
-                                    aria-label="Study guide title"
+                                    aria-label={t("guide.titleAria")}
                                     value={title}
                                     maxLength={255}
                                     onChange={(e) => handleTitleChange(e.target.value)}
@@ -751,7 +770,7 @@ export default function StudyGuideDetailPage() {
                                             e.currentTarget.blur();
                                         }
                                     }}
-                                    placeholder="Untitled study guide"
+                                    placeholder={t("guide.untitled")}
                                     className="min-w-0 flex-1 rounded-lg border border-transparent bg-canvas/70 px-2.5 py-1.5 text-base sm:text-sm font-semibold text-ink placeholder:text-ink-muted transition-colors hover:border-border focus:border-primary focus:bg-surface focus:outline-none focus:ring-2 focus:ring-primary/20"
                                 />
 
@@ -762,7 +781,7 @@ export default function StudyGuideDetailPage() {
                                         className="inline-flex shrink-0 items-center gap-1 rounded-md bg-success-soft px-2 py-0.5 text-[11px] font-medium text-success"
                                     >
                                         <Check className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
-                                        Saved
+                                        {t("guide.statusSaved")}
                                     </span>
                                 )}
                                 {saveState === "saving" && (
@@ -775,7 +794,7 @@ export default function StudyGuideDetailPage() {
                                             strokeWidth={2}
                                             aria-hidden="true"
                                         />
-                                        Saving…
+                                        {t("guide.statusSaving")}
                                     </span>
                                 )}
                                 {saveState === "unsaved" && (
@@ -783,7 +802,7 @@ export default function StudyGuideDetailPage() {
                                         role="status"
                                         className="inline-flex shrink-0 items-center rounded-md bg-warning-soft px-2 py-0.5 text-[11px] font-medium text-warning"
                                     >
-                                        Unsaved
+                                        {t("guide.statusUnsaved")}
                                     </span>
                                 )}
                                 {saveState === "error" && (
@@ -796,13 +815,13 @@ export default function StudyGuideDetailPage() {
                                             strokeWidth={2}
                                             aria-hidden="true"
                                         />
-                                        <span>Save failed</span>
+                                        <span>{t("guide.statusSaveFailed")}</span>
                                         <button
                                             type="button"
                                             onClick={() => void flushSave()}
                                             className="font-semibold underline text-danger-ink hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
                                         >
-                                            Retry
+                                            {t("common.retry")}
                                         </button>
                                     </span>
                                 )}
@@ -825,11 +844,7 @@ export default function StudyGuideDetailPage() {
                                             aria-hidden="true"
                                         />
                                         <span>
-                                            Sources (
-                                            <span className="font-mono tabular-nums">
-                                                {guide.citations.length}
-                                            </span>
-                                            )
+                                            {t("guide.sourcesCount", { count: guide.citations.length })}
                                         </span>
                                     </Button>
                                 )}
@@ -837,7 +852,7 @@ export default function StudyGuideDetailPage() {
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    aria-label="Export .md"
+                                    aria-label={t("guide.exportMdAria")}
                                     onClick={handleExportMarkdown}
                                     className="px-2.5"
                                 >
@@ -847,14 +862,14 @@ export default function StudyGuideDetailPage() {
                                         aria-hidden="true"
                                     />
                                     <span>
-                                        Export<span className="hidden lg:inline"> .md</span>
+                                        {t("guide.exportShort")}<span className="hidden lg:inline"> .md</span>
                                     </span>
                                 </Button>
                                 <Button
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    aria-label="Print / PDF"
+                                    aria-label={t("guide.printPdfAria")}
                                     onClick={() => window.print()}
                                     className="px-2.5"
                                 >
@@ -864,7 +879,7 @@ export default function StudyGuideDetailPage() {
                                         aria-hidden="true"
                                     />
                                     <span>
-                                        Print<span className="hidden lg:inline"> / PDF</span>
+                                        {t("guide.printShort")}<span className="hidden lg:inline"> / PDF</span>
                                     </span>
                                 </Button>
                             </div>
@@ -889,7 +904,7 @@ export default function StudyGuideDetailPage() {
                     </div>
                     <button
                         type="button"
-                        aria-label="Dismiss error"
+                        aria-label={t("guide.dismissErrorAria")}
                         onClick={() => {
                             setTitleError("");
                             setSaveError("");
@@ -915,7 +930,7 @@ export default function StudyGuideDetailPage() {
                             {guide.title}
                         </h1>
                         <p className="text-sm text-ink-muted">
-                            Synthesizing your notes and figures into a study guide…
+                            {t("guide.synthesizing")}
                         </p>
                     </Card>
                 </div>
@@ -926,10 +941,10 @@ export default function StudyGuideDetailPage() {
                             <h1 className="text-lg font-semibold text-ink break-words">
                                 {guide.title}
                             </h1>
-                            <Badge variant="danger">Failed</Badge>
+                            <Badge variant="danger">{t("studio.statusFailed")}</Badge>
                         </div>
                         <p className="text-sm text-danger-ink">
-                            {guide.errorMessage || "Study guide generation failed."}
+                            {guide.errorMessage || t("guide.generationFailed")}
                         </p>
                     </Card>
                 </div>

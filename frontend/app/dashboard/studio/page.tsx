@@ -28,6 +28,7 @@ import {
     StudyGuideSummary,
     Subject,
 } from "@/lib/api-client";
+import { useI18n } from "@/components/I18nProvider";
 import { BottomSheet } from "@/components/BottomSheet";
 import { useDashboardShell } from "@/components/DashboardShellContext";
 import { GenerateStudioModal, StudioArtifactType } from "@/components/studio/GenerateStudioModal";
@@ -38,11 +39,11 @@ import { Card } from "@/components/ui/Card";
 type StudioTab = "guides" | "decks" | "quizzes";
 type SubjectFilterValue = "all" | "unassigned" | string;
 
-function formatCompactDate(iso: string): string {
+function formatCompactDate(iso: string, bcp47: string): string {
     try {
         const d = new Date(iso);
         if (Number.isNaN(d.getTime())) return "";
-        return new Intl.DateTimeFormat("en-US", {
+        return new Intl.DateTimeFormat(bcp47, {
             month: "short",
             day: "numeric",
         }).format(d);
@@ -70,6 +71,7 @@ function SubjectFilterTree({
     inBottomSheet = false,
     onSelect,
 }: SubjectFilterTreeProps) {
+    const { t } = useI18n();
     const showUnassigned = unassignedCount > 0 || selectedFilter === "unassigned";
 
     return (
@@ -79,7 +81,7 @@ function SubjectFilterTree({
             }`}
         >
             <div className={inBottomSheet ? "pb-2" : "px-3 pb-1.5 pt-2.5"}>
-                <span className="px-1 text-xs font-medium text-ink-muted">Subjects</span>
+                <span className="px-1 text-xs font-medium text-ink-muted">{t("nav.subjects")}</span>
             </div>
 
             <div
@@ -104,7 +106,7 @@ function SubjectFilterTree({
                         strokeWidth={1.75}
                         aria-hidden="true"
                     />
-                    <span className="min-w-0 flex-1 truncate">All subjects</span>
+                    <span className="min-w-0 flex-1 truncate">{t("studio.allSubjects")}</span>
                     <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-muted">
                         {totalCount}
                     </span>
@@ -170,7 +172,7 @@ function SubjectFilterTree({
                                 aria-hidden="true"
                             />
                         )}
-                        <span className="min-w-0 flex-1 truncate">Unassigned</span>
+                        <span className="min-w-0 flex-1 truncate">{t("studio.unassigned")}</span>
                         <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-muted">
                             {unassignedCount}
                         </span>
@@ -182,6 +184,12 @@ function SubjectFilterTree({
 }
 
 export default function StudyStudioPage() {
+    const { t, bcp47 } = useI18n();
+    const tRef = useRef(t);
+    useEffect(() => {
+        tRef.current = t;
+    }, [t]);
+
     const { sidebarSlotEl, isSidebarCollapsed, expandSidebar } = useDashboardShell();
 
     const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -207,7 +215,7 @@ export default function StudyStudioPage() {
             setSubjects(subjectsRes);
             setError("");
         } catch (err) {
-            setError(err instanceof Error ? err.message : "Could not load Study Studio.");
+            setError(err instanceof Error ? err.message : tRef.current("studio.loadFailed"));
         } finally {
             setIsLoading(false);
         }
@@ -224,7 +232,7 @@ export default function StudyStudioPage() {
             })
             .catch((err) => {
                 if (!cancelled) {
-                    setError(err instanceof Error ? err.message : "Could not load Study Studio.");
+                    setError(err instanceof Error ? err.message : tRef.current("studio.loadFailed"));
                 }
             })
             .finally(() => {
@@ -336,20 +344,20 @@ export default function StudyStudioPage() {
     }, [overview, selectedFilter, filteredDecks]);
 
     const activeFilterLabel = useMemo(() => {
-        if (selectedFilter === "all") return "All subjects";
-        if (selectedFilter === "unassigned") return "Unassigned";
-        return subjectNameById.get(selectedFilter) ?? "Subject";
-    }, [selectedFilter, subjectNameById]);
+        if (selectedFilter === "all") return t("studio.allSubjects");
+        if (selectedFilter === "unassigned") return t("studio.unassigned");
+        return subjectNameById.get(selectedFilter) ?? t("studio.subjectFallback");
+    }, [selectedFilter, subjectNameById, t]);
 
     function getSubjectBadgeText(subjectId: string | null): string {
         if (subjectId && activeSubjectIds.has(subjectId)) {
-            return subjectNameById.get(subjectId) ?? "Subject";
+            return subjectNameById.get(subjectId) ?? t("studio.subjectFallback");
         }
-        return "Unassigned";
+        return t("studio.unassigned");
     }
 
     async function handleDelete(type: StudioArtifactType, id: string, title: string) {
-        if (!confirm(`Delete "${title}" permanently?`)) return;
+        if (!confirm(tRef.current("studio.deleteItemConfirm", { title }))) return;
         setDeletingId(id);
         setError("");
         try {
@@ -363,7 +371,7 @@ export default function StudyStudioPage() {
             const refreshed = await getStudioOverview();
             setOverview(refreshed);
         } catch (err) {
-            setError(err instanceof Error ? err.message : "Could not delete item.");
+            setError(err instanceof Error ? err.message : tRef.current("studio.deleteFailed"));
         } finally {
             setDeletingId(null);
         }
@@ -403,9 +411,9 @@ export default function StudyStudioPage() {
                 {/* Header */}
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="min-w-0">
-                        <h1 className="text-2xl font-bold tracking-tight text-ink">Study Studio</h1>
+                        <h1 className="text-2xl font-bold tracking-tight text-ink">{t("studio.title")}</h1>
                         <p className="mt-1 text-sm text-ink-secondary">
-                            Generate study guides, spaced-repetition flashcards, and practice quizzes from your notes.
+                            {t("studio.pageSubtitle")}
                         </p>
                     </div>
 
@@ -419,7 +427,7 @@ export default function StudyStudioPage() {
                                 className="hidden md:inline-flex"
                             >
                                 <Folder className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                                Show subjects
+                                {t("studio.showSubjects")}
                             </Button>
                         )}
 
@@ -428,7 +436,7 @@ export default function StudyStudioPage() {
                             variant="outline"
                             size="sm"
                             onClick={() => setShowMobileFilterSheet(true)}
-                            aria-label="Filter by subject"
+                            aria-label={t("studio.filterBySubject")}
                             className="md:hidden"
                         >
                             <Folder className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -442,7 +450,7 @@ export default function StudyStudioPage() {
                             onClick={() => setShowGenerateModal(true)}
                         >
                             <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-                            Generate
+                            {t("studio.generateButton")}
                         </Button>
                     </div>
                 </div>
@@ -466,15 +474,10 @@ export default function StudyStudioPage() {
                             </div>
                             <div className="min-w-0">
                                 <p className="text-sm font-semibold text-ink">
-                                    <span className="font-mono font-bold tabular-nums text-primary">
-                                        {dueCountForFilter}
-                                    </span>{" "}
-                                    {dueCountForFilter === 1
-                                        ? "card to review today"
-                                        : "cards to review today"}
+                                    {t("studio.todayReviewCount", { count: dueCountForFilter })}
                                 </p>
                                 <p className="mt-0.5 text-xs text-ink-secondary">
-                                    Cards you miss repeat soon; cards you know return right before you&apos;d forget.
+                                    {t("studio.todayReviewHint")}
                                 </p>
                             </div>
                         </div>
@@ -482,7 +485,7 @@ export default function StudyStudioPage() {
                             href={reviewHref}
                             className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-medium text-white transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                         >
-                            <span>Review today</span>
+                            <span>{t("studio.reviewToday")}</span>
                             <ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                         </Link>
                     </div>
@@ -491,25 +494,25 @@ export default function StudyStudioPage() {
                 {/* Tabs */}
                 <div
                     role="tablist"
-                    aria-label="Study Studio artifact types"
+                    aria-label={t("studio.tabsAria")}
                     className="flex items-center gap-1 sm:gap-2 border-b border-border pb-3 overflow-x-auto"
                 >
                     {[
                         {
                             key: "guides" as StudioTab,
-                            label: "Study Guides",
+                            label: t("studio.tabGuides"),
                             count: filteredGuides.length,
                             Icon: BookOpen,
                         },
                         {
                             key: "decks" as StudioTab,
-                            label: "Flashcards",
+                            label: t("studio.tabDecks"),
                             count: filteredDecks.length,
                             Icon: Layers,
                         },
                         {
                             key: "quizzes" as StudioTab,
-                            label: "Quizzes",
+                            label: t("studio.tabQuizzes"),
                             count: filteredQuizzes.length,
                             Icon: HelpCircle,
                         },
@@ -558,8 +561,8 @@ export default function StudyStudioPage() {
                 ) : activeTab === "guides" ? (
                     <ArtifactList<StudyGuideSummary>
                         items={filteredGuides}
-                        emptyTitle="No study guides yet"
-                        emptyDescription="Generate a structured study guide with formulas and embedded lecture figures."
+                        emptyTitle={t("studio.emptyGuidesTitle")}
+                        emptyDescription={t("studio.emptyGuidesBody")}
                         onGenerate={() => setShowGenerateModal(true)}
                         renderCard={(guide) => (
                             <Card
@@ -591,13 +594,13 @@ export default function StudyStudioPage() {
                                             {getSubjectBadgeText(guide.subjectId)}
                                         </Badge>
                                         <span className="font-mono tabular-nums">
-                                            {formatCompactDate(guide.updatedAt || guide.createdAt || "")}
+                                            {formatCompactDate(guide.updatedAt || guide.createdAt || "", bcp47)}
                                         </span>
                                     </div>
 
                                     {guide.status === "failed" && (
                                         <p className="text-xs text-danger-ink">
-                                            {guide.errorMessage || "Generation failed. Delete and try again."}
+                                            {guide.errorMessage || t("studio.generationFailedDeleteRetry")}
                                         </p>
                                     )}
                                 </div>
@@ -608,12 +611,14 @@ export default function StudyStudioPage() {
                                             href={`/dashboard/studio/guides/${guide.id}`}
                                             className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                                         >
-                                            Open guide
+                                            {t("studio.openGuide")}
                                             <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                                         </Link>
                                     ) : (
                                         <span className="text-xs text-ink-muted">
-                                            {guide.status === "generating" ? "Preparing guide…" : "Unavailable"}
+                                            {guide.status === "generating"
+                                                ? t("studio.preparingGuide")
+                                                : t("studio.unavailable")}
                                         </span>
                                     )}
 
@@ -623,12 +628,12 @@ export default function StudyStudioPage() {
                                         size="sm"
                                         disabled={guide.status === "generating" || deletingId === guide.id}
                                         loading={deletingId === guide.id}
-                                        aria-label={`Delete ${guide.title}`}
+                                        aria-label={t("studio.deleteItemAria", { title: guide.title })}
                                         onClick={() => handleDelete("guide", guide.id, guide.title)}
                                         className="text-ink-muted hover:text-danger"
                                     >
                                         <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                                        Delete
+                                        {t("studio.deleteArtifact")}
                                     </Button>
                                 </div>
                             </Card>
@@ -637,8 +642,8 @@ export default function StudyStudioPage() {
                 ) : activeTab === "decks" ? (
                     <ArtifactList<FlashcardDeckSummary>
                         items={filteredDecks}
-                        emptyTitle="No flashcard decks yet"
-                        emptyDescription="Create active-recall flashcards scheduled with SM-2 spaced repetition."
+                        emptyTitle={t("studio.emptyDecksTitle")}
+                        emptyDescription={t("studio.emptyDecksBody")}
                         onGenerate={() => setShowGenerateModal(true)}
                         renderCard={(deck) => (
                             <Card
@@ -671,19 +676,19 @@ export default function StudyStudioPage() {
                                         </Badge>
                                         {deck.status === "ready" && (
                                             <span className="font-mono tabular-nums">
-                                                {deck.cardCount} cards
+                                                {t("flashcards.cardCount", { count: deck.cardCount })}
                                             </span>
                                         )}
                                         {deck.status === "ready" && deck.dueCount > 0 && (
                                             <Badge variant="primary" className="font-mono tabular-nums">
-                                                {deck.dueCount} due
+                                                {t("studio.dueBadge", { count: deck.dueCount })}
                                             </Badge>
                                         )}
                                     </div>
 
                                     {deck.status === "failed" && (
                                         <p className="text-xs text-danger-ink">
-                                            {deck.errorMessage || "Generation failed. Delete and try again."}
+                                            {deck.errorMessage || t("studio.generationFailedDeleteRetry")}
                                         </p>
                                     )}
                                 </div>
@@ -694,12 +699,14 @@ export default function StudyStudioPage() {
                                             href={`/dashboard/studio/decks/${deck.id}`}
                                             className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                                         >
-                                            Open deck
+                                            {t("studio.openDeck")}
                                             <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                                         </Link>
                                     ) : (
                                         <span className="text-xs text-ink-muted">
-                                            {deck.status === "generating" ? "Preparing cards…" : "Unavailable"}
+                                            {deck.status === "generating"
+                                                ? t("studio.preparingCards")
+                                                : t("studio.unavailable")}
                                         </span>
                                     )}
 
@@ -709,12 +716,12 @@ export default function StudyStudioPage() {
                                         size="sm"
                                         disabled={deck.status === "generating" || deletingId === deck.id}
                                         loading={deletingId === deck.id}
-                                        aria-label={`Delete ${deck.title}`}
+                                        aria-label={t("studio.deleteItemAria", { title: deck.title })}
                                         onClick={() => handleDelete("deck", deck.id, deck.title)}
                                         className="text-ink-muted hover:text-danger"
                                     >
                                         <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                                        Delete
+                                        {t("studio.deleteArtifact")}
                                     </Button>
                                 </div>
                             </Card>
@@ -723,8 +730,8 @@ export default function StudyStudioPage() {
                 ) : (
                     <ArtifactList<QuizSummary>
                         items={filteredQuizzes}
-                        emptyTitle="No quizzes yet"
-                        emptyDescription="Test your understanding with 4-option questions and source-linked explanations."
+                        emptyTitle={t("studio.emptyQuizzesTitle")}
+                        emptyDescription={t("studio.emptyQuizzesBody")}
                         onGenerate={() => setShowGenerateModal(true)}
                         renderCard={(quiz) => (
                             <Card
@@ -757,21 +764,24 @@ export default function StudyStudioPage() {
                                         </Badge>
                                         {quiz.status === "ready" && (
                                             <span className="font-mono tabular-nums">
-                                                {quiz.questionCount} questions
+                                                {t("quiz.questionCount", { count: quiz.questionCount })}
                                             </span>
                                         )}
                                         {quiz.status === "ready" &&
                                             quiz.lastScore !== null &&
                                             quiz.lastTotal !== null && (
                                                 <Badge variant="neutral" className="font-mono tabular-nums">
-                                                    Last {quiz.lastScore}/{quiz.lastTotal}
+                                                    {t("studio.lastScore", {
+                                                        score: quiz.lastScore,
+                                                        total: quiz.lastTotal,
+                                                    })}
                                                 </Badge>
                                             )}
                                     </div>
 
                                     {quiz.status === "failed" && (
                                         <p className="text-xs text-danger-ink">
-                                            {quiz.errorMessage || "Generation failed. Delete and try again."}
+                                            {quiz.errorMessage || t("studio.generationFailedDeleteRetry")}
                                         </p>
                                     )}
                                 </div>
@@ -782,12 +792,14 @@ export default function StudyStudioPage() {
                                             href={`/dashboard/studio/quizzes/${quiz.id}`}
                                             className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                                         >
-                                            Practice quiz
+                                            {t("studio.practiceQuiz")}
                                             <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                                         </Link>
                                     ) : (
                                         <span className="text-xs text-ink-muted">
-                                            {quiz.status === "generating" ? "Preparing quiz…" : "Unavailable"}
+                                            {quiz.status === "generating"
+                                                ? t("studio.preparingQuiz")
+                                                : t("studio.unavailable")}
                                         </span>
                                     )}
 
@@ -797,12 +809,12 @@ export default function StudyStudioPage() {
                                         size="sm"
                                         disabled={quiz.status === "generating" || deletingId === quiz.id}
                                         loading={deletingId === quiz.id}
-                                        aria-label={`Delete ${quiz.title}`}
+                                        aria-label={t("studio.deleteItemAria", { title: quiz.title })}
                                         onClick={() => handleDelete("quiz", quiz.id, quiz.title)}
                                         className="text-ink-muted hover:text-danger"
                                     >
                                         <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                                        Delete
+                                        {t("studio.deleteArtifact")}
                                     </Button>
                                 </div>
                             </Card>
@@ -827,7 +839,7 @@ export default function StudyStudioPage() {
             <BottomSheet
                 open={showMobileFilterSheet}
                 onClose={() => setShowMobileFilterSheet(false)}
-                title="Filter by subject"
+                title={t("studio.filterBySubject")}
             >
                 <SubjectFilterTree
                     subjects={activeSubjects}
@@ -847,18 +859,19 @@ export default function StudyStudioPage() {
 }
 
 function StatusPill({ status }: { status: "generating" | "ready" | "failed" }) {
+    const { t } = useI18n();
     if (status === "generating") {
         return (
             <Badge variant="primary" className="shrink-0">
                 <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.75} aria-hidden="true" />
-                Generating
+                {t("studio.statusGenerating")}
             </Badge>
         );
     }
     if (status === "failed") {
         return (
             <Badge variant="danger" className="shrink-0">
-                Failed
+                {t("studio.statusFailed")}
             </Badge>
         );
     }
@@ -878,6 +891,7 @@ function ArtifactList<T extends { id: string }>({
     onGenerate: () => void;
     renderCard: (item: T) => React.ReactNode;
 }) {
+    const { t } = useI18n();
     if (items.length === 0) {
         return (
             <Card className="flex flex-col items-center justify-center px-6 py-12 text-center">
@@ -888,7 +902,7 @@ function ArtifactList<T extends { id: string }>({
                 <p className="mt-1 max-w-md text-sm text-ink-muted">{emptyDescription}</p>
                 <Button type="button" variant="primary" size="md" onClick={onGenerate} className="mt-4">
                     <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-                    Generate
+                    {t("studio.generateButton")}
                 </Button>
             </Card>
         );

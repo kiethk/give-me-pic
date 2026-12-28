@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
+import { I18nProvider } from "@/components/I18nProvider";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
     subsets: ["latin", "vietnamese"],
@@ -41,7 +42,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <head>
                 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
             </head>
-            <body className="h-full font-sans">{children}</body>
+            <body className="h-full font-sans">
+                <I18nProvider>{children}</I18nProvider>
+            </body>
         </html>
     );
 }

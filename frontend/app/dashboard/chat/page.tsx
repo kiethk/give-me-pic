@@ -44,7 +44,9 @@ import {
 import { BottomSheet } from "@/components/BottomSheet";
 import { CitationPreviewModal } from "@/components/CitationPreviewModal";
 import { useDashboardShell } from "@/components/DashboardShellContext";
+import { useI18n } from "@/components/I18nProvider";
 import { Button } from "@/components/ui/Button";
+import type { TranslateFn } from "@/lib/i18n";
 
 function generateTempId(prefix: string): string {
     return `${prefix}-${Date.now()}`;
@@ -53,20 +55,20 @@ function generateTempId(prefix: string): string {
 const ALL_SUBJECTS_FOLDER_KEY = "__all__";
 const MAX_VISIBLE_FOLDER_SESSIONS = 5;
 
-function formatCompactRelativeAge(iso: string): string {
+function formatCompactRelativeAge(iso: string, t: TranslateFn): string {
     const timestamp = new Date(iso).getTime();
     if (Number.isNaN(timestamp)) return "";
     const diffMs = Math.max(0, Date.now() - timestamp);
     const minutes = Math.floor(diffMs / 60000);
-    if (minutes < 1) return "now";
-    if (minutes < 60) return `${minutes}m`;
+    if (minutes < 1) return t("chat.ageNow");
+    if (minutes < 60) return t("chat.ageMinutes", { count: minutes });
     const hours = Math.floor(minutes / 60);
-    if (hours < 24) return `${hours}h`;
+    if (hours < 24) return t("chat.ageHours", { count: hours });
     const days = Math.floor(hours / 24);
-    if (days < 7) return `${days}d`;
-    if (days < 30) return `${Math.floor(days / 7)}w`;
-    if (days < 365) return `${Math.max(1, Math.floor(days / 30))}mo`;
-    return `${Math.floor(days / 365)}y`;
+    if (days < 7) return t("chat.ageDays", { count: days });
+    if (days < 30) return t("chat.ageWeeks", { count: Math.floor(days / 7) });
+    if (days < 365) return t("chat.ageMonths", { count: Math.max(1, Math.floor(days / 30)) });
+    return t("chat.ageYears", { count: Math.floor(days / 365) });
 }
 
 interface ChatSidebarContentProps {
@@ -102,6 +104,7 @@ function ChatSidebarContent({
     onCancelRename,
     onSubmitRename,
 }: ChatSidebarContentProps) {
+    const { t } = useI18n();
     const [expandedOverrides, setExpandedOverrides] = useState<Record<string, boolean>>({});
     const [showAllMap, setShowAllMap] = useState<Record<string, boolean>>({});
 
@@ -141,7 +144,7 @@ function ChatSidebarContent({
         {
             key: ALL_SUBJECTS_FOLDER_KEY,
             subjectId: "",
-            name: "All subjects",
+            name: t("chat.scopeAll"),
             isAllSubjects: true,
             items: sortedSessions.filter(
                 (s) => !s.subjectId || !activeSubjectIds.has(s.subjectId),
@@ -162,16 +165,16 @@ function ChatSidebarContent({
                 }`}
             >
                 <span className="px-1 text-xs font-medium text-ink-muted">
-                    Subjects
+                    {t("nav.subjects")}
                 </span>
                 <button
                     type="button"
                     onClick={() => onStartNewChat()}
-                    aria-label="New chat"
+                    aria-label={t("chat.newChat")}
                     className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
                 >
                     <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
-                    <span>New chat</span>
+                    <span>{t("chat.newChat")}</span>
                 </button>
             </div>
 
@@ -245,8 +248,8 @@ function ChatSidebarContent({
                                         }));
                                         onStartNewChat(folder.subjectId);
                                     }}
-                                    aria-label={`New chat in ${folder.name}`}
-                                    title={`New chat in ${folder.name}`}
+                                    aria-label={t("chat.newChatInFolderAria", { name: folder.name })}
+                                    title={t("chat.newChatInFolderAria", { name: folder.name })}
                                     className="absolute right-1 flex h-6 w-6 items-center justify-center rounded-md text-ink-muted opacity-100 md:opacity-0 md:group-hover/folder:opacity-100 md:group-focus-within/folder:opacity-100 focus-visible:opacity-100 hover:bg-primary-soft hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 transition-opacity cursor-pointer"
                                 >
                                     <Plus className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
@@ -258,7 +261,7 @@ function ChatSidebarContent({
                                 <div className="ml-2 pl-4 space-y-0.5">
                                     {folder.items.length === 0 ? (
                                         <p className="px-2 py-1 text-[11px] text-ink-muted">
-                                            No chats yet
+                                            {t("chat.noChatsYet")}
                                         </p>
                                     ) : (
                                         <>
@@ -266,6 +269,7 @@ function ChatSidebarContent({
                                                 const isActive = currentSessionId === session.sessionId;
                                                 const relativeAge = formatCompactRelativeAge(
                                                     session.updatedAt || session.createdAt,
+                                                    t,
                                                 );
 
                                                 return (
@@ -282,7 +286,7 @@ function ChatSidebarContent({
                                                             >
                                                                 <input
                                                                     autoFocus
-                                                                    aria-label="Rename conversation"
+                                                                    aria-label={t("chat.renameConversationTitle")}
                                                                     value={editingTitle}
                                                                     onChange={(e) =>
                                                                         onChangeEditingTitle(e.target.value)
@@ -311,7 +315,7 @@ function ChatSidebarContent({
                                                                     }`}
                                                                 >
                                                                     <span className="min-w-0 flex-1 truncate">
-                                                                        {session.title || "New conversation"}
+                                                                        {session.title || t("chat.newConversation")}
                                                                     </span>
                                                                     {relativeAge && (
                                                                         <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-muted md:group-hover/session:hidden md:group-focus-within/session:hidden">
@@ -324,8 +328,8 @@ function ChatSidebarContent({
                                                                     type="button"
                                                                     onClick={() => onStartRename(session)}
                                                                     className="ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-ink-muted hover:bg-surface-hover hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 transition-opacity cursor-pointer md:hidden md:absolute md:right-1.5 md:ml-0 md:border md:border-border md:bg-surface md:group-hover/session:flex md:group-focus-within/session:flex focus-visible:flex"
-                                                                    title="Rename conversation"
-                                                                    aria-label="Rename conversation"
+                                                                    title={t("chat.renameConversationTitle")}
+                                                                    aria-label={t("chat.renameConversationTitle")}
                                                                 >
                                                                     <Pencil
                                                                         className="h-3 w-3"
@@ -350,7 +354,7 @@ function ChatSidebarContent({
                                                     }
                                                     className="w-full rounded-md px-2 py-1 text-left text-[11px] font-medium text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
                                                 >
-                                                    {isShowingAll ? "Show Less" : "Show More"}
+                                                    {isShowingAll ? t("chat.showLess") : t("chat.showMore")}
                                                 </button>
                                             )}
                                         </>
@@ -365,13 +369,19 @@ function ChatSidebarContent({
     );
 }
 
-const STARTER_PROMPTS = [
-    "Summarize key formulas from my notes",
-    "Explain the main concepts step by step",
-    "Create 5 quick exam review questions",
-];
-
 export default function ChatPage() {
+    const { t } = useI18n();
+    const tRef = useRef(t);
+    useEffect(() => {
+        tRef.current = t;
+    }, [t]);
+
+    const starterPrompts = [
+        t("chat.starterPromptFormulas"),
+        t("chat.starterPromptConcepts"),
+        t("chat.starterPromptQuestions"),
+    ];
+
     const { sidebarSlotEl, isSidebarCollapsed, expandSidebar } = useDashboardShell();
 
     const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -510,7 +520,7 @@ export default function ChatPage() {
         try {
             setSessions(await getChatSessions());
         } catch (loadError) {
-            setError(loadError instanceof Error ? loadError.message : "Could not load chat history.");
+            setError(loadError instanceof Error ? loadError.message : tRef.current("chat.loadFailed"));
         }
     }
 
@@ -519,7 +529,7 @@ export default function ChatPage() {
         try {
             setMessages(await getChatSessionMessages(sessionId));
         } catch (loadError) {
-            setError(loadError instanceof Error ? loadError.message : "Could not load session messages.");
+            setError(loadError instanceof Error ? loadError.message : tRef.current("chat.loadMessagesFailed"));
         } finally {
             setIsLoadingHistory(false);
         }
@@ -576,7 +586,7 @@ export default function ChatPage() {
                     );
                 } catch (err) {
                     setHeaderRenameError(
-                        err instanceof Error ? err.message : "Could not rename conversation."
+                        err instanceof Error ? err.message : tRef.current("chat.renameFailed")
                     );
                 } finally {
                     pendingDraftRenameRef.current = null;
@@ -659,7 +669,7 @@ export default function ChatPage() {
                     },
                     onError: (streamErr) => {
                         stopTypewriter();
-                        const errorText = streamErr.message || "Could not complete answer.";
+                        const errorText = streamErr.message || tRef.current("chat.completeAnswerFailed");
                         setMessages((current) =>
                             current.map((m) =>
                                 m.messageId === assistantId
@@ -680,7 +690,7 @@ export default function ChatPage() {
                 setMessages((current) =>
                     current.map((m) =>
                         m.messageId === assistantId && !m.content
-                            ? { ...m, content: "(Generation stopped)" }
+                            ? { ...m, content: tRef.current("chat.generationStopped") }
                             : m
                     )
                 );
@@ -703,7 +713,7 @@ export default function ChatPage() {
                 );
             } else {
                 const errorText =
-                    sendError instanceof Error ? sendError.message : "Could not send question.";
+                    sendError instanceof Error ? sendError.message : tRef.current("chat.sendQuestionFailed");
                 setMessages((current) =>
                     current.map((m) =>
                         m.messageId === assistantId
@@ -776,7 +786,7 @@ export default function ChatPage() {
                     },
                     onError: (streamErr) => {
                         stopTypewriter();
-                        const errorText = streamErr.message || "Could not complete answer.";
+                        const errorText = streamErr.message || tRef.current("chat.completeAnswerFailed");
                         setMessages((current) =>
                             current.map((m) =>
                                 m.messageId === assistantId
@@ -797,7 +807,7 @@ export default function ChatPage() {
                 setMessages((current) =>
                     current.map((m) =>
                         m.messageId === assistantId && !m.content
-                            ? { ...m, content: "(Generation stopped)" }
+                            ? { ...m, content: tRef.current("chat.generationStopped") }
                             : m
                     )
                 );
@@ -815,7 +825,7 @@ export default function ChatPage() {
                 );
             } else {
                 const errorText =
-                    retryError instanceof Error ? retryError.message : "Could not send question.";
+                    retryError instanceof Error ? retryError.message : tRef.current("chat.sendQuestionFailed");
                 setMessages((current) =>
                     current.map((m) =>
                         m.messageId === assistantId
@@ -855,7 +865,7 @@ export default function ChatPage() {
             await loadSessions();
             setEditingSessionId(null);
         } catch (err) {
-            setError(err instanceof Error ? err.message : "Could not rename conversation.");
+            setError(err instanceof Error ? err.message : tRef.current("chat.renameFailed"));
         } finally {
             setIsRenaming(false);
         }
@@ -875,8 +885,8 @@ export default function ChatPage() {
     }, [messages]);
 
     const activeSessionTitle = currentSessionId
-        ? sessions.find((s) => s.sessionId === currentSessionId)?.title || "Chat"
-        : draftTitle || "New conversation";
+        ? sessions.find((s) => s.sessionId === currentSessionId)?.title || t("chat.chatFallbackTitle")
+        : draftTitle || t("chat.newConversation");
     const activeSubject = subjectFilter ? subjects.find((s) => s.id === subjectFilter) : null;
     const isScopeLocked = currentSessionId !== null || messages.length > 0;
 
@@ -931,7 +941,7 @@ export default function ChatPage() {
         } catch (err) {
             setSessions(previousSessions);
             setHeaderRenameError(
-                err instanceof Error ? err.message : "Could not rename conversation."
+                err instanceof Error ? err.message : tRef.current("chat.renameFailed")
             );
         } finally {
             setIsRenamingHeader(false);
@@ -989,14 +999,14 @@ export default function ChatPage() {
                                     if (headerEditActionRef.current !== "idle") return;
                                     void commitHeaderRename();
                                 }}
-                                aria-label="Rename conversation title"
+                                aria-label={t("chat.renameTitleAria")}
                                 disabled={isRenamingHeader}
                                 className="h-8 min-w-[180px] max-w-[360px] rounded-lg border border-primary bg-surface px-2.5 text-base font-semibold tracking-tight text-ink outline-none focus:ring-2 focus:ring-primary/20"
                             />
                         ) : (
                             <h2
                                 onDoubleClick={startHeaderRename}
-                                title="Double-click to rename"
+                                title={t("chat.doubleClickRename")}
                                 className="cursor-text truncate rounded-md px-1 -mx-1 py-0.5 text-base font-semibold text-ink tracking-tight transition-colors hover:bg-surface-hover/70"
                             >
                                 {activeSessionTitle}
@@ -1017,7 +1027,7 @@ export default function ChatPage() {
                             className="shrink-0"
                         >
                             <History className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                            Show history
+                            {t("nav.showHistory")}
                         </Button>
                     )}
                 </div>
@@ -1028,7 +1038,7 @@ export default function ChatPage() {
                         type="button"
                         onClick={() => setShowHistorySheet(true)}
                         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink-secondary active:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 transition-colors cursor-pointer"
-                        aria-label="History"
+                        aria-label={t("chat.historyAria")}
                     >
                         <Menu className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
                     </button>
@@ -1036,15 +1046,15 @@ export default function ChatPage() {
                     <h2 className="flex-1 truncate text-center text-[15px] font-semibold text-ink">
                         {currentSessionId
                             ? sessions.find((s) => s.sessionId === currentSessionId)?.title ||
-                              "Chat"
-                            : draftTitle || "New chat"}
+                              t("chat.chatFallbackTitle")
+                            : draftTitle || t("chat.newChat")}
                     </h2>
 
                     <button
                         type="button"
                         onClick={() => startNewChat()}
                         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-primary active:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 transition-colors cursor-pointer"
-                        aria-label="New chat"
+                        aria-label={t("chat.newChat")}
                     >
                         <Plus className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
                     </button>
@@ -1070,7 +1080,7 @@ export default function ChatPage() {
                     {isLoadingHistory ? (
                         <div className="flex h-full items-center justify-center">
                             <Loader2 className="mr-2 h-4 w-4 animate-spin text-primary" strokeWidth={1.75} aria-hidden="true" />
-                            <p className="text-sm text-ink-muted">Loading conversation…</p>
+                            <p className="text-sm text-ink-muted">{t("chat.loadingConversation")}</p>
                         </div>
                     ) : messages.length === 0 ? (
                         <div className="mx-auto flex h-full w-full max-w-xl flex-col items-center justify-center px-2 text-center">
@@ -1078,14 +1088,14 @@ export default function ChatPage() {
                                 <Sparkles className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
                             </div>
                             <h1 className="mt-4 text-lg font-semibold tracking-tight text-ink">
-                                Ask about your notes
+                                {t("chat.askAboutNotesTitle")}
                             </h1>
                             <p className="mt-1 text-sm text-ink-secondary">
-                                Get answers grounded in your uploaded photos and documents.
+                                {t("chat.askAboutNotesBody")}
                             </p>
 
                             <div className="mt-6 grid w-full gap-2">
-                                {STARTER_PROMPTS.map((prompt) => (
+                                {starterPrompts.map((prompt) => (
                                     <button
                                         key={prompt}
                                         type="button"
@@ -1148,7 +1158,7 @@ export default function ChatPage() {
                                                         disabled={isSending || isStreaming}
                                                         className="shrink-0"
                                                     >
-                                                        Retry
+                                                        {t("common.retry")}
                                                     </Button>
                                                 )}
                                             </div>
@@ -1190,7 +1200,7 @@ export default function ChatPage() {
                                                                     aria-hidden="true"
                                                                 />
                                                                 <span>
-                                                                    Sources (
+                                                                    {t("chat.sources")} (
                                                                     <span className="font-mono tabular-nums">
                                                                         {message.citations.length}
                                                                     </span>
@@ -1229,11 +1239,22 @@ export default function ChatPage() {
                                                                                             setPreviewCitation(citation)
                                                                                         }
                                                                                         className="group relative h-20 w-24 overflow-hidden rounded-xl border border-border bg-surface transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
-                                                                                        title={`View ${citation.fileName}${citation.pageNumber ? ` (Page ${citation.pageNumber})` : ""}`}
+                                                                                        title={
+                                                                                            citation.pageNumber != null
+                                                                                                ? t("chat.viewCitationPageTitle", {
+                                                                                                      name: citation.fileName,
+                                                                                                      page: citation.pageNumber,
+                                                                                                  })
+                                                                                                : t("chat.viewCitationTitle", {
+                                                                                                      name: citation.fileName,
+                                                                                                  })
+                                                                                        }
                                                                                     >
                                                                                         <Image
                                                                                             src={citation.croppedImageUrl}
-                                                                                            alt={`${citation.fileName} figure`}
+                                                                                            alt={t("chat.figureAlt", {
+                                                                                                name: citation.fileName,
+                                                                                            })}
                                                                                             fill
                                                                                             unoptimized
                                                                                             className="object-cover transition-transform group-hover:scale-105"
@@ -1241,7 +1262,9 @@ export default function ChatPage() {
                                                                                         <span className="absolute bottom-1 left-1 inline-flex items-center gap-1 rounded bg-ink/80 px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-white">
                                                                                             <DocIcon className="h-2.5 w-2.5" strokeWidth={1.75} aria-hidden="true" />
                                                                                             {citation.pageNumber != null
-                                                                                                ? `Page ${citation.pageNumber}`
+                                                                                                ? t("chat.pageBadge", {
+                                                                                                      page: citation.pageNumber,
+                                                                                                  })
                                                                                                 : sourceType.toUpperCase()}
                                                                                         </span>
                                                                                     </button>
@@ -1257,7 +1280,16 @@ export default function ChatPage() {
                                                                                             setPreviewCitation(citation)
                                                                                         }
                                                                                         className="flex h-20 min-w-[136px] max-w-[188px] flex-col justify-between rounded-xl border border-border bg-surface p-2.5 text-left transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
-                                                                                        title={`View ${citation.fileName}${citation.pageNumber ? ` (Page ${citation.pageNumber})` : ""}`}
+                                                                                        title={
+                                                                                            citation.pageNumber != null
+                                                                                                ? t("chat.viewCitationPageTitle", {
+                                                                                                      name: citation.fileName,
+                                                                                                      page: citation.pageNumber,
+                                                                                                  })
+                                                                                                : t("chat.viewCitationTitle", {
+                                                                                                      name: citation.fileName,
+                                                                                                  })
+                                                                                        }
                                                                                     >
                                                                                         <div className="flex items-center justify-between gap-1.5">
                                                                                             <DocIcon
@@ -1267,7 +1299,9 @@ export default function ChatPage() {
                                                                                             />
                                                                                             <span className="rounded bg-primary-soft px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tabular-nums text-primary">
                                                                                                 {citation.pageNumber != null
-                                                                                                    ? `Page ${citation.pageNumber}`
+                                                                                                    ? t("chat.pageBadge", {
+                                                                                                          page: citation.pageNumber,
+                                                                                                      })
                                                                                                     : sourceType}
                                                                                             </span>
                                                                                         </div>
@@ -1286,15 +1320,15 @@ export default function ChatPage() {
                                                                                         setPreviewCitation(citation)
                                                                                     }
                                                                                     className="group relative h-20 w-20 overflow-hidden rounded-xl border border-border bg-surface transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
-                                                                                    title={`View source citation ${
-                                                                                        idx + 1
-                                                                                    }`}
+                                                                                    title={t("chat.viewSourceCitationTitle", {
+                                                                                        index: idx + 1,
+                                                                                    })}
                                                                                 >
                                                                                     <Image
                                                                                         src={citation.imageUrl}
-                                                                                        alt={`Source ${
-                                                                                            idx + 1
-                                                                                        }`}
+                                                                                        alt={t("chat.sourceAlt", {
+                                                                                            index: idx + 1,
+                                                                                        })}
                                                                                         fill
                                                                                         unoptimized
                                                                                         className="object-cover transition-transform group-hover:scale-105"
@@ -1324,8 +1358,8 @@ export default function ChatPage() {
                                                                 )
                                                             }
                                                             className="flex items-center gap-1 rounded-md px-1.5 py-1 hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 transition-colors cursor-pointer"
-                                                            title="Copy response"
-                                                            aria-label="Copy response"
+                                                            title={t("chat.copyResponse")}
+                                                            aria-label={t("chat.copyResponse")}
                                                         >
                                                             {copiedMessageId ===
                                                             message.messageId ? (
@@ -1336,7 +1370,7 @@ export default function ChatPage() {
                                                                         aria-hidden="true"
                                                                     />
                                                                     <span className="text-[11px] font-medium text-success">
-                                                                        Copied
+                                                                        {t("common.copied")}
                                                                     </span>
                                                                 </>
                                                             ) : (
@@ -1366,7 +1400,7 @@ export default function ChatPage() {
                             {isScopeLocked ? (
                                 <span
                                     data-testid="composer-subject-readonly"
-                                    title="Start a new chat to switch subject"
+                                    title={t("chat.scopeLockedHint")}
                                     className="inline-flex h-8 max-w-full cursor-default items-center gap-1.5 rounded-lg border border-border bg-canvas px-2.5 text-xs font-medium text-ink-secondary"
                                 >
                                     {activeSubject ? (
@@ -1383,7 +1417,7 @@ export default function ChatPage() {
                                         />
                                     )}
                                     <span className="truncate">
-                                        {activeSubject ? activeSubject.name : "All subjects"}
+                                        {activeSubject ? activeSubject.name : t("chat.scopeAll")}
                                     </span>
                                 </span>
                             ) : (
@@ -1402,14 +1436,14 @@ export default function ChatPage() {
                                         />
                                     )}
                                     <select
-                                        aria-label="Chat subject scope"
+                                        aria-label={t("chat.scopeAria")}
                                         data-testid="composer-subject-select"
                                         value={subjectFilter}
                                         onChange={(e) => setSubjectFilter(e.target.value)}
                                         disabled={isSending || isStreaming}
                                         className="h-full max-w-full appearance-none bg-transparent pl-7 pr-7 text-xs font-medium text-ink outline-none cursor-pointer disabled:opacity-60"
                                     >
-                                        <option value="">All subjects</option>
+                                        <option value="">{t("chat.scopeAll")}</option>
                                         {subjects.map((subject) => (
                                             <option key={subject.id} value={subject.id}>
                                                 {subject.name}
@@ -1431,8 +1465,8 @@ export default function ChatPage() {
                                 ref={questionInputRef}
                                 value={question}
                                 onChange={(e) => setQuestion(e.target.value)}
-                                placeholder="Ask anything about your notes…"
-                                aria-label="Ask anything about your notes"
+                                placeholder={t("chat.composerPlaceholder")}
+                                aria-label={t("chat.composerAria")}
                                 disabled={isSending || isStreaming}
                                 className="flex-1 bg-transparent text-base md:text-sm text-ink placeholder:text-ink-muted outline-none disabled:opacity-60"
                             />
@@ -1440,18 +1474,18 @@ export default function ChatPage() {
                                 <button
                                     type="button"
                                     onClick={handleStopGenerating}
-                                    aria-label="Stop generating"
+                                    aria-label={t("chat.stopGeneratingAria")}
                                     className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-danger/30 bg-danger-soft/50 px-2.5 text-xs font-semibold text-danger-ink hover:bg-danger-soft active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/30 transition-colors cursor-pointer"
-                                    title="Stop generating"
+                                    title={t("chat.stopGeneratingAria")}
                                 >
                                     <Square className="h-2.5 w-2.5 fill-current" strokeWidth={1.75} aria-hidden="true" />
-                                    <span>Stop</span>
+                                    <span>{t("chat.stop")}</span>
                                 </button>
                             ) : (
                                 <button
                                     type="submit"
                                     disabled={isSending || !question.trim()}
-                                    aria-label="Send message"
+                                    aria-label={t("chat.sendMessageAria")}
                                     className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-white hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
                                 >
                                     {isSending ? (
@@ -1464,7 +1498,7 @@ export default function ChatPage() {
                         </div>
                         </form>
                         <p className="mt-2 text-center text-[11px] text-ink-muted">
-                            Give Me Pic AI can make mistakes. Verify important details against the cited sources.
+                            {t("chat.disclaimer")}
                         </p>
                     </div>
                 </div>
@@ -1480,7 +1514,7 @@ export default function ChatPage() {
             <BottomSheet
                 open={showHistorySheet}
                 onClose={() => setShowHistorySheet(false)}
-                title="Chat History"
+                title={t("chat.historyTitle")}
             >
                 <div className="max-h-[65vh] overflow-y-auto">
                     <ChatSidebarContent

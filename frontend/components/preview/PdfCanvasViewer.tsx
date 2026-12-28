@@ -3,8 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { ChevronLeft, ChevronRight, FileText, Loader2, ZoomIn, ZoomOut } from "lucide-react";
+import { useI18n } from "@/components/I18nProvider";
 import { isValidBbox } from "@/lib/api-client";
 import { openPdfDocument } from "./pdfLoader";
+
+type PdfError = { kind: "loadFailed" | "renderFailed"; message?: string };
 
 export interface PdfCanvasViewerProps {
     src: string | File;
@@ -25,6 +28,7 @@ export function PdfCanvasViewer({
     highlightPage,
     className = "",
 }: PdfCanvasViewerProps) {
+    const { t } = useI18n();
     const containerRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const renderTaskRef = useRef<RenderTask | null>(null);
@@ -37,7 +41,7 @@ export function PdfCanvasViewer({
     const [containerWidth, setContainerWidth] = useState(640);
     const [isLoadingDoc, setIsLoadingDoc] = useState(true);
     const [isRenderingPage, setIsRenderingPage] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const [error, setError] = useState<PdfError | null>(null);
 
     useEffect(() => {
         const el = containerRef.current;
@@ -77,7 +81,10 @@ export function PdfCanvasViewer({
                 setCurrentPage(Math.min(pdfDoc.numPages, Math.max(1, initialPage)));
             } catch (err) {
                 if (!cancelled) {
-                    setError(err instanceof Error ? err.message : "Could not load PDF preview.");
+                    setError({
+                        kind: "loadFailed",
+                        message: err instanceof Error && err.message ? err.message : undefined,
+                    });
                 }
             } finally {
                 if (!cancelled) {
@@ -147,7 +154,10 @@ export function PdfCanvasViewer({
             } catch (err) {
                 const name = (err as { name?: string })?.name;
                 if (!cancelled && name !== "RenderingCancelledException") {
-                    setError(err instanceof Error ? err.message : "Failed to render PDF page.");
+                    setError({
+                        kind: "renderFailed",
+                        message: err instanceof Error && err.message ? err.message : undefined,
+                    });
                 }
             } finally {
                 if (!cancelled) {
@@ -184,28 +194,28 @@ export function PdfCanvasViewer({
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-canvas px-3 py-2">
                 <div
                     role="group"
-                    aria-label="Page navigation"
+                    aria-label={t("media.previewPdfPageNavAria")}
                     className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-surface p-0.5"
                 >
                     <button
                         type="button"
                         onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                         disabled={currentPage <= 1 || numPages === 0}
-                        aria-label="Previous page"
-                        title="Previous page"
+                        aria-label={t("media.previewPdfPrevPage")}
+                        title={t("media.previewPdfPrevPage")}
                         className="flex h-7 w-7 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                     >
                         <ChevronLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                     </button>
                     <span className="px-2 font-mono text-xs font-medium tabular-nums text-ink">
-                        Page {numPages > 0 ? currentPage : 0} / {numPages}
+                        {t("media.previewPdfPageCounter", { current: numPages > 0 ? currentPage : 0, total: numPages })}
                     </span>
                     <button
                         type="button"
                         onClick={() => setCurrentPage((p) => Math.min(numPages, p + 1))}
                         disabled={currentPage >= numPages || numPages === 0}
-                        aria-label="Next page"
-                        title="Next page"
+                        aria-label={t("media.previewPdfNextPage")}
+                        title={t("media.previewPdfNextPage")}
                         className="flex h-7 w-7 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                     >
                         <ChevronRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -214,7 +224,7 @@ export function PdfCanvasViewer({
 
                 <div
                     role="group"
-                    aria-label="Zoom controls"
+                    aria-label={t("media.previewZoomControlsAria")}
                     className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-surface p-0.5"
                 >
                     <button
@@ -224,8 +234,8 @@ export function PdfCanvasViewer({
                             setManualScale((s) => Math.max(0.5, Number((s - 0.25).toFixed(2))));
                         }}
                         disabled={zoomMode === "manual" && manualScale <= 0.5}
-                        aria-label="Zoom out"
-                        title="Zoom out"
+                        aria-label={t("media.previewZoomOut")}
+                        title={t("media.previewZoomOut")}
                         className="flex h-7 w-7 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                     >
                         <ZoomOut className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
@@ -236,15 +246,15 @@ export function PdfCanvasViewer({
                             setZoomMode("fit");
                             setManualScale(1);
                         }}
-                        aria-label={zoomMode === "fit" ? "Fit to width" : `Zoom ${zoomPercent}%, reset to fit width`}
-                        title="Reset to fit width"
+                        aria-label={zoomMode === "fit" ? t("media.previewFitToWidth") : t("media.previewResetZoomWidthAria", { percent: zoomPercent })}
+                        title={t("media.previewResetZoomWidthTitle")}
                         className={`h-7 min-w-[44px] rounded-md px-2 font-mono text-[11px] font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
                             zoomMode === "fit"
                                 ? "bg-primary-soft text-primary"
                                 : "text-ink-secondary hover:bg-surface-hover hover:text-ink"
                         }`}
                     >
-                        {zoomMode === "fit" ? "Fit" : `${zoomPercent}%`}
+                        {zoomMode === "fit" ? t("media.previewFitShort") : `${zoomPercent}%`}
                     </button>
                     <button
                         type="button"
@@ -253,8 +263,8 @@ export function PdfCanvasViewer({
                             setManualScale((s) => Math.min(3, Number((s + 0.25).toFixed(2))));
                         }}
                         disabled={zoomMode === "manual" && manualScale >= 3}
-                        aria-label="Zoom in"
-                        title="Zoom in"
+                        aria-label={t("media.previewZoomIn")}
+                        title={t("media.previewZoomIn")}
                         className="flex h-7 w-7 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                     >
                         <ZoomIn className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
@@ -270,15 +280,20 @@ export function PdfCanvasViewer({
                 {isLoadingDoc ? (
                     <div className="flex flex-col items-center justify-center py-16 text-ink-muted">
                         <Loader2 className="h-6 w-6 animate-spin text-primary" strokeWidth={1.75} aria-hidden="true" />
-                        <p className="mt-2 text-xs">Loading PDF…</p>
+                        <p className="mt-2 text-xs">{t("media.previewPdfLoading")}</p>
                     </div>
                 ) : error ? (
                     <div className="flex flex-col items-center justify-center py-12 text-center">
                         <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary-soft text-primary">
                             <FileText className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
                         </div>
-                        <p className="mt-3 text-sm font-medium text-ink">Unable to render PDF preview</p>
-                        <p className="mt-1 max-w-sm text-xs text-ink-muted">{error}</p>
+                        <p className="mt-3 text-sm font-medium text-ink">{t("media.previewPdfRenderErrorTitle")}</p>
+                        <p className="mt-1 max-w-sm text-xs text-ink-muted">
+                            {error.message ??
+                                (error.kind === "renderFailed"
+                                    ? t("media.previewPdfPageRenderFailed")
+                                    : t("media.previewPdfLoadFailed"))}
+                        </p>
                     </div>
                 ) : (
                     <div className="relative inline-block rounded-lg border border-border bg-surface shadow-sm">

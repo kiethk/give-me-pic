@@ -6,10 +6,12 @@ import Link from "next/link";
 import { AlertCircle, Eye, EyeOff, Lock, Mail, User } from "lucide-react";
 import { register } from "@/lib/api-client";
 import GoogleSignInButton from "@/components/GoogleSignInButton";
+import { useI18n } from "@/components/I18nProvider";
 import { Button } from "@/components/ui/Button";
 
 export default function RegisterPage() {
   const router = useRouter();
+  const { t } = useI18n();
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -26,7 +28,7 @@ export default function RegisterPage() {
       await register({ email, password, displayName });
       router.push("/dashboard/chat");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "An error occurred.");
+      setMessage(error instanceof Error ? error.message : t("auth.genericError"));
     } finally {
       setIsSubmitting(false);
     }
@@ -37,10 +39,10 @@ export default function RegisterPage() {
       {/* Header */}
       <div className="text-center sm:text-left">
         <h2 className="text-xl font-bold tracking-tight text-ink">
-          Create account
+          {t("auth.registerTitle")}
         </h2>
         <p className="mt-1 text-sm text-ink-secondary">
-          Set up your study archive
+          {t("auth.registerSubtitle")}
         </p>
       </div>
 
@@ -58,7 +60,7 @@ export default function RegisterPage() {
         {/* Display name Field */}
         <div>
           <label htmlFor="register-display-name" className="block text-xs font-medium text-ink-secondary">
-            Display name
+            {t("auth.displayNameLabel")}
           </label>
           <div className="relative mt-1 flex items-center">
             <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-ink-muted">
@@ -71,7 +73,7 @@ export default function RegisterPage() {
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               className="h-10 w-full rounded-lg border border-border-strong bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-ink-muted transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
-              placeholder="e.g. Alex Student"
+              placeholder={t("auth.registerNamePlaceholder")}
             />
           </div>
         </div>
@@ -79,7 +81,7 @@ export default function RegisterPage() {
         {/* Email Field */}
         <div>
           <label htmlFor="register-email" className="block text-xs font-medium text-ink-secondary">
-            Email
+            {t("auth.emailLabel")}
           </label>
           <div className="relative mt-1 flex items-center">
             <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-ink-muted">
@@ -93,7 +95,7 @@ export default function RegisterPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="h-10 w-full rounded-lg border border-border-strong bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-ink-muted transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
-              placeholder="name@email.com"
+              placeholder={t("auth.emailPlaceholder")}
             />
           </div>
         </div>
@@ -101,7 +103,7 @@ export default function RegisterPage() {
         {/* Password Field */}
         <div>
           <label htmlFor="register-password" className="block text-xs font-medium text-ink-secondary">
-            Password
+            {t("auth.passwordLabel")}
           </label>
           <div className="relative mt-1 flex items-center">
             <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-ink-muted">
@@ -116,12 +118,12 @@ export default function RegisterPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="h-10 w-full rounded-lg border border-border-strong bg-surface pl-9 pr-9 text-sm text-ink placeholder:text-ink-muted transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
-              placeholder="Password (min. 8 characters)"
+              placeholder={t("auth.passwordMinPlaceholder")}
             />
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-label={showPassword ? t("auth.hidePassword") : t("auth.showPassword")}
               className="absolute inset-y-0 right-1 my-auto flex h-8 w-8 items-center justify-center rounded-md text-ink-muted transition-colors duration-150 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
             >
               {showPassword ? (
@@ -140,14 +142,14 @@ export default function RegisterPage() {
           loading={isSubmitting}
           className="mt-1 w-full font-semibold"
         >
-          {isSubmitting ? "Creating account..." : "Create account"}
+          {isSubmitting ? t("auth.registering") : t("auth.registerButton")}
         </Button>
 
         {/* Divider */}
         <div className="relative my-3.5 flex items-center justify-center">
           <div className="w-full border-t border-border" />
           <span className="absolute bg-surface px-2.5 text-xs font-medium uppercase tracking-wider text-ink-secondary">
-            or
+            {t("common.or")}
           </span>
         </div>
 
@@ -157,12 +159,12 @@ export default function RegisterPage() {
 
       {/* Footer link inside card */}
       <div className="mt-4 border-t border-border pt-3.5 text-center text-sm text-ink-secondary">
-        Already have an account?{" "}
+        {t("auth.hasAccount")}{" "}
         <Link
           href="/login"
           className="rounded-sm font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
         >
-          Sign in
+          {t("auth.signInLink")}
         </Link>
       </div>
     </div>

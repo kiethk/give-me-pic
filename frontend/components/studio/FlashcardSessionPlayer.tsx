@@ -34,7 +34,8 @@ import {
     FlashcardRating,
     reviewFlashcard,
 } from "@/lib/api-client";
-import { previewSm2Interval } from "@/lib/sm2-preview";
+import { formatSm2IntervalLocalized } from "@/lib/i18n-format";
+import { useI18n } from "@/components/I18nProvider";
 import { CitationPreviewModal } from "@/components/CitationPreviewModal";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -84,6 +85,12 @@ export function FlashcardSessionPlayer({
     onCardReviewed,
     onSwitchToPractice,
 }: FlashcardSessionPlayerProps) {
+    const { t } = useI18n();
+    const tRef = useRef(t);
+    useEffect(() => {
+        tRef.current = t;
+    }, [t]);
+
     // Shared UI state
     const [isFlipped, setIsFlipped] = useState(false);
     const [previewCitation, setPreviewCitation] = useState<ChatCitation | null>(null);
@@ -263,7 +270,7 @@ export function FlashcardSessionPlayer({
             }
             setIsFlipped(false);
         } catch (err) {
-            setError(err instanceof Error ? err.message : "Could not save review.");
+            setError(err instanceof Error ? err.message : tRef.current("flashcards.reviewFailed"));
         } finally {
             setIsSubmitting(false);
         }
@@ -465,12 +472,12 @@ export function FlashcardSessionPlayer({
                     aria-hidden="true"
                 />
                 <h2 className="text-lg font-semibold text-ink">
-                    {mode === "due" ? "All caught up" : "No flashcards in this deck"}
+                    {mode === "due" ? t("studio.allCaughtUp") : t("flashcards.emptyDeck")}
                 </h2>
                 <p className="text-sm text-ink-muted">
                     {mode === "due"
-                        ? "No flashcards are currently due for review."
-                        : "Generate or add flashcards to start studying."}
+                        ? t("flashcards.noDueCards")
+                        : t("flashcards.noDueCardsBody")}
                 </p>
                 <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
                     {mode === "due" && onSwitchToPractice && (
@@ -481,7 +488,7 @@ export function FlashcardSessionPlayer({
                             onClick={onSwitchToPractice}
                             className="min-h-[44px] sm:min-h-[36px]"
                         >
-                            Practice all cards
+                            {t("flashcards.practiceAllCards")}
                         </Button>
                     )}
                     <Link
@@ -489,7 +496,7 @@ export function FlashcardSessionPlayer({
                         className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-4 text-sm font-medium text-ink transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                     >
                         <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                        Back to Study Studio
+                        {t("flashcards.backToStudio")}
                     </Link>
                 </div>
             </Card>
@@ -521,7 +528,7 @@ export function FlashcardSessionPlayer({
                                     strokeWidth={1.75}
                                     aria-hidden="true"
                                 />
-                                Exit fullscreen
+                                {t("flashcards.exitFullscreen")}
                             </Button>
                         </div>
                     )}
@@ -532,37 +539,26 @@ export function FlashcardSessionPlayer({
                         </div>
                         <div>
                             <h2 className="text-xl font-bold tracking-tight text-ink">
-                                Session complete
+                                {t("flashcards.sessionComplete")}
                             </h2>
                             <p className="mt-1 text-sm text-ink-secondary">
-                                {mode === "due" ? (
-                                    <>
-                                        All caught up for today — reviewed{" "}
-                                        <span className="font-mono font-semibold tabular-nums text-ink">
-                                            {reviewedCount}
-                                        </span>{" "}
-                                        {reviewedCount === 1 ? "card" : "cards"}. Cards you knew will
-                                        return right before you&apos;d forget.
-                                    </>
-                                ) : (
-                                    <>
-                                        Reviewed{" "}
-                                        <span className="font-mono font-semibold tabular-nums text-ink">
-                                            {reviewedCount}
-                                        </span>{" "}
-                                        {reviewedCount === 1 ? "card" : "cards"} in free practice.
-                                    </>
-                                )}
+                                {mode === "due"
+                                    ? t("flashcards.sessionCompleteDueBody", {
+                                          count: reviewedCount,
+                                      })
+                                    : t("flashcards.sessionCompletePracticeBody", {
+                                          count: reviewedCount,
+                                      })}
                             </p>
                         </div>
 
                         {mode === "practice" && (
                             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                                 <Badge variant="success" className="font-mono tabular-nums">
-                                    Know: {knownCount}
+                                    {t("flashcards.knowCount", { count: knownCount })}
                                 </Badge>
                                 <Badge variant="warning" className="font-mono tabular-nums">
-                                    Still learning: {learningCount}
+                                    {t("flashcards.stillLearningCount", { count: learningCount })}
                                 </Badge>
                             </div>
                         )}
@@ -576,8 +572,7 @@ export function FlashcardSessionPlayer({
                                     onClick={handleStudyMissed}
                                     className="min-h-[44px] sm:min-h-[36px]"
                                 >
-                                    Study missed cards (
-                                    <span className="font-mono tabular-nums">{learningCount}</span>)
+                                    {t("flashcards.studyMissedCards", { count: learningCount })}
                                 </Button>
                             )}
                             {(mode === "practice" ? baseCards.length > 0 : cards.length > 0) && (
@@ -595,7 +590,7 @@ export function FlashcardSessionPlayer({
                                         strokeWidth={1.75}
                                         aria-hidden="true"
                                     />
-                                    Run again
+                                    {t("flashcards.runAgain")}
                                 </Button>
                             )}
                             {mode === "practice" && baseCards.length < cards.length && (
@@ -606,7 +601,7 @@ export function FlashcardSessionPlayer({
                                     onClick={handlePracticeFullDeck}
                                     className="min-h-[44px] sm:min-h-[36px]"
                                 >
-                                    Practice full deck
+                                    {t("flashcards.practiceFullDeck")}
                                 </Button>
                             )}
                             {mode === "due" && onSwitchToPractice && (
@@ -617,14 +612,14 @@ export function FlashcardSessionPlayer({
                                     onClick={onSwitchToPractice}
                                     className="min-h-[44px] sm:min-h-[36px]"
                                 >
-                                    Practice all cards
+                                    {t("flashcards.practiceAllCards")}
                                 </Button>
                             )}
                             <Link
                                 href={backHref}
                                 className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-4 text-sm font-medium text-ink transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                             >
-                                Back to Study Studio
+                                {t("flashcards.backToStudio")}
                             </Link>
                         </div>
                     </Card>
@@ -659,12 +654,12 @@ export function FlashcardSessionPlayer({
                             type="button"
                             variant="outline"
                             size="sm"
-                            aria-label="Exit fullscreen"
+                            aria-label={t("flashcards.exitFullscreen")}
                             onClick={() => setIsFullscreen(false)}
                             className="min-h-[44px] sm:min-h-[32px] shrink-0"
                         >
                             <Minimize2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                            <span>Exit</span>
+                            <span>{t("flashcards.exitFullscreenShort")}</span>
                         </Button>
                     </div>
                 )}
@@ -687,16 +682,10 @@ export function FlashcardSessionPlayer({
                 {mode === "practice" && (
                     <div className="flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-warning/30 bg-warning-soft px-3 py-1 text-xs font-medium text-warning">
-                            Still learning:{" "}
-                            <span className="font-mono font-semibold tabular-nums">
-                                {learningCount}
-                            </span>
+                            {t("flashcards.stillLearningCount", { count: learningCount })}
                         </span>
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success-soft px-3 py-1 text-xs font-medium text-success">
-                            Know:{" "}
-                            <span className="font-mono font-semibold tabular-nums">
-                                {knownCount}
-                            </span>
+                            {t("flashcards.knowCount", { count: knownCount })}
                         </span>
                     </div>
                 )}
@@ -708,13 +697,13 @@ export function FlashcardSessionPlayer({
                     <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                         <div className="flex flex-wrap items-center gap-2">
                             {mode === "due" && requeuedIds[currentCard.id] && (
-                                <Badge variant="warning">Review again</Badge>
+                                <Badge variant="warning">{t("flashcards.reviewAgainBadge")}</Badge>
                             )}
                             {currentPracticeStatus === "learning" && (
-                                <Badge variant="warning">Marked: Still learning</Badge>
+                                <Badge variant="warning">{t("flashcards.markedStillLearning")}</Badge>
                             )}
                             {currentPracticeStatus === "known" && (
-                                <Badge variant="success">Marked: Know</Badge>
+                                <Badge variant="success">{t("flashcards.markedKnow")}</Badge>
                             )}
                         </div>
 
@@ -730,7 +719,7 @@ export function FlashcardSessionPlayer({
                                     strokeWidth={1.75}
                                     aria-hidden="true"
                                 />
-                                <span>View source</span>
+                                <span>{t("flashcards.viewSource")}</span>
                             </button>
                         )}
                     </div>
@@ -753,9 +742,9 @@ export function FlashcardSessionPlayer({
                             }`}
                         >
                             <div className="flex w-full items-center justify-between gap-2 text-[11px] text-ink-muted">
-                                <span className="font-medium uppercase tracking-wider">Prompt</span>
+                                <span className="font-medium uppercase tracking-wider">{t("flashcards.promptLabel")}</span>
                                 <span className="font-mono tabular-nums">
-                                    Card #{currentCard.cardIndex + 1}
+                                    {t("flashcards.cardNumber", { index: currentCard.cardIndex + 1 })}
                                 </span>
                             </div>
 
@@ -781,7 +770,7 @@ export function FlashcardSessionPlayer({
                             </div>
 
                             <div className="flex w-full items-center justify-between gap-2 text-[11px] text-ink-muted">
-                                <span>Click card or press Space to flip</span>
+                                <span>{t("flashcards.clickOrSpaceFlipPrompt")}</span>
                             </div>
                         </div>
 
@@ -800,10 +789,10 @@ export function FlashcardSessionPlayer({
                         >
                             <div className="flex w-full items-center justify-between gap-2 text-[11px] text-ink-muted">
                                 <span className="font-medium uppercase tracking-wider text-primary">
-                                    Answer
+                                    {t("flashcards.answerLabel")}
                                 </span>
                                 <span className="font-mono tabular-nums">
-                                    Card #{currentCard.cardIndex + 1}
+                                    {t("flashcards.cardNumber", { index: currentCard.cardIndex + 1 })}
                                 </span>
                             </div>
 
@@ -829,7 +818,7 @@ export function FlashcardSessionPlayer({
                             </div>
 
                             <div className="flex w-full items-center justify-between gap-2 text-[11px] text-ink-muted">
-                                <span>Click card or press Space to show prompt</span>
+                                <span>{t("flashcards.clickOrSpaceFlipBack")}</span>
                             </div>
                         </div>
                     </div>
@@ -846,7 +835,7 @@ export function FlashcardSessionPlayer({
                                 onClick={toggleFlip}
                                 className="min-h-[44px] min-w-[200px]"
                             >
-                                <span>Show answer</span>
+                                <span>{t("flashcards.showAnswer")}</span>
                                 <kbd className="rounded bg-white/20 px-1.5 py-0.5 font-mono text-[11px] text-white">
                                     Space
                                 </kbd>
@@ -868,10 +857,10 @@ export function FlashcardSessionPlayer({
                                     />
                                     <span className="min-w-0">
                                         <span className="block text-sm font-semibold text-warning leading-tight">
-                                            Still learning
+                                            {t("flashcards.stillLearning")}
                                         </span>
                                         <span className="mt-0.5 block text-[11px] font-medium text-ink-muted leading-tight">
-                                            Ask again soon
+                                            {t("flashcards.askAgainSoon")}
                                         </span>
                                     </span>
                                 </span>
@@ -893,13 +882,16 @@ export function FlashcardSessionPlayer({
                                     />
                                     <span className="min-w-0">
                                         <span className="block text-sm font-semibold text-success leading-tight">
-                                            Know
+                                            {t("flashcards.knowLabel")}
                                         </span>
                                         <span className="mt-0.5 block text-[11px] font-medium text-ink-muted leading-tight">
-                                            Review in{" "}
-                                            <span className="font-mono tabular-nums">
-                                                {previewSm2Interval(currentCard, "good")}
-                                            </span>
+                                            {t("flashcards.reviewIn", {
+                                                interval: formatSm2IntervalLocalized(
+                                                    currentCard,
+                                                    "good",
+                                                    t,
+                                                ),
+                                            })}
                                         </span>
                                     </span>
                                 </span>
@@ -917,7 +909,11 @@ export function FlashcardSessionPlayer({
                                 type="button"
                                 aria-pressed={isShuffled}
                                 onClick={handleToggleShuffle}
-                                title={isShuffled ? "Turn off shuffle" : "Shuffle cards"}
+                                title={
+                                    isShuffled
+                                        ? t("flashcards.shuffleOffTitle")
+                                        : t("flashcards.shuffleTitle")
+                                }
                                 className={`inline-flex min-h-[44px] sm:min-h-[40px] items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
                                     isShuffled
                                         ? "border-primary bg-primary-soft text-primary"
@@ -929,13 +925,13 @@ export function FlashcardSessionPlayer({
                                     strokeWidth={1.75}
                                     aria-hidden="true"
                                 />
-                                <span>Shuffle</span>
+                                <span>{t("flashcards.shuffle")}</span>
                             </button>
 
                             <button
                                 type="button"
-                                aria-label="Restart practice"
-                                title="Restart"
+                                aria-label={t("flashcards.restartPracticeAria")}
+                                title={t("flashcards.restart")}
                                 onClick={handlePracticeRestart}
                                 className="inline-flex min-h-[44px] sm:min-h-[40px] items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
                             >
@@ -944,7 +940,7 @@ export function FlashcardSessionPlayer({
                                     strokeWidth={1.75}
                                     aria-hidden="true"
                                 />
-                                <span className="hidden md:inline">Restart</span>
+                                <span className="hidden md:inline">{t("flashcards.restart")}</span>
                             </button>
                         </div>
 
@@ -952,8 +948,8 @@ export function FlashcardSessionPlayer({
                         <div className="order-1 w-full sm:w-auto sm:order-2 flex items-center justify-center gap-2">
                             <button
                                 type="button"
-                                aria-label="Previous card"
-                                title="Previous card (Left arrow)"
+                                aria-label={t("flashcards.previousCardAria")}
+                                title={t("flashcards.previousCardTitle")}
                                 disabled={currentIndex === 0}
                                 onClick={handlePrevious}
                                 className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-[40px] items-center justify-center rounded-full border border-border-strong bg-surface text-ink transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
@@ -971,7 +967,7 @@ export function FlashcardSessionPlayer({
                                 }`}
                             >
                                 <X className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
-                                <span>Still learning</span>
+                                <span>{t("flashcards.stillLearning")}</span>
                                 <kbd className="hidden sm:inline rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-ink-muted">
                                     1
                                 </kbd>
@@ -987,7 +983,7 @@ export function FlashcardSessionPlayer({
                                 }`}
                             >
                                 <Check className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
-                                <span>Know</span>
+                                <span>{t("flashcards.knowLabel")}</span>
                                 <kbd className="hidden sm:inline rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-ink-muted">
                                     2
                                 </kbd>
@@ -995,8 +991,8 @@ export function FlashcardSessionPlayer({
 
                             <button
                                 type="button"
-                                aria-label="Next card"
-                                title="Next card (Right arrow)"
+                                aria-label={t("flashcards.nextCardAria")}
+                                title={t("flashcards.nextCardTitle")}
                                 disabled={currentIndex >= orderedCards.length - 1}
                                 onClick={handleNext}
                                 className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-[40px] items-center justify-center rounded-full border border-border-strong bg-surface text-ink transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
@@ -1010,8 +1006,16 @@ export function FlashcardSessionPlayer({
                             <button
                                 type="button"
                                 aria-pressed={isFullscreen}
-                                aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-                                title={isFullscreen ? "Exit fullscreen (Esc)" : "Fullscreen"}
+                                aria-label={
+                                    isFullscreen
+                                        ? t("flashcards.exitFullscreen")
+                                        : t("flashcards.enterFullscreen")
+                                }
+                                title={
+                                    isFullscreen
+                                        ? t("flashcards.exitFullscreenTitle")
+                                        : t("flashcards.fullscreenTitle")
+                                }
                                 onClick={() => setIsFullscreen((prev) => !prev)}
                                 className={`inline-flex min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-[40px] items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
                                     isFullscreen
@@ -1038,8 +1042,8 @@ export function FlashcardSessionPlayer({
                                 <button
                                     type="button"
                                     aria-expanded={showShortcuts}
-                                    aria-label="Keyboard shortcuts"
-                                    title="Keyboard shortcuts"
+                                    aria-label={t("flashcards.shortcutsTitle")}
+                                    title={t("flashcards.shortcutsTitle")}
                                     onClick={() => setShowShortcuts((prev) => !prev)}
                                     className={`inline-flex min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-[40px] items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
                                         showShortcuts
@@ -1057,16 +1061,16 @@ export function FlashcardSessionPlayer({
                                 {showShortcuts && (
                                     <div
                                         role="region"
-                                        aria-label="Keyboard shortcuts"
+                                        aria-label={t("flashcards.shortcutsTitle")}
                                         className="absolute right-0 bottom-full mb-2 z-30 w-64 rounded-xl border border-border bg-surface p-3.5 shadow-lg"
                                     >
                                         <div className="mb-2 flex items-center justify-between">
                                             <span className="text-xs font-semibold text-ink">
-                                                Keyboard shortcuts
+                                                {t("flashcards.shortcutsTitle")}
                                             </span>
                                             <button
                                                 type="button"
-                                                aria-label="Close shortcuts"
+                                                aria-label={t("flashcards.closeShortcutsAria")}
                                                 onClick={() => setShowShortcuts(false)}
                                                 className="inline-flex h-6 w-6 items-center justify-center rounded-md text-ink-muted hover:bg-surface-hover hover:text-ink cursor-pointer"
                                             >
@@ -1075,7 +1079,7 @@ export function FlashcardSessionPlayer({
                                         </div>
                                         <dl className="space-y-1.5 text-xs">
                                             <div className="flex items-center justify-between gap-2">
-                                                <dt className="text-ink-secondary">Flip card</dt>
+                                                <dt className="text-ink-secondary">{t("flashcards.shortcutFlip")}</dt>
                                                 <dd className="flex items-center gap-1">
                                                     <kbd className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-ink">
                                                         Space
@@ -1086,7 +1090,7 @@ export function FlashcardSessionPlayer({
                                                 </dd>
                                             </div>
                                             <div className="flex items-center justify-between gap-2">
-                                                <dt className="text-ink-secondary">Still learning</dt>
+                                                <dt className="text-ink-secondary">{t("flashcards.stillLearning")}</dt>
                                                 <dd>
                                                     <kbd className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-ink">
                                                         1
@@ -1094,7 +1098,7 @@ export function FlashcardSessionPlayer({
                                                 </dd>
                                             </div>
                                             <div className="flex items-center justify-between gap-2">
-                                                <dt className="text-ink-secondary">Know</dt>
+                                                <dt className="text-ink-secondary">{t("flashcards.knowLabel")}</dt>
                                                 <dd>
                                                     <kbd className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-ink">
                                                         2
@@ -1102,7 +1106,7 @@ export function FlashcardSessionPlayer({
                                                 </dd>
                                             </div>
                                             <div className="flex items-center justify-between gap-2">
-                                                <dt className="text-ink-secondary">Prev / Next card</dt>
+                                                <dt className="text-ink-secondary">{t("flashcards.shortcutPrevNext")}</dt>
                                                 <dd>
                                                     <kbd className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-ink">
                                                         ←/→
@@ -1110,7 +1114,7 @@ export function FlashcardSessionPlayer({
                                                 </dd>
                                             </div>
                                             <div className="flex items-center justify-between gap-2">
-                                                <dt className="text-ink-secondary">Close / Exit</dt>
+                                                <dt className="text-ink-secondary">{t("flashcards.shortcutCloseExit")}</dt>
                                                 <dd>
                                                     <kbd className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-ink">
                                                         Esc

@@ -18,10 +18,15 @@ import {
     ScanSearch,
     Sigma,
 } from "lucide-react";
+import { updatePreferredLanguage } from "@/lib/api-client";
+import {
+    LANDING_LOCALE_STORAGE_KEY,
+    LOCALE_STORAGE_KEY,
+    LOCALE_SYNC_EVENT,
+    normalizeUiLocale,
+} from "@/lib/i18n-sync";
 import {
     LANDING_COPY,
-    LANDING_LOCALE_STORAGE_KEY,
-    parseStoredLocale,
     type LandingLocale,
 } from "@/lib/landing-i18n";
 import { PhoneScrollytellingHero } from "@/components/landing/PhoneScrollytellingHero";
@@ -30,8 +35,8 @@ export interface LandingPageClientProps {
     isAuthenticated: boolean;
 }
 
-const LOCALE_CHANGE_EVENT = "givemepic-landing-locale-change";
 let inMemoryLocale: LandingLocale | null = null;
+let isDispatchingSelf = false;
 
 function subscribeLocale(onStoreChange: () => void): () => void {
     if (typeof window === "undefined") {
@@ -39,17 +44,39 @@ function subscribeLocale(onStoreChange: () => void): () => void {
     }
 
     const handleStorage = (event: StorageEvent) => {
-        if (event.key === null || event.key === LANDING_LOCALE_STORAGE_KEY) {
+        if (
+            event.key === null ||
+            event.key === LANDING_LOCALE_STORAGE_KEY ||
+            event.key === LOCALE_STORAGE_KEY
+        ) {
             inMemoryLocale = null;
             onStoreChange();
         }
     };
 
+    const handleSyncEvent = (event: Event) => {
+        if (!isDispatchingSelf) {
+            inMemoryLocale = null;
+            if (event instanceof CustomEvent) {
+                const detailLocale = normalizeUiLocale(
+                    (event.detail as { locale?: unknown } | null)?.locale as
+                        | string
+                        | null
+                        | undefined
+                );
+                if (detailLocale) {
+                    inMemoryLocale = detailLocale;
+                }
+            }
+        }
+        onStoreChange();
+    };
+
     window.addEventListener("storage", handleStorage);
-    window.addEventListener(LOCALE_CHANGE_EVENT, onStoreChange);
+    window.addEventListener(LOCALE_SYNC_EVENT, handleSyncEvent);
     return () => {
         window.removeEventListener("storage", handleStorage);
-        window.removeEventListener(LOCALE_CHANGE_EVENT, onStoreChange);
+        window.removeEventListener(LOCALE_SYNC_EVENT, handleSyncEvent);
     };
 }
 
@@ -61,7 +88,9 @@ function getLocaleSnapshot(): LandingLocale {
         return "vi";
     }
     try {
-        return parseStoredLocale(window.localStorage.getItem(LANDING_LOCALE_STORAGE_KEY));
+        const appRaw = window.localStorage.getItem(LOCALE_STORAGE_KEY);
+        const landingRaw = window.localStorage.getItem(LANDING_LOCALE_STORAGE_KEY);
+        return normalizeUiLocale(appRaw) ?? normalizeUiLocale(landingRaw) ?? "vi";
     } catch {
         return "vi";
     }
@@ -205,17 +234,31 @@ export function LandingPageClient({ isAuthenticated }: LandingPageClientProps) {
         document.documentElement.lang = locale;
     }, [locale]);
 
-    const handleSetLocale = useCallback((nextLocale: LandingLocale) => {
-        inMemoryLocale = nextLocale;
-        if (typeof window !== "undefined") {
-            try {
-                window.localStorage.setItem(LANDING_LOCALE_STORAGE_KEY, nextLocale);
-            } catch {
-                // Ignore storage quota or privacy-mode errors
+    const handleSetLocale = useCallback(
+        (nextLocale: LandingLocale) => {
+            inMemoryLocale = nextLocale;
+            if (typeof window !== "undefined") {
+                try {
+                    window.localStorage.setItem(LOCALE_STORAGE_KEY, nextLocale);
+                    window.localStorage.setItem(LANDING_LOCALE_STORAGE_KEY, nextLocale);
+                } catch {
+                    // Ignore storage quota or privacy-mode errors
+                }
+                isDispatchingSelf = true;
+                try {
+                    window.dispatchEvent(
+                        new CustomEvent(LOCALE_SYNC_EVENT, { detail: { locale: nextLocale } })
+                    );
+                } finally {
+                    isDispatchingSelf = false;
+                }
             }
-            window.dispatchEvent(new Event(LOCALE_CHANGE_EVENT));
-        }
-    }, []);
+            if (isAuthenticated) {
+                void updatePreferredLanguage(nextLocale).catch(() => {});
+            }
+        },
+        [isAuthenticated]
+    );
 
     const primaryHref = isAuthenticated ? "/dashboard/chat" : "/register";
 

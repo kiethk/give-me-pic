@@ -6,10 +6,12 @@ import Link from "next/link";
 import { AlertCircle, Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { login } from "@/lib/api-client";
 import GoogleSignInButton from "@/components/GoogleSignInButton";
+import { useI18n } from "@/components/I18nProvider";
 import { Button } from "@/components/ui/Button";
 
 export default function LoginPage() {
   const router = useRouter();
+  const { t } = useI18n();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -25,7 +27,7 @@ export default function LoginPage() {
       await login({ email, password });
       router.push("/dashboard/chat");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "An error occurred.");
+      setMessage(error instanceof Error ? error.message : t("auth.genericError"));
     } finally {
       setIsSubmitting(false);
     }
@@ -36,10 +38,10 @@ export default function LoginPage() {
       {/* Header */}
       <div className="text-center sm:text-left">
         <h2 className="text-xl font-bold tracking-tight text-ink">
-          Welcome back
+          {t("auth.signInTitle")}
         </h2>
         <p className="mt-1 text-sm text-ink-secondary">
-          Sign in to access your notes
+          {t("auth.signInSubtitle")}
         </p>
       </div>
 
@@ -57,7 +59,7 @@ export default function LoginPage() {
         {/* Email Field */}
         <div>
           <label htmlFor="login-email" className="block text-xs font-medium text-ink-secondary">
-            Email
+            {t("auth.emailLabel")}
           </label>
           <div className="relative mt-1 flex items-center">
             <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-ink-muted">
@@ -71,7 +73,7 @@ export default function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="h-10 w-full rounded-lg border border-border-strong bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-ink-muted transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
-              placeholder="name@email.com"
+              placeholder={t("auth.emailPlaceholder")}
             />
           </div>
         </div>
@@ -80,7 +82,7 @@ export default function LoginPage() {
         <div>
           <div className="flex items-center justify-between">
             <label htmlFor="login-password" className="block text-xs font-medium text-ink-secondary">
-              Password
+              {t("auth.passwordLabel")}
             </label>
             <Link
               href={
@@ -90,7 +92,7 @@ export default function LoginPage() {
               }
               className="text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 rounded-sm"
             >
-              Forgot?
+              {t("auth.forgotShortLink")}
             </Link>
           </div>
           <div className="relative mt-1 flex items-center">
@@ -106,12 +108,12 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="h-10 w-full rounded-lg border border-border-strong bg-surface pl-9 pr-9 text-sm text-ink placeholder:text-ink-muted transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
-              placeholder="Password"
+              placeholder={t("auth.passwordPlaceholder")}
             />
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-label={showPassword ? t("auth.hidePassword") : t("auth.showPassword")}
               className="absolute inset-y-0 right-1 my-auto flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:text-ink transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
             >
               {showPassword ? (
@@ -130,14 +132,14 @@ export default function LoginPage() {
           loading={isSubmitting}
           className="mt-1 w-full font-semibold"
         >
-          {isSubmitting ? "Signing in..." : "Sign in"}
+          {isSubmitting ? t("auth.signingIn") : t("auth.signInButton")}
         </Button>
 
         {/* Divider */}
         <div className="relative my-3.5 flex items-center justify-center">
           <div className="w-full border-t border-border" />
           <span className="absolute bg-surface px-2.5 text-xs font-medium uppercase tracking-wider text-ink-secondary">
-            or
+            {t("common.or")}
           </span>
         </div>
 
@@ -147,12 +149,12 @@ export default function LoginPage() {
 
       {/* Footer link inside card */}
       <div className="mt-4 border-t border-border pt-3.5 text-center text-sm text-ink-secondary">
-        Don&apos;t have an account?{" "}
+        {t("auth.noAccount")}{" "}
         <Link
           href="/register"
           className="font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 rounded-sm"
         >
-          Sign up
+          {t("auth.signUpLink")}
         </Link>
       </div>
     </div>

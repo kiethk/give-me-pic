@@ -11,6 +11,7 @@ import Link from "@tiptap/extension-link";
 import StarterKit from "@tiptap/starter-kit";
 import { NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
 import { Check, ImageIcon, Sigma, X } from "lucide-react";
+import { useI18n } from "@/components/I18nProvider";
 import {
     isCurrencyLikeDollarSpan,
     isSafeCropImageUrl,
@@ -54,6 +55,7 @@ function matchInlineMathAtStart(src: string): { raw: string; latex: string } | n
 }
 
 function SafeCropImageNodeView(props: NodeViewProps) {
+    const { t } = useI18n();
     const src = typeof props.node.attrs.src === "string" ? props.node.attrs.src : "";
     const alt = typeof props.node.attrs.alt === "string" ? props.node.attrs.alt : "";
     const title = typeof props.node.attrs.title === "string" ? props.node.attrs.title : undefined;
@@ -73,7 +75,7 @@ function SafeCropImageNodeView(props: NodeViewProps) {
                 strokeWidth: 1.75,
                 "aria-hidden": true,
             }),
-            createElement("span", null, "Figure unavailable (unsupported image source)"),
+            createElement("span", null, t("guide.figureUnavailableUnsupported")),
         );
     }
 
@@ -94,7 +96,7 @@ function SafeCropImageNodeView(props: NodeViewProps) {
             createElement(
                 "span",
                 null,
-                "Figure unavailable — source image may have been re-processed.",
+                t("guide.figureUnavailableReprocessed"),
             ),
         );
     }
@@ -110,7 +112,7 @@ function SafeCropImageNodeView(props: NodeViewProps) {
         },
         createElement("img", {
             src,
-            alt: alt || "Study guide figure",
+            alt: alt || t("guide.figureAlt"),
             title: title || undefined,
             onError: () => setFailedSrc(src),
             className: "mx-auto max-h-96 w-auto rounded-lg object-contain",
@@ -217,6 +219,7 @@ export const SafeCropImage = Node.create({
 });
 
 function InlineMathNodeView(props: NodeViewProps) {
+    const { t } = useI18n();
     const latex = typeof props.node.attrs.latex === "string" ? props.node.attrs.latex : "";
     const editable = props.editor.isEditable;
     const [isEditing, setIsEditing] = useState(false);
@@ -258,8 +261,8 @@ function InlineMathNodeView(props: NodeViewProps) {
         createElement("span", {
             role: editable ? "button" : undefined,
             tabIndex: editable ? 0 : undefined,
-            "aria-label": editable ? `Edit inline math ${latex}` : undefined,
-            title: editable ? "Click to edit LaTeX" : undefined,
+            "aria-label": editable ? t("guide.editInlineMathAria", { latex }) : undefined,
+            title: editable ? t("guide.editInlineMathTitle") : undefined,
             onClick: editable ? openEditor : undefined,
             onKeyDown: editable
                 ? (e: ReactKeyboardEvent<HTMLSpanElement>) => {
@@ -296,13 +299,13 @@ function InlineMathNodeView(props: NodeViewProps) {
                           strokeWidth: 1.75,
                           "aria-hidden": true,
                       }),
-                      "Inline LaTeX",
+                      t("guide.inlineLatexLabel"),
                   ),
                   createElement("input", {
                       type: "text",
                       value: draft,
                       autoFocus: true,
-                      "aria-label": "Inline LaTeX expression",
+                      "aria-label": t("guide.inlineLatexAria"),
                       placeholder: "x^2 + y^2 = z^2",
                       onChange: (e: React.ChangeEvent<HTMLInputElement>) => setDraft(e.target.value),
                       onKeyDown: (e: ReactKeyboardEvent<HTMLInputElement>) => {
@@ -339,7 +342,7 @@ function InlineMathNodeView(props: NodeViewProps) {
                               strokeWidth: 1.75,
                               "aria-hidden": true,
                           }),
-                          "Cancel",
+                          t("common.cancel"),
                       ),
                       createElement(
                           "button",
@@ -354,7 +357,7 @@ function InlineMathNodeView(props: NodeViewProps) {
                               strokeWidth: 1.75,
                               "aria-hidden": true,
                           }),
-                          "Apply",
+                          t("guide.applyMath"),
                       ),
                   ),
               )
@@ -446,6 +449,7 @@ export const InlineMath = Node.create({
 });
 
 function BlockMathNodeView(props: NodeViewProps) {
+    const { t } = useI18n();
     const latex = typeof props.node.attrs.latex === "string" ? props.node.attrs.latex : "";
     const editable = props.editor.isEditable;
     const [isEditing, setIsEditing] = useState(false);
@@ -511,15 +515,15 @@ function BlockMathNodeView(props: NodeViewProps) {
                               strokeWidth: 1.75,
                               "aria-hidden": true,
                           }),
-                          "Block LaTeX",
+                          t("guide.blockLatexLabel"),
                       ),
-                      createElement("span", { className: "font-mono normal-case" }, "Ctrl+Enter to save"),
+                      createElement("span", { className: "font-mono normal-case" }, t("guide.blockLatexSaveHint")),
                   ),
                   createElement("textarea", {
                       rows: 3,
                       value: draft,
                       autoFocus: true,
-                      "aria-label": "Block LaTeX expression",
+                      "aria-label": t("guide.blockLatexAria"),
                       placeholder: "\\int_a^b f(x)\\,dx = F(b) - F(a)",
                       onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) =>
                           setDraft(e.target.value),
@@ -552,7 +556,7 @@ function BlockMathNodeView(props: NodeViewProps) {
                               className:
                                   "inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-ink-secondary hover:bg-surface-hover cursor-pointer",
                           },
-                          "Cancel",
+                          t("common.cancel"),
                       ),
                       createElement(
                           "button",
@@ -562,15 +566,15 @@ function BlockMathNodeView(props: NodeViewProps) {
                               className:
                                   "inline-flex h-8 items-center gap-1 rounded-lg bg-primary px-3 text-xs font-medium text-white hover:bg-primary-hover cursor-pointer",
                           },
-                          "Done",
+                          t("common.done"),
                       ),
                   ),
               )
             : createElement("div", {
                   role: editable ? "button" : undefined,
                   tabIndex: editable ? 0 : undefined,
-                  "aria-label": editable ? `Edit block math ${latex}` : undefined,
-                  title: editable ? "Click to edit LaTeX block" : undefined,
+                  "aria-label": editable ? t("guide.editBlockMathAria", { latex }) : undefined,
+                  title: editable ? t("guide.editBlockMathTitle") : undefined,
                   onClick: editable ? openEditor : undefined,
                   onKeyDown: editable
                       ? (e: ReactKeyboardEvent<HTMLDivElement>) => {

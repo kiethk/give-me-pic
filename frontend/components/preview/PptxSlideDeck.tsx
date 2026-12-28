@@ -7,11 +7,24 @@ import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 import { ChevronLeft, ChevronRight, Loader2, Presentation } from "lucide-react";
+import { useI18n } from "@/components/I18nProvider";
 import type { MediaBlock } from "@/lib/api-client";
 import { Badge } from "@/components/ui/Badge";
 
 const MAX_PPTX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024;
 const MAX_PPTX_ENTRIES = 1000;
+
+type PptxErrorKind = "maxEntries" | "unsafePath" | "maxSize" | "parseFailed";
+
+class PptxParseError extends Error {
+    kind: PptxErrorKind;
+    constructor(kind: PptxErrorKind) {
+        super(kind);
+        this.kind = kind;
+    }
+}
+
+type PptxError = { kind: PptxErrorKind; message?: string };
 
 interface ParsedLocalSlide {
     slideNumber: number;
@@ -71,10 +84,11 @@ function PptxSlideDeckInner({
     isLoading = false,
     className = "",
 }: PptxSlideDeckProps) {
+    const { t } = useI18n();
     const [activeIndex, setActiveIndex] = useState(0);
     const [localSlides, setLocalSlides] = useState<ParsedLocalSlide[]>([]);
     const [isParsingLocal, setIsParsingLocal] = useState(Boolean(file));
-    const [localError, setLocalError] = useState<string | null>(null);
+    const [localError, setLocalError] = useState<PptxError | null>(null);
 
     useEffect(() => {
         if (!file) return;
@@ -90,7 +104,7 @@ function PptxSlideDeckInner({
 
                 const entries = Object.values(zip.files);
                 if (entries.length > MAX_PPTX_ENTRIES) {
-                    throw new Error("Presentation archive exceeds maximum entry limit.");
+                    throw new PptxParseError("maxEntries");
                 }
 
                 let totalUncompressed = 0;
@@ -100,14 +114,14 @@ function PptxSlideDeckInner({
                         entry.name.startsWith("/") ||
                         entry.name.startsWith("\\")
                     ) {
-                        throw new Error("Unsafe file path inside presentation archive.");
+                        throw new PptxParseError("unsafePath");
                     }
                     const declaredSize = (entry as unknown as { _data?: { uncompressedSize?: number } })
                         ._data?.uncompressedSize;
                     if (typeof declaredSize === "number" && declaredSize > 0) {
                         totalUncompressed += declaredSize;
                         if (totalUncompressed > MAX_PPTX_UNCOMPRESSED_BYTES) {
-                            throw new Error("Presentation exceeds 100 MB uncompressed size limit.");
+                            throw new PptxParseError("maxSize");
                         }
                     }
                 }
@@ -127,7 +141,7 @@ function PptxSlideDeckInner({
                     const xmlText = await entry.async("string");
                     readBytes += xmlText.length * 2;
                     if (readBytes > MAX_PPTX_UNCOMPRESSED_BYTES) {
-                        throw new Error("Presentation exceeds 100 MB uncompressed size limit.");
+                        throw new PptxParseError("maxSize");
                     }
                     if (cancelled) return;
                     parsed.push({
@@ -141,9 +155,13 @@ function PptxSlideDeckInner({
                 }
             } catch (err) {
                 if (!cancelled) {
-                    setLocalError(
-                        err instanceof Error ? err.message : "Could not read PPTX slides.",
-                    );
+                    if (err instanceof PptxParseError) {
+                        setLocalError({ kind: err.kind });
+                    } else if (err instanceof Error && err.message) {
+                        setLocalError({ kind: "parseFailed", message: err.message });
+                    } else {
+                        setLocalError({ kind: "parseFailed" });
+                    }
                 }
             } finally {
                 if (!cancelled) {
@@ -183,19 +201,28 @@ function PptxSlideDeckInner({
         return (
             <div className={`flex flex-col items-center justify-center rounded-xl border border-border bg-surface py-16 text-ink-muted ${className}`}>
                 <Loader2 className="h-6 w-6 animate-spin text-primary" strokeWidth={1.75} aria-hidden="true" />
-                <p className="mt-2 text-xs">Loading slides…</p>
+                <p className="mt-2 text-xs">{t("media.previewPptxLoadingSlides")}</p>
             </div>
         );
     }
 
     if (localError) {
+        const errorText =
+            localError.message ??
+            (localError.kind === "maxEntries"
+                ? t("media.previewPptxMaxEntries")
+                : localError.kind === "unsafePath"
+                ? t("media.previewPptxUnsafePath")
+                : localError.kind === "maxSize"
+                ? t("media.previewPptxMaxSize")
+                : t("media.previewPptxParseFailed"));
         return (
             <div className={`flex flex-col items-center justify-center rounded-xl border border-border bg-surface py-12 px-4 text-center ${className}`}>
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary-soft text-primary">
                     <Presentation className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
                 </div>
-                <p className="mt-3 text-sm font-medium text-ink">Unable to preview presentation</p>
-                <p className="mt-1 max-w-sm text-xs text-ink-muted">{localError}</p>
+                <p className="mt-3 text-sm font-medium text-ink">{t("media.previewPptxErrorTitle")}</p>
+                <p className="mt-1 max-w-sm text-xs text-ink-muted">{errorText}</p>
             </div>
         );
     }
@@ -204,7 +231,7 @@ function PptxSlideDeckInner({
         return (
             <div className={`flex flex-col items-center justify-center rounded-xl border border-border bg-surface py-12 text-center ${className}`}>
                 <Presentation className="h-7 w-7 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
-                <p className="mt-2 text-sm text-ink-secondary">No slides available to preview yet.</p>
+                <p className="mt-2 text-sm text-ink-secondary">{t("media.previewPptxNoSlides")}</p>
             </div>
         );
     }
@@ -216,31 +243,31 @@ function PptxSlideDeckInner({
         <div className={`flex flex-col gap-3 ${className}`}>
             {/* Slide navigation header */}
             <div className="flex items-center justify-between rounded-xl border border-border bg-canvas px-3 py-2">
-                <span className="text-xs font-medium text-ink-muted">Slides</span>
+                <span className="text-xs font-medium text-ink-muted">{t("media.previewPptxSlidesLabel")}</span>
                 <div
                     role="group"
-                    aria-label="Slide navigation"
+                    aria-label={t("media.previewPptxSlideNavAria")}
                     className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-surface p-0.5"
                 >
                     <button
                         type="button"
                         onClick={() => setActiveIndex((i) => Math.max(0, i - 1))}
                         disabled={safeIndex === 0}
-                        aria-label="Previous slide"
-                        title="Previous slide"
+                        aria-label={t("media.previewPptxPrevSlide")}
+                        title={t("media.previewPptxPrevSlide")}
                         className="flex h-7 w-7 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                     >
                         <ChevronLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                     </button>
                     <span className="px-2 font-mono text-xs font-medium tabular-nums text-ink">
-                        Slide {safeIndex + 1} / {totalSlides}
+                        {t("media.previewPptxSlideCounter", { current: safeIndex + 1, total: totalSlides })}
                     </span>
                     <button
                         type="button"
                         onClick={() => setActiveIndex((i) => Math.min(totalSlides - 1, i + 1))}
                         disabled={safeIndex >= totalSlides - 1}
-                        aria-label="Next slide"
-                        title="Next slide"
+                        aria-label={t("media.previewPptxNextSlide")}
+                        title={t("media.previewPptxNextSlide")}
                         className="flex h-7 w-7 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                     >
                         <ChevronRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -252,7 +279,9 @@ function PptxSlideDeckInner({
             <div className="aspect-video w-full overflow-y-auto rounded-xl border border-border bg-surface p-5 md:p-6">
                 <div className="mb-3 flex items-center justify-between">
                     <Badge variant="primary" className="font-mono tabular-nums">
-                        Slide {isLocalMode ? activeLocal?.slideNumber : activeUploaded?.slideNumber}
+                        {t("media.previewPptxSlideBadge", {
+                            num: (isLocalMode ? activeLocal?.slideNumber : activeUploaded?.slideNumber) ?? 0,
+                        })}
                     </Badge>
                 </div>
 
@@ -266,7 +295,7 @@ function PptxSlideDeckInner({
                             ))}
                         </div>
                     ) : (
-                        <p className="text-xs text-ink-muted">Blank slide</p>
+                        <p className="text-xs text-ink-muted">{t("media.previewPptxBlankSlide")}</p>
                     )
                 ) : (
                     activeUploaded && (
@@ -278,7 +307,7 @@ function PptxSlideDeckInner({
                                             {/* eslint-disable-next-line @next/next/no-img-element */}
                                             <img
                                                 src={block.croppedImageUrl}
-                                                alt={`Slide ${activeUploaded.slideNumber} figure`}
+                                                alt={t("media.previewPptxSlideFigureAlt", { num: activeUploaded.slideNumber })}
                                                 className="max-h-44 rounded object-contain"
                                             />
                                         </div>
@@ -302,13 +331,13 @@ function PptxSlideDeckInner({
 
             {/* Slide jump strip */}
             {totalSlides > 1 && (
-                <div className="flex gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Slide selector">
+                <div className="flex gap-1.5 overflow-x-auto pb-1" role="group" aria-label={t("media.previewPptxSlideSelectorAria")}>
                     {Array.from({ length: totalSlides }, (_, idx) => (
                         <button
                             key={idx}
                             type="button"
                             onClick={() => setActiveIndex(idx)}
-                            aria-label={`Go to slide ${idx + 1}`}
+                            aria-label={t("media.previewPptxGoToSlideAria", { num: idx + 1 })}
                             aria-current={idx === safeIndex ? "step" : undefined}
                             className={`shrink-0 rounded-lg border px-2.5 py-1 font-mono text-xs tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
                                 idx === safeIndex

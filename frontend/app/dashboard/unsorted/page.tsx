@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
     CheckCircle2,
@@ -26,22 +26,33 @@ import {
     updateMediaSubject,
 } from "@/lib/api-client";
 import { DocumentDetailModal } from "@/components/DocumentDetailModal";
+import { useI18n } from "@/components/I18nProvider";
 import { PdfThumbnail } from "@/components/preview/PdfThumbnail";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input, Select } from "@/components/ui/Input";
+import type { TranslateFn } from "@/lib/i18n";
 
 type UnsortedTypeFilter = "all" | "photos" | "docs";
 
-function getFriendlyMediaTitle(item: MediaItem, sourceType: MediaSourceType): string {
+function getFriendlyMediaTitle(
+    item: MediaItem,
+    sourceType: MediaSourceType,
+    t: TranslateFn,
+): string {
     const trimmed = item.caption?.trim();
     if (trimmed) return trimmed;
-    if (sourceType === "image") return "Lecture photo";
+    if (sourceType === "image") return t("media.lecturePhoto");
     return item.fileName;
 }
 
 export default function UnsortedMediaPage() {
+    const { t } = useI18n();
+    const tRef = useRef(t);
+    useEffect(() => {
+        tRef.current = t;
+    }, [t]);
     const [items, setItems] = useState<MediaItem[]>([]);
     const [subjects, setSubjects] = useState<Subject[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -86,21 +97,35 @@ export default function UnsortedMediaPage() {
             setItems((prev) => prev.filter((m) => m.id !== mediaId));
             window.dispatchEvent(new Event("media-updated"));
         } catch (err) {
-            alert(err instanceof Error ? err.message : "Could not assign subject.");
+            alert(err instanceof Error ? err.message : tRef.current("subjects.couldNotAssignSubject"));
         } finally {
             setBusyIds((p) => ({ ...p, [mediaId]: false }));
         }
     }
 
     async function handleDelete(mediaId: string, isDocument = false) {
-        if (!confirm(isDocument ? "Delete this document permanently?" : "Delete this photo permanently?")) return;
+        if (
+            !confirm(
+                isDocument
+                    ? tRef.current("media.deleteDocConfirmPermanent")
+                    : tRef.current("media.deletePhotoConfirmPermanent"),
+            )
+        ) {
+            return;
+        }
         setBusyIds((p) => ({ ...p, [mediaId]: true }));
         try {
             await deleteMedia(mediaId);
             setItems((prev) => prev.filter((m) => m.id !== mediaId));
             window.dispatchEvent(new Event("media-updated"));
         } catch (err) {
-            alert(err instanceof Error ? err.message : isDocument ? "Could not delete document." : "Could not delete photo.");
+            alert(
+                err instanceof Error
+                    ? err.message
+                    : isDocument
+                    ? tRef.current("media.deleteDocFailed")
+                    : tRef.current("media.deletePhotoFailed"),
+            );
         } finally {
             setBusyIds((p) => ({ ...p, [mediaId]: false }));
         }
@@ -116,7 +141,7 @@ export default function UnsortedMediaPage() {
             setSubjects((prev) => [created, ...prev]);
             setNewSubjectName("");
         } catch (err) {
-            alert(err instanceof Error ? err.message : "Could not create subject.");
+            alert(err instanceof Error ? err.message : tRef.current("subjects.createFailed"));
         } finally {
             setIsCreatingSubject(false);
         }
@@ -140,31 +165,31 @@ export default function UnsortedMediaPage() {
                 className="inline-flex items-center gap-1 rounded-md text-xs font-medium text-ink-secondary transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
             >
                 <ChevronLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                Subjects
+                {t("nav.subjects")}
             </Link>
 
             <div className="mt-2 flex items-start justify-between gap-4">
                 <div className="min-w-0">
                     <div className="flex items-center gap-2.5">
                         <h1 className="text-2xl font-bold tracking-tight text-ink">
-                            Unsorted
+                            {t("subjects.unsortedTitle")}
                         </h1>
                         <Badge variant="primary" className="font-mono tabular-nums">
                             {items.length}
                         </Badge>
                     </div>
                     <p className="mt-1 text-sm text-ink-secondary">
-                        Items waiting for background AI sorting or a quick manual subject pick.
+                        {t("subjects.unsortedPageSubtitle")}
                     </p>
                 </div>
 
                 <Link
                     href="/dashboard/upload"
-                    aria-label="Upload"
+                    aria-label={t("nav.upload")}
                     className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-2 rounded-full bg-primary text-sm font-medium text-white transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 md:w-auto md:rounded-lg md:px-4"
                 >
                     <Upload className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                    <span className="hidden md:inline">Upload</span>
+                    <span className="hidden md:inline">{t("nav.upload")}</span>
                 </Link>
             </div>
 
@@ -176,8 +201,8 @@ export default function UnsortedMediaPage() {
                 <Input
                     value={newSubjectName}
                     onChange={(e) => setNewSubjectName(e.target.value)}
-                    placeholder="Quick-create a new subject…"
-                    aria-label="New subject name"
+                    placeholder={t("subjects.quickCreatePlaceholder")}
+                    aria-label={t("subjects.newSubjectNameAria")}
                     className="h-11 bg-surface sm:h-10"
                 />
                 <Button
@@ -189,7 +214,7 @@ export default function UnsortedMediaPage() {
                     className="h-11 shrink-0 sm:h-10"
                 >
                     <Plus className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                    Add subject
+                    {t("subjects.addSubject")}
                 </Button>
             </form>
 
@@ -205,7 +230,7 @@ export default function UnsortedMediaPage() {
                                 : "border border-border bg-surface text-ink-secondary hover:border-border-strong hover:bg-surface-hover"
                         }`}
                     >
-                        All (<span className="font-mono tabular-nums">{items.length}</span>)
+                        {t("media.filterAll")} (<span className="font-mono tabular-nums">{items.length}</span>)
                     </button>
                     <button
                         type="button"
@@ -216,7 +241,7 @@ export default function UnsortedMediaPage() {
                                 : "border border-border bg-surface text-ink-secondary hover:border-border-strong hover:bg-surface-hover"
                         }`}
                     >
-                        Photos (<span className="font-mono tabular-nums">{photoCount}</span>)
+                        {t("media.filterPhotos")} (<span className="font-mono tabular-nums">{photoCount}</span>)
                     </button>
                     <button
                         type="button"
@@ -227,7 +252,7 @@ export default function UnsortedMediaPage() {
                                 : "border border-border bg-surface text-ink-secondary hover:border-border-strong hover:bg-surface-hover"
                         }`}
                     >
-                        Docs (<span className="font-mono tabular-nums">{docCount}</span>)
+                        {t("media.docsFilterShort")} (<span className="font-mono tabular-nums">{docCount}</span>)
                     </button>
                 </div>
             )}
@@ -252,12 +277,12 @@ export default function UnsortedMediaPage() {
                     <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-success/20 bg-success-soft text-success">
                         <CheckCircle2 className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
                     </div>
-                    <h2 className="mt-4 text-base font-semibold text-ink">All caught up!</h2>
+                    <h2 className="mt-4 text-base font-semibold text-ink">{t("subjects.unsortedCaughtUpTitle")}</h2>
                     <p className="mt-1 max-w-sm text-sm text-ink-secondary">
-                        Every uploaded item is already organized into a subject.
+                        {t("subjects.unsortedCaughtUpBody")}
                     </p>
                     <Link href="/dashboard/upload" className="mt-5">
-                        <Button variant="primary">Capture new slides</Button>
+                        <Button variant="primary">{t("subjects.captureNewSlides")}</Button>
                     </Link>
                 </Card>
             ) : (
@@ -270,7 +295,7 @@ export default function UnsortedMediaPage() {
                         const DocIcon = sourceType === "pptx" ? Presentation : FileText;
                         const totalPages = item.totalPageCount ?? 1;
                         const processedPages = item.processedPageCount ?? totalPages;
-                        const friendlyTitle = getFriendlyMediaTitle(item, sourceType);
+                        const friendlyTitle = getFriendlyMediaTitle(item, sourceType, t);
 
                         return (
                             <Card
@@ -290,8 +315,11 @@ export default function UnsortedMediaPage() {
                                             />
                                             <span className="absolute bottom-2 right-2 rounded-md bg-ink/85 px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-white">
                                                 {item.truncated
-                                                    ? `${processedPages}/${totalPages} pages`
-                                                    : `${totalPages} ${totalPages === 1 ? "page" : "pages"}`}
+                                                    ? t("media.pagesProgress", {
+                                                          processed: processedPages,
+                                                          total: totalPages,
+                                                      })
+                                                    : t("media.pageCount", { count: totalPages })}
                                             </span>
                                         </div>
                                     ) : isDocument ? (
@@ -301,8 +329,11 @@ export default function UnsortedMediaPage() {
                                             </div>
                                             <span className="mt-2 font-mono text-xs tabular-nums text-ink-secondary">
                                                 {item.truncated
-                                                    ? `${processedPages}/${totalPages} pages`
-                                                    : `${totalPages} ${totalPages === 1 ? "page" : "pages"}`}
+                                                    ? t("media.pagesProgress", {
+                                                          processed: processedPages,
+                                                          total: totalPages,
+                                                      })
+                                                    : t("media.pageCount", { count: totalPages })}
                                             </span>
                                         </div>
                                     ) : (
@@ -323,7 +354,7 @@ export default function UnsortedMediaPage() {
                                             )}
                                             {isSorting && (
                                                 <Badge variant="warning" className="border border-border/60">
-                                                    AI sorting…
+                                                    {t("subjects.aiSortingBadge")}
                                                 </Badge>
                                             )}
                                         </div>
@@ -333,11 +364,10 @@ export default function UnsortedMediaPage() {
                                 {isDocument && item.truncated && (
                                     <div className="border-b border-warning/30 bg-warning-soft px-3.5 py-2 text-xs leading-snug text-warning">
                                         <span>
-                                            Indexed{" "}
-                                            <span className="font-mono font-semibold tabular-nums">
-                                                {processedPages}/{totalPages}
-                                            </span>{" "}
-                                            pages —{" "}
+                                            {t("media.indexedPagesPrefix", {
+                                                processed: processedPages,
+                                                total: totalPages,
+                                            })}{" "}
                                         </span>
                                         <button
                                             type="button"
@@ -346,14 +376,17 @@ export default function UnsortedMediaPage() {
                                                     new CustomEvent("open-upgrade-modal", {
                                                         detail: {
                                                             quotaType: "documents",
-                                                            message: `Indexed ${processedPages}/${totalPages} pages. Upgrade to Pro to index the rest.`,
+                                                            message: t("media.indexedPagesUpgradeMessage", {
+                                                                processed: processedPages,
+                                                                total: totalPages,
+                                                            }),
                                                         },
                                                     }),
                                                 )
                                             }
                                             className="font-semibold underline hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 rounded cursor-pointer"
                                         >
-                                            Upgrade to Pro to index the rest
+                                            {t("media.indexedPagesUpgradeCta")}
                                         </button>
                                     </div>
                                 )}
@@ -365,17 +398,19 @@ export default function UnsortedMediaPage() {
                                         </p>
                                         <p className="mt-0.5 text-xs text-ink-muted">
                                             {isSorting
-                                                ? "Reading text in background…"
+                                                ? t("subjects.aiSortingHint")
                                                 : item.ocrError
-                                                ? "Could not read text — pick a subject below"
-                                                : `Pick a subject to file this ${isDocument ? "document" : "photo"}`}
+                                                ? t("subjects.ocrErrorPickSubject")
+                                                : isDocument
+                                                ? t("subjects.pickToFileDoc")
+                                                : t("subjects.pickToFilePhoto")}
                                         </p>
                                     </div>
 
                                     <div className="flex min-w-0 items-center gap-2">
                                         <div className="relative min-w-0 flex-1">
                                             <Select
-                                                aria-label={`Move ${friendlyTitle} to subject`}
+                                                aria-label={t("subjects.moveItemAria", { title: friendlyTitle })}
                                                 disabled={isBusy || subjects.length === 0}
                                                 defaultValue=""
                                                 onChange={(e) => void handleAssign(item.id, e.target.value)}
@@ -383,8 +418,8 @@ export default function UnsortedMediaPage() {
                                             >
                                                 <option value="" disabled>
                                                     {subjects.length === 0
-                                                        ? "Create a subject above first"
-                                                        : "Assign to subject…"}
+                                                        ? t("subjects.createSubjectFirst")
+                                                        : t("subjects.assignToSubject")}
                                                 </option>
                                                 {subjects.map((s) => (
                                                     <option key={s.id} value={s.id}>
@@ -405,7 +440,7 @@ export default function UnsortedMediaPage() {
                                             type="button"
                                             disabled={isBusy}
                                             onClick={() => void handleDelete(item.id, isDocument)}
-                                            aria-label={isDocument ? "Delete document" : "Delete photo"}
+                                            aria-label={isDocument ? t("media.deleteFile") : t("media.deletePhoto")}
                                             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border text-danger transition-colors hover:bg-danger-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/30 disabled:opacity-50 cursor-pointer"
                                         >
                                             <Trash2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />

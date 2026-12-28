@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { X } from "lucide-react";
+import { useI18n } from "@/components/I18nProvider";
 
 interface BottomSheetProps {
     /** Whether the sheet is visible */
@@ -38,6 +39,7 @@ export function BottomSheet({
     maxHeight = "90dvh",
     fullScreen = false,
 }: BottomSheetProps) {
+    const { t } = useI18n();
     const titleId = useId();
     const sheetRef = useRef<HTMLDivElement>(null);
     const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -206,7 +208,7 @@ export function BottomSheet({
                                 type="button"
                                 onClick={onClose}
                                 className="-mr-1 flex h-9 w-9 md:h-8 md:w-8 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-ink-secondary transition-colors duration-150 hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
-                                aria-label="Close"
+                                aria-label={t("common.close")}
                             >
                                 <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                             </button>

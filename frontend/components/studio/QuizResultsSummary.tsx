@@ -20,6 +20,7 @@ import type {
     QuizAttemptItem,
     QuizQuestionItem,
 } from "@/lib/api-client";
+import { useI18n } from "@/components/I18nProvider";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -47,11 +48,11 @@ const RING_STROKE = 8;
 const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
-function formatAttemptTimestamp(iso: string): string {
+function formatAttemptTimestamp(iso: string, bcp47: string): string {
     try {
         const date = new Date(iso);
         if (Number.isNaN(date.getTime())) return iso;
-        return new Intl.DateTimeFormat("en-US", {
+        return new Intl.DateTimeFormat(bcp47, {
             month: "short",
             day: "numeric",
             hour: "2-digit",
@@ -77,6 +78,7 @@ export function QuizResultsSummary({
     previousAttempts,
     onPreviewCitation,
 }: QuizResultsSummaryProps) {
+    const { t, bcp47 } = useI18n();
     const [reviewFilter, setReviewFilter] = useState<"all" | "missed">("all");
 
     const localCorrect = useMemo(
@@ -103,10 +105,10 @@ export function QuizResultsSummary({
 
     const headline =
         percent >= 80
-            ? "Great job!"
+            ? t("quiz.headlineGreat")
             : percent >= 50
-              ? "Solid progress"
-              : "Keep practicing";
+              ? t("quiz.headlineSolid")
+              : t("quiz.headlineKeepPracticing");
 
     const ringColorClass =
         percent >= 80
@@ -133,7 +135,7 @@ export function QuizResultsSummary({
 
     const otherMode: "learn" | "test" = activeMode === "learn" ? "test" : "learn";
     const switchLabel =
-        activeMode === "learn" ? "Switch to Test" : "Switch to Learn";
+        activeMode === "learn" ? t("quiz.switchToTest") : t("quiz.switchToLearn");
 
     return (
         <div className="mx-auto w-full max-w-3xl space-y-6">
@@ -162,7 +164,7 @@ export function QuizResultsSummary({
                                 onClick={onRetrySubmit}
                                 className="min-h-[44px] sm:min-h-[32px] shrink-0"
                             >
-                                Retry saving score
+                                {t("quiz.retrySavingScore")}
                             </Button>
                         )}
                     </div>
@@ -208,11 +210,11 @@ export function QuizResultsSummary({
                     <div className="min-w-0 flex-1 space-y-2.5">
                         <div className="flex flex-wrap items-center gap-2">
                             {isDrillRound ? (
-                                <Badge variant="primary">Missed questions drill</Badge>
+                                <Badge variant="primary">{t("quiz.missedDrillBadge")}</Badge>
                             ) : attempt ? (
-                                <Badge variant="success">Score saved</Badge>
+                                <Badge variant="success">{t("quiz.scoreSavedBadge")}</Badge>
                             ) : (
-                                <Badge variant="neutral">Local score</Badge>
+                                <Badge variant="neutral">{t("quiz.localScoreBadge")}</Badge>
                             )}
                         </div>
 
@@ -221,23 +223,26 @@ export function QuizResultsSummary({
                         </h2>
 
                         <p className="text-sm text-ink-secondary">
-                            You scored{" "}
-                            <span className="font-mono font-bold tabular-nums text-ink">
-                                {displayScore} / {totalQuestions}
-                            </span>{" "}
-                            correct
-                            {isDrillRound ? " in this focused drill." : "."}
+                            {isDrillRound
+                                ? t("quiz.scoredSummaryDrill", {
+                                      score: displayScore,
+                                      total: totalQuestions,
+                                  })
+                                : t("quiz.scoredSummary", {
+                                      score: displayScore,
+                                      total: totalQuestions,
+                                  })}
                         </p>
 
                         <div className="flex flex-wrap items-center gap-2 pt-0.5">
                             <Badge variant="success" className="font-mono tabular-nums">
-                                Correct: {displayScore}
+                                {t("quiz.correctCountLabel", { count: displayScore })}
                             </Badge>
                             <Badge
                                 variant={missedDisplayCount > 0 ? "warning" : "neutral"}
                                 className="font-mono tabular-nums"
                             >
-                                Missed: {missedDisplayCount}
+                                {t("quiz.missedCountLabel", { count: missedDisplayCount })}
                             </Badge>
                         </div>
                     </div>
@@ -255,7 +260,7 @@ export function QuizResultsSummary({
                         >
                             <Target className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                             <span>
-                                Retry missed (
+                                {t("quiz.retryMissed")} (
                                 <span className="font-mono tabular-nums">
                                     {missedQuestions.length}
                                 </span>
@@ -276,7 +281,7 @@ export function QuizResultsSummary({
                         className="min-h-[44px] sm:min-h-[36px]"
                     >
                         <RotateCcw className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                        <span>Retake full quiz</span>
+                        <span>{t("quiz.retakeFullQuiz")}</span>
                     </Button>
 
                     <Button
@@ -300,12 +305,12 @@ export function QuizResultsSummary({
             <section className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <h3 className="text-base sm:text-lg font-bold tracking-tight text-ink">
-                        Answer review
+                        {t("quiz.answerReview")}
                     </h3>
 
                     <div
                         role="group"
-                        aria-label="Filter answer review"
+                        aria-label={t("quiz.filterReviewAria")}
                         className="inline-flex items-center rounded-lg border border-border bg-surface p-0.5"
                     >
                         <button
@@ -318,11 +323,7 @@ export function QuizResultsSummary({
                                     : "text-ink-secondary hover:bg-surface-hover hover:text-ink"
                             }`}
                         >
-                            All (
-                            <span className="font-mono tabular-nums ml-0.5">
-                                {totalQuestions}
-                            </span>
-                            )
+                            {t("quiz.filterAllCount", { count: totalQuestions })}
                         </button>
                         <button
                             type="button"
@@ -334,18 +335,14 @@ export function QuizResultsSummary({
                                     : "text-ink-secondary hover:bg-surface-hover hover:text-ink"
                             }`}
                         >
-                            Missed only (
-                            <span className="font-mono tabular-nums ml-0.5">
-                                {missedQuestions.length}
-                            </span>
-                            )
+                            {t("quiz.filterMissedCount", { count: missedQuestions.length })}
                         </button>
                     </div>
                 </div>
 
                 {reviewItems.length === 0 ? (
                     <Card className="p-6 text-center text-sm text-ink-muted">
-                        You answered every question correctly in this round.
+                        {t("quiz.allCorrectRound")}
                     </Card>
                 ) : (
                     <div className="space-y-4">
@@ -380,7 +377,7 @@ export function QuizResultsSummary({
                                                         strokeWidth={2}
                                                         aria-hidden="true"
                                                     />
-                                                    Correct
+                                                    {t("quiz.correct")}
                                                 </>
                                             ) : (
                                                 <>
@@ -389,7 +386,7 @@ export function QuizResultsSummary({
                                                         strokeWidth={2}
                                                         aria-hidden="true"
                                                     />
-                                                    Missed
+                                                    {t("quiz.missedBadge")}
                                                 </>
                                             )}
                                         </Badge>
@@ -414,7 +411,7 @@ export function QuizResultsSummary({
                                             }`}
                                         >
                                             <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide opacity-85">
-                                                Your answer
+                                                {t("quiz.yourAnswer")}
                                             </p>
                                             {hasChoice ? (
                                                 <div className="flex items-start gap-2">
@@ -443,7 +440,7 @@ export function QuizResultsSummary({
                                                 </div>
                                             ) : (
                                                 <span className="text-xs font-medium">
-                                                    No answer selected
+                                                    {t("quiz.noAnswerSelected")}
                                                 </span>
                                             )}
                                         </div>
@@ -451,7 +448,7 @@ export function QuizResultsSummary({
                                         {!isCorrect && (
                                             <div className="rounded-xl border border-success/40 bg-success-soft px-3.5 py-2.5 text-sm text-success">
                                                 <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide opacity-85">
-                                                    Correct answer
+                                                    {t("quiz.correctAnswer")}
                                                 </p>
                                                 <div className="flex items-start gap-2">
                                                     <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border border-current/25 bg-surface font-mono text-[11px] font-semibold">
@@ -484,7 +481,7 @@ export function QuizResultsSummary({
                                     {/* Explanation & Citation */}
                                     <div className="rounded-xl border border-border bg-canvas p-4 space-y-3">
                                         <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-                                            Explanation
+                                            {t("quiz.explanation")}
                                         </p>
                                         <div className="min-w-0 overflow-x-auto break-words prose prose-sm max-w-none text-ink-secondary leading-relaxed prose-strong:text-ink prose-code:text-ink">
                                             <ReactMarkdown
@@ -510,7 +507,7 @@ export function QuizResultsSummary({
                                                         strokeWidth={1.75}
                                                         aria-hidden="true"
                                                     />
-                                                    <span>View source</span>
+                                                    <span>{t("quiz.viewSource")}</span>
                                                 </button>
                                             </div>
                                         )}
@@ -525,14 +522,14 @@ export function QuizResultsSummary({
             {/* Previous Attempts Tabular List */}
             {previousAttempts.length > 0 && (
                 <Card className="p-5 space-y-3">
-                    <h3 className="text-sm font-semibold text-ink">Previous attempts</h3>
+                    <h3 className="text-sm font-semibold text-ink">{t("quiz.previousAttempts")}</h3>
                     <div className="overflow-hidden rounded-xl border border-border bg-canvas/60">
                         <table className="w-full border-collapse text-left text-xs">
                             <thead>
                                 <tr className="border-b border-border bg-surface-subtle text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                                    <th className="px-4 py-2.5">Attempted</th>
-                                    <th className="px-4 py-2.5 text-right">Score</th>
-                                    <th className="px-4 py-2.5 text-right">Accuracy</th>
+                                    <th className="px-4 py-2.5">{t("quiz.colAttempted")}</th>
+                                    <th className="px-4 py-2.5 text-right">{t("quiz.colScore")}</th>
+                                    <th className="px-4 py-2.5 text-right">{t("quiz.colAccuracy")}</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-border">
@@ -543,7 +540,7 @@ export function QuizResultsSummary({
                                     return (
                                         <tr key={item.id}>
                                             <td className="px-4 py-2.5 font-mono tabular-nums text-ink-muted">
-                                                {formatAttemptTimestamp(item.completedAt)}
+                                                {formatAttemptTimestamp(item.completedAt, bcp47)}
                                             </td>
                                             <td className="px-4 py-2.5 text-right font-mono font-semibold tabular-nums text-ink">
                                                 {item.score} / {item.totalQuestions}

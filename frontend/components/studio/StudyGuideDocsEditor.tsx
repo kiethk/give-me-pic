@@ -7,6 +7,7 @@ import {
     useMemo,
     useRef,
     useState,
+    type CSSProperties,
     type ReactNode,
 } from "react";
 import DOMPurify from "dompurify";
@@ -39,6 +40,8 @@ import {
     X,
 } from "lucide-react";
 import { inferSourceType, type ChatCitation } from "@/lib/api-client";
+import { useI18n } from "@/components/I18nProvider";
+import type { TranslateFn } from "@/lib/i18n";
 import { Button } from "@/components/ui/Button";
 import {
     renderSafeKatex,
@@ -98,7 +101,7 @@ function extractOutlineHeadings(doc: PMNode): OutlineHeading[] {
                 headings.push({
                     id: slugifyHeading(text, index),
                     level,
-                    text: text || "Untitled section",
+                    text,
                     pos,
                 });
             }
@@ -124,14 +127,21 @@ function areHeadingsEqual(a: OutlineHeading[], b: OutlineHeading[] | null): bool
     return true;
 }
 
-function getFriendlyCitationLabel(citation: ChatCitation, index: number): string {
+function getFriendlyCitationLabel(
+    citation: ChatCitation,
+    index: number,
+    t: TranslateFn,
+): string {
     const sourceType = citation.sourceType ?? inferSourceType(citation.fileName, null);
     if (sourceType !== "image") {
         return citation.pageNumber != null
-            ? `${citation.fileName} · Page ${citation.pageNumber}`
+            ? t("guide.citationWithPage", {
+                  name: citation.fileName,
+                  page: citation.pageNumber,
+              })
             : citation.fileName;
     }
-    return `Source photo ${index + 1}`;
+    return t("guide.sourcePhotoIndexed", { index: index + 1 });
 }
 
 function ToolbarIconButton({
@@ -189,6 +199,7 @@ function DocsFormattingToolbar({
     isSaving,
     onRequestSave,
 }: DocsFormattingToolbarProps) {
+    const { t } = useI18n();
     const [mathOpen, setMathOpen] = useState(false);
     const [mathMode, setMathMode] = useState<"inline" | "block">("inline");
     const [mathInput, setMathInput] = useState("");
@@ -269,16 +280,19 @@ function DocsFormattingToolbar({
 
     const disabled = !editor || readOnly;
 
+    const widthLabel =
+        paperWidth === "wide" ? t("guide.paperWidthWide") : t("guide.paperWidthStandard");
+
     return (
         <div className="no-print relative shrink-0 border-b border-border bg-surface">
             <div
                 role="toolbar"
-                aria-label="Study guide formatting toolbar"
+                aria-label={t("guide.toolbarAria")}
                 className="flex min-h-[44px] flex-nowrap items-center gap-1 overflow-x-auto px-3 py-1.5"
             >
                 <ToolbarIconButton
                     active={outlineOpen}
-                    label="Toggle document outline"
+                    label={t("guide.toggleOutline")}
                     onClick={onToggleOutline}
                 >
                     <ListTree className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -288,14 +302,14 @@ function DocsFormattingToolbar({
 
                 <ToolbarIconButton
                     disabled={disabled || !toolbarState?.canUndo}
-                    label="Undo"
+                    label={t("guide.undo")}
                     onClick={() => editor?.chain().focus().undo().run()}
                 >
                     <Undo2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 </ToolbarIconButton>
                 <ToolbarIconButton
                     disabled={disabled || !toolbarState?.canRedo}
-                    label="Redo"
+                    label={t("guide.redo")}
                     onClick={() => editor?.chain().focus().redo().run()}
                 >
                     <Redo2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -304,8 +318,8 @@ function DocsFormattingToolbar({
                 <span className="mx-1 h-5 w-px shrink-0 bg-border" aria-hidden="true" />
 
                 <select
-                    aria-label="Text style"
-                    title="Text style"
+                    aria-label={t("guide.textStyle")}
+                    title={t("guide.textStyle")}
                     disabled={disabled}
                     value={toolbarState?.headingLevel ?? 0}
                     onChange={(e) => {
@@ -319,10 +333,10 @@ function DocsFormattingToolbar({
                     }}
                     className="h-8 shrink-0 rounded-lg border border-border bg-canvas px-2 text-xs font-medium text-ink transition-colors hover:border-border-strong focus:border-primary focus:bg-surface focus:outline-none focus:ring-2 focus:ring-primary/15 disabled:opacity-40 cursor-pointer"
                 >
-                    <option value={0}>Normal</option>
-                    <option value={1}>Heading 1</option>
-                    <option value={2}>Heading 2</option>
-                    <option value={3}>Heading 3</option>
+                    <option value={0}>{t("guide.styleNormal")}</option>
+                    <option value={1}>{t("guide.styleHeading1")}</option>
+                    <option value={2}>{t("guide.styleHeading2")}</option>
+                    <option value={3}>{t("guide.styleHeading3")}</option>
                 </select>
 
                 <span className="mx-1 h-5 w-px shrink-0 bg-border" aria-hidden="true" />
@@ -330,7 +344,7 @@ function DocsFormattingToolbar({
                 <ToolbarIconButton
                     active={toolbarState?.isBold}
                     disabled={disabled}
-                    label="Bold"
+                    label={t("guide.bold")}
                     onClick={() => editor?.chain().focus().toggleBold().run()}
                 >
                     <Bold className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -338,7 +352,7 @@ function DocsFormattingToolbar({
                 <ToolbarIconButton
                     active={toolbarState?.isItalic}
                     disabled={disabled}
-                    label="Italic"
+                    label={t("guide.italic")}
                     onClick={() => editor?.chain().focus().toggleItalic().run()}
                 >
                     <Italic className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -346,7 +360,7 @@ function DocsFormattingToolbar({
                 <ToolbarIconButton
                     active={toolbarState?.isStrike}
                     disabled={disabled}
-                    label="Strikethrough"
+                    label={t("guide.strike")}
                     onClick={() => editor?.chain().focus().toggleStrike().run()}
                 >
                     <Strikethrough className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -354,7 +368,7 @@ function DocsFormattingToolbar({
                 <ToolbarIconButton
                     active={toolbarState?.isCode}
                     disabled={disabled}
-                    label="Inline code"
+                    label={t("guide.inlineCode")}
                     onClick={() => editor?.chain().focus().toggleCode().run()}
                 >
                     <Code className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -365,7 +379,7 @@ function DocsFormattingToolbar({
                 <ToolbarIconButton
                     active={toolbarState?.isBulletList}
                     disabled={disabled}
-                    label="Bullet list"
+                    label={t("guide.bulletList")}
                     onClick={() => editor?.chain().focus().toggleBulletList().run()}
                 >
                     <List className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -373,7 +387,7 @@ function DocsFormattingToolbar({
                 <ToolbarIconButton
                     active={toolbarState?.isOrderedList}
                     disabled={disabled}
-                    label="Numbered list"
+                    label={t("guide.numberedList")}
                     onClick={() => editor?.chain().focus().toggleOrderedList().run()}
                 >
                     <ListOrdered className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -381,7 +395,7 @@ function DocsFormattingToolbar({
                 <ToolbarIconButton
                     active={toolbarState?.isBlockquote}
                     disabled={disabled}
-                    label="Blockquote"
+                    label={t("guide.blockquote")}
                     onClick={() => editor?.chain().focus().toggleBlockquote().run()}
                 >
                     <Quote className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -389,21 +403,21 @@ function DocsFormattingToolbar({
                 <ToolbarIconButton
                     active={toolbarState?.isCodeBlock}
                     disabled={disabled}
-                    label="Code block"
+                    label={t("guide.codeBlock")}
                     onClick={() => editor?.chain().focus().toggleCodeBlock().run()}
                 >
                     <FileCode2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 </ToolbarIconButton>
                 <ToolbarIconButton
                     disabled={disabled}
-                    label="Horizontal rule"
+                    label={t("guide.horizontalRule")}
                     onClick={() => editor?.chain().focus().setHorizontalRule().run()}
                 >
                     <Minus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 </ToolbarIconButton>
                 <ToolbarIconButton
                     disabled={disabled}
-                    label="Insert 3x3 table"
+                    label={t("guide.insertTable")}
                     onClick={() =>
                         editor
                             ?.chain()
@@ -420,9 +434,9 @@ function DocsFormattingToolbar({
                 <button
                     type="button"
                     disabled={disabled}
-                    aria-label="Insert math"
+                    aria-label={t("guide.insertMath")}
                     aria-expanded={mathOpen}
-                    title="Insert KaTeX math"
+                    title={t("guide.insertKatexTitle")}
                     onClick={() => setMathOpen((prev) => !prev)}
                     className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
                         mathOpen
@@ -431,19 +445,19 @@ function DocsFormattingToolbar({
                     }`}
                 >
                     <Sigma className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                    <span>Math</span>
+                    <span>{t("guide.mathButton")}</span>
                 </button>
 
                 <div className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">
                     <button
                         type="button"
                         onClick={onTogglePaperWidth}
-                        aria-label={`Paper width: ${paperWidth === "wide" ? "Wide 1024px" : "Standard 816px"}`}
-                        title="Toggle paper width"
+                        aria-label={t("guide.paperWidthAria", { width: widthLabel })}
+                        title={t("guide.togglePaperWidth")}
                         className="hidden md:inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-canvas px-2.5 text-xs font-medium text-ink-secondary transition-colors hover:border-border-strong hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
                     >
                         <Columns2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                        <span>{paperWidth === "wide" ? "Wide 1024px" : "Standard 816px"}</span>
+                        <span>{widthLabel}</span>
                     </button>
 
                     <Button
@@ -453,11 +467,11 @@ function DocsFormattingToolbar({
                         loading={isSaving}
                         disabled={!isDirty || isSaving || readOnly}
                         onClick={onRequestSave}
-                        title="Save (Ctrl+S)"
+                        title={t("guide.saveShortcutTitle")}
                         className="shrink-0"
                     >
                         <Save className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                        <span>Save</span>
+                        <span>{t("guide.saveChanges")}</span>
                     </Button>
                 </div>
             </div>
@@ -465,7 +479,7 @@ function DocsFormattingToolbar({
             {mathOpen && !disabled && (
                 <div
                     role="dialog"
-                    aria-label="Insert LaTeX math"
+                    aria-label={t("guide.insertMathDialogAria")}
                     className="absolute left-3 right-3 top-full z-30 mt-1.5 sm:left-auto sm:right-4 sm:w-96 rounded-xl border border-border-strong bg-surface p-3.5 shadow-md space-y-3"
                 >
                     <div className="flex items-center justify-between gap-2">
@@ -479,7 +493,7 @@ function DocsFormattingToolbar({
                                         : "text-ink-secondary hover:text-ink"
                                 }`}
                             >
-                                Inline $…$
+                                {t("guide.inlineMathMode")}
                             </button>
                             <button
                                 type="button"
@@ -490,13 +504,13 @@ function DocsFormattingToolbar({
                                         : "text-ink-secondary hover:text-ink"
                                 }`}
                             >
-                                Block $$…$$
+                                {t("guide.blockMathMode")}
                             </button>
                         </div>
                         <button
                             type="button"
                             onClick={() => setMathOpen(false)}
-                            aria-label="Close math dialog"
+                            aria-label={t("guide.closeMathDialogAria")}
                             className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-hover hover:text-ink cursor-pointer"
                         >
                             <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -507,7 +521,7 @@ function DocsFormattingToolbar({
                         rows={mathMode === "block" ? 3 : 2}
                         value={mathInput}
                         autoFocus
-                        aria-label="LaTeX expression"
+                        aria-label={t("guide.latexExprAria")}
                         placeholder={
                             mathMode === "inline"
                                 ? "f'(x) = 2x"
@@ -540,7 +554,7 @@ function DocsFormattingToolbar({
                             size="sm"
                             onClick={() => setMathOpen(false)}
                         >
-                            Cancel
+                            {t("common.cancel")}
                         </Button>
                         <Button
                             type="button"
@@ -549,7 +563,7 @@ function DocsFormattingToolbar({
                             disabled={!mathInput.trim()}
                             onClick={handleInsertMath}
                         >
-                            Insert math
+                            {t("guide.insertMathAction")}
                         </Button>
                     </div>
                 </div>
@@ -575,6 +589,8 @@ export function StudyGuideDocsEditor({
     onCloseSources,
     onPreviewCitation,
 }: StudyGuideDocsEditorProps) {
+    const { t } = useI18n();
+    const editorPlaceholder = t("guide.editorPlaceholder");
     const scrollContainerRef = useRef<HTMLDivElement | null>(null);
     const onMarkdownChangeRef = useRef(onMarkdownChange);
     const onRequestSaveRef = useRef(onRequestSave);
@@ -611,7 +627,7 @@ export function StudyGuideDocsEditor({
             TableRow,
             TableHeader,
             TableCell,
-            Placeholder.configure({ placeholder: "Start writing your study guide…" }),
+            Placeholder.configure({ placeholder: "" }),
             SafeCropImage,
             InlineMath,
             BlockMath,
@@ -676,6 +692,14 @@ export function StudyGuideDocsEditor({
         }
     }, [editor, readOnly]);
 
+    useEffect(() => {
+        if (!editor) return;
+        const dom = editor.view.dom;
+        dom.querySelectorAll("[data-placeholder]").forEach((el) => {
+            el.setAttribute("data-placeholder", editorPlaceholder);
+        });
+    }, [editor, editorPlaceholder]);
+
     const headings = useEditorState({
         editor,
         selector: ({ editor: currentEditor }) => {
@@ -727,14 +751,14 @@ export function StudyGuideDocsEditor({
     const renderOutlineList = () => (
         <div className="flex flex-1 flex-col overflow-y-auto px-3 py-3">
             <p className="mb-2 px-2 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                Document outline
+                {t("guide.documentOutline")}
             </p>
             {outlineItems.length === 0 ? (
                 <p className="px-2 py-2 text-xs leading-relaxed text-ink-muted">
-                    Add headings to build an outline.
+                    {t("guide.addHeadingsHint")}
                 </p>
             ) : (
-                <nav aria-label="Document outline" className="space-y-0.5">
+                <nav aria-label={t("guide.documentOutline")} className="space-y-0.5">
                     {outlineItems.map((item) => {
                         const isActive = item.id === resolvedActiveId;
                         const indentClass =
@@ -754,7 +778,7 @@ export function StudyGuideDocsEditor({
                                         : "text-ink-secondary hover:bg-surface-hover hover:text-ink"
                                 }`}
                             >
-                                {item.text}
+                                {item.text || t("guide.untitledSection")}
                             </button>
                         );
                     })}
@@ -767,13 +791,13 @@ export function StudyGuideDocsEditor({
         <div className="flex flex-1 flex-col overflow-hidden">
             <div className="flex h-12 shrink-0 items-center justify-between border-b border-border px-4">
                 <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
-                    Sources (<span className="font-mono tabular-nums">{citations.length}</span>)
+                    {t("guide.sourcesCount", { count: citations.length })}
                 </p>
                 <button
                     type="button"
                     onClick={onCloseSources}
-                    aria-label="Close sources panel"
-                    title="Close sources"
+                    aria-label={t("guide.closeSourcesAria")}
+                    title={t("guide.closeSourcesTitle")}
                     className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
                 >
                     <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -782,7 +806,7 @@ export function StudyGuideDocsEditor({
             <div className="flex-1 overflow-y-auto p-3 space-y-2">
                 {citations.length === 0 ? (
                     <p className="px-1 py-2 text-xs leading-relaxed text-ink-muted">
-                        No source citations attached to this study guide.
+                        {t("guide.noCitations")}
                     </p>
                 ) : (
                     citations.map((citation, idx) => {
@@ -814,10 +838,10 @@ export function StudyGuideDocsEditor({
                                 </span>
                                 <span className="min-w-0 flex-1">
                                     <span className="block truncate text-xs font-medium text-ink">
-                                        {getFriendlyCitationLabel(citation, idx)}
+                                        {getFriendlyCitationLabel(citation, idx, t)}
                                     </span>
                                     <span className="block text-[11px] text-ink-muted">
-                                        Inspect source
+                                        {t("guide.inspectSource")}
                                     </span>
                                 </span>
                             </button>
@@ -846,7 +870,7 @@ export function StudyGuideDocsEditor({
                 {/* Desktop Left Document Outline Rail */}
                 {outlineOpen && (
                     <aside
-                        aria-label="Document outline sidebar"
+                        aria-label={t("guide.documentOutlineSidebarAria")}
                         className="no-print hidden lg:flex lg:w-[228px] lg:shrink-0 flex-col border-r border-border bg-surface"
                     >
                         {renderOutlineList()}
@@ -862,17 +886,17 @@ export function StudyGuideDocsEditor({
                             className="fixed inset-0 z-30 bg-ink/30"
                         />
                         <aside
-                            aria-label="Document outline drawer"
+                            aria-label={t("guide.documentOutlineDrawerAria")}
                             className="fixed inset-y-0 left-0 z-40 flex w-[264px] max-w-[85vw] flex-col border-r border-border bg-surface shadow-xl"
                         >
                             <div className="flex h-12 shrink-0 items-center justify-between border-b border-border px-4">
                                 <span className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
-                                    Outline
+                                    {t("guide.outline")}
                                 </span>
                                 <button
                                     type="button"
                                     onClick={onToggleOutline}
-                                    aria-label="Close outline"
+                                    aria-label={t("guide.closeOutlineAria")}
                                     className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-hover hover:text-ink cursor-pointer"
                                 >
                                     <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
@@ -897,6 +921,11 @@ export function StudyGuideDocsEditor({
                         {paperHeader}
                         <EditorContent
                             editor={editor}
+                            style={
+                                {
+                                    "--docs-editor-placeholder": JSON.stringify(editorPlaceholder),
+                                } as CSSProperties
+                            }
                             className="docs-paper-editor prose prose-sm sm:prose-base max-w-none text-ink leading-relaxed prose-headings:font-semibold prose-headings:tracking-tight prose-headings:text-ink prose-headings:scroll-mt-6 prose-strong:text-ink prose-code:text-ink prose-a:text-primary prose-pre:border prose-pre:border-border prose-pre:bg-canvas prose-pre:text-ink"
                         />
                     </article>
@@ -905,7 +934,7 @@ export function StudyGuideDocsEditor({
                 {/* Desktop Right Sources Rail */}
                 {sourcesOpen && (
                     <aside
-                        aria-label="Sources sidebar"
+                        aria-label={t("guide.sourcesSidebarAria")}
                         className="no-print hidden xl:flex xl:w-[280px] xl:shrink-0 flex-col border-l border-border bg-surface"
                     >
                         {renderSourcesList()}
@@ -921,7 +950,7 @@ export function StudyGuideDocsEditor({
                             className="fixed inset-0 z-30 bg-ink/30"
                         />
                         <aside
-                            aria-label="Sources drawer"
+                            aria-label={t("guide.sourcesDrawerAria")}
                             className="fixed inset-y-0 right-0 z-40 flex w-[300px] max-w-[88vw] flex-col border-l border-border bg-surface shadow-xl"
                         >
                             {renderSourcesList()}

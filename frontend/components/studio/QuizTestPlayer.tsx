@@ -7,6 +7,7 @@ import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 import type { QuizQuestionItem } from "@/lib/api-client";
+import { useI18n } from "@/components/I18nProvider";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 
@@ -30,10 +31,11 @@ export function QuizTestPlayer({
     onProgressChange,
     onSubmit,
 }: QuizTestPlayerProps) {
+    const { t } = useI18n();
     const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>(
         {},
     );
-    const [incompleteWarning, setIncompleteWarning] = useState("");
+    const [incompleteWarningCount, setIncompleteWarningCount] = useState(0);
 
     const lastProgressRef = useRef<{
         current: number;
@@ -81,7 +83,7 @@ export function QuizTestPlayer({
 
     function handleSelectOption(questionId: string, optionIndex: number) {
         if (isSubmitting) return;
-        setIncompleteWarning("");
+        setIncompleteWarningCount(0);
         setSelectedAnswers((prev) => ({
             ...prev,
             [questionId]: optionIndex,
@@ -102,15 +104,11 @@ export function QuizTestPlayer({
         );
         if (firstUnansweredIndex !== -1) {
             const remaining = total - answeredCount;
-            setIncompleteWarning(
-                remaining === 1
-                    ? "1 question remaining"
-                    : `${remaining} questions remaining`,
-            );
+            setIncompleteWarningCount(remaining);
             scrollToQuestion(firstUnansweredIndex);
             return;
         }
-        setIncompleteWarning("");
+        setIncompleteWarningCount(0);
         onSubmit(selectedAnswers);
     }
 
@@ -118,10 +116,10 @@ export function QuizTestPlayer({
         return (
             <Card className="mx-auto max-w-3xl p-8 text-center space-y-2">
                 <h2 className="text-lg font-semibold text-ink">
-                    No questions available
+                    {t("quiz.noQuestionsTitle")}
                 </h2>
                 <p className="text-sm text-ink-muted">
-                    This quiz does not contain any questions yet.
+                    {t("quiz.emptyQuiz")}
                 </p>
             </Card>
         );
@@ -131,7 +129,7 @@ export function QuizTestPlayer({
         <div className="mx-auto w-full max-w-5xl space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[200px_1fr] lg:gap-6 lg:items-start">
             {/* Mobile Horizontal Question Navigator */}
             <nav
-                aria-label="Question navigator"
+                aria-label={t("quiz.questionNavigatorAria")}
                 className="lg:hidden rounded-xl border border-border bg-surface p-2.5"
             >
                 <div className="flex items-center gap-1.5 overflow-x-auto">
@@ -143,7 +141,7 @@ export function QuizTestPlayer({
                                 key={question.id}
                                 type="button"
                                 onClick={() => scrollToQuestion(qIdx)}
-                                aria-label={`Jump to question ${qIdx + 1}`}
+                                aria-label={t("quiz.jumpToQuestionAria", { index: qIdx + 1 })}
                                 className={`inline-flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-lg border px-2 font-mono text-xs font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
                                     isAnswered
                                         ? "border-primary bg-primary-soft text-primary"
@@ -159,12 +157,12 @@ export function QuizTestPlayer({
 
             {/* Desktop Sticky Left Question Navigator */}
             <aside
-                aria-label="Question navigator"
+                aria-label={t("quiz.questionNavigatorAria")}
                 className="hidden lg:block lg:sticky lg:top-20 self-start rounded-xl border border-border bg-surface p-4 space-y-3"
             >
                 <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
-                        Questions
+                        {t("quiz.questionsLabel")}
                     </span>
                     <span className="font-mono text-xs font-medium tabular-nums text-ink-secondary">
                         {answeredCount}/{total}
@@ -180,7 +178,7 @@ export function QuizTestPlayer({
                                 key={question.id}
                                 type="button"
                                 onClick={() => scrollToQuestion(qIdx)}
-                                aria-label={`Jump to question ${qIdx + 1}`}
+                                aria-label={t("quiz.jumpToQuestionAria", { index: qIdx + 1 })}
                                 className={`inline-flex h-8 w-full items-center justify-center rounded-lg border font-mono text-xs font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
                                     isAnswered
                                         ? "border-primary bg-primary-soft text-primary"
@@ -212,7 +210,7 @@ export function QuizTestPlayer({
                                 </span>
                                 {isAnswered && (
                                     <span className="text-xs font-medium text-primary">
-                                        Answered
+                                        {t("quiz.answeredBadge")}
                                     </span>
                                 )}
                             </div>
@@ -297,14 +295,14 @@ export function QuizTestPlayer({
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface p-4">
                     <div>
                         <p className="font-mono text-xs font-medium tabular-nums text-ink-secondary">
-                            {answeredCount} / {total} answered
+                            {t("quiz.answeredCount", { answered: answeredCount, total })}
                         </p>
-                        {incompleteWarning && (
+                        {incompleteWarningCount > 0 && (
                             <p
                                 role="status"
                                 className="mt-0.5 text-xs font-medium text-warning"
                             >
-                                {incompleteWarning}
+                                {t("quiz.remainingCount", { count: incompleteWarningCount })}
                             </p>
                         )}
                     </div>
@@ -318,7 +316,7 @@ export function QuizTestPlayer({
                         onClick={handleSubmitClick}
                         className="min-h-[44px] sm:min-h-[38px]"
                     >
-                        Submit test
+                        {t("quiz.submitTest")}
                     </Button>
                 </div>
             </div>

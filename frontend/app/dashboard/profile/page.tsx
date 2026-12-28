@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, Check, KeyRound, Loader2, Sparkles, Upload } from "lucide-react";
+import { AlertCircle, Check, Globe, KeyRound, Loader2, Sparkles, Upload } from "lucide-react";
 import {
     BillingSummary,
     getBillingOrderStatus,
@@ -14,26 +14,29 @@ import {
     UserProfile,
 } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
+import { useI18n } from "@/components/I18nProvider";
+import { LanguageSelect } from "@/components/LanguageSwitcher";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
+import type { TranslateFn } from "@/lib/i18n";
 
-function formatPlanLabel(summary: BillingSummary): string {
+function formatPlanLabel(summary: BillingSummary, t: TranslateFn): string {
     if (summary.tier === "pro") {
-        if (summary.activePlan === "pro_yearly") return "Pro Yearly";
-        if (summary.activePlan === "pro_monthly") return "Pro Monthly";
-        return "Pro";
+        if (summary.activePlan === "pro_yearly") return t("billing.proYearlyLabel");
+        if (summary.activePlan === "pro_monthly") return t("billing.proMonthlyLabel");
+        return t("billing.proPlan");
     }
-    return "Free";
+    return t("billing.freePlan");
 }
 
-function formatExpiryDate(iso: string | null): string | null {
+function formatExpiryDate(iso: string | null, bcp47: string): string | null {
     if (!iso) return null;
     try {
         const date = new Date(iso);
         if (Number.isNaN(date.getTime())) return null;
-        return new Intl.DateTimeFormat("en-US", {
+        return new Intl.DateTimeFormat(bcp47, {
             year: "numeric",
             month: "short",
             day: "numeric",
@@ -73,13 +76,19 @@ function getUsageTextColor(rawPercent: number): string {
 
 export default function ProfilePage() {
     const router = useRouter();
+    const { t, bcp47, syncServerProfile } = useI18n();
+    const tRef = useRef(t);
+    useEffect(() => {
+        tRef.current = t;
+    }, [t]);
+
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     const [profile, setProfile] = useState<UserProfile | null>(null);
     const [billingSummary, setBillingSummary] = useState<BillingSummary | null>(null);
     const [displayName, setDisplayName] = useState("");
     const [avatarUrl, setAvatarUrl] = useState("");
-    const [previewUrl, setPreviewUrl] = useState(""); // local blob preview
+    const [previewUrl, setPreviewUrl] = useState("");
     const [isUploading, setIsUploading] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [error, setError] = useState("");
@@ -97,6 +106,7 @@ export default function ProfilePage() {
         getProfile()
             .then((data) => {
                 setProfile(data);
+                syncServerProfile(data);
                 setDisplayName(data.displayName);
                 setAvatarUrl(data.avatarUrl || "");
                 setPreviewUrl(data.avatarUrl || "");
@@ -108,13 +118,18 @@ export default function ProfilePage() {
             .catch(() => {});
 
         function handleBillingUpdated() {
-            getProfile().then(setProfile).catch(() => {});
+            getProfile()
+                .then((p) => {
+                    setProfile(p);
+                    syncServerProfile(p);
+                })
+                .catch(() => {});
             getBillingSummary().then(setBillingSummary).catch(() => {});
         }
 
         window.addEventListener("billing-updated", handleBillingUpdated);
         return () => window.removeEventListener("billing-updated", handleBillingUpdated);
-    }, [router]);
+    }, [router, syncServerProfile]);
 
     useEffect(() => {
         let active = true;
@@ -137,26 +152,29 @@ export default function ProfilePage() {
                     ]);
                     if (!active) return;
 
-                    if (freshProfile) setProfile(freshProfile);
+                    if (freshProfile) {
+                        setProfile(freshProfile);
+                        syncServerProfile(freshProfile);
+                    }
                     if (freshSummary) setBillingSummary(freshSummary);
                     window.dispatchEvent(new Event("billing-updated"));
 
                     if (order.status === "active") {
                         setPaymentNotice("");
                         setError("");
-                        setSuccessMsg("Pro subscription activated!");
+                        setSuccessMsg(tRef.current("profile.proActivated"));
                     } else if (order.status === "cancelled" || payment === "cancelled") {
                         setSuccessMsg("");
                         setError("");
-                        setPaymentNotice("Payment was cancelled.");
+                        setPaymentNotice(tRef.current("profile.paymentCancelled"));
                     } else {
                         setSuccessMsg("");
                         setError("");
-                        setPaymentNotice("Payment is still pending verification.");
+                        setPaymentNotice(tRef.current("profile.paymentPending"));
                     }
                 } catch (err) {
                     if (!active) return;
-                    setError(err instanceof Error ? err.message : "Could not verify payment status.");
+                    setError(err instanceof Error ? err.message : tRef.current("profile.paymentVerifyFailed"));
                 } finally {
                     if (active) {
                         router.replace("/dashboard/profile");
@@ -167,7 +185,7 @@ export default function ProfilePage() {
                 if (!active) return;
                 setSuccessMsg("");
                 setError("");
-                setPaymentNotice("Payment was cancelled.");
+                setPaymentNotice(tRef.current("profile.paymentCancelled"));
                 router.replace("/dashboard/profile");
             }
         }
@@ -179,41 +197,37 @@ export default function ProfilePage() {
         return () => {
             active = false;
         };
-    }, [router]);
+    }, [router, syncServerProfile]);
 
     async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
         const file = e.target.files?.[0];
         if (!file) return;
 
-        // Validate
         if (!file.type.startsWith("image/")) {
-            setError("Please select an image file (JPG, PNG, WebP...)");
+            setError(t("profile.avatarInvalidType"));
             return;
         }
         if (file.size > 5 * 1024 * 1024) {
-            setError("Image is too large. Maximum 5MB.");
+            setError(t("profile.avatarTooLarge"));
             return;
         }
 
-        // Show local preview immediately
         const blob = URL.createObjectURL(file);
         setPreviewUrl(blob);
         setError("");
 
-        // Upload to Backend (which stores in Supabase)
         setIsUploading(true);
         try {
             const updatedProfile = await uploadAvatar(file);
             setProfile(updatedProfile);
             setAvatarUrl(updatedProfile.avatarUrl || "");
             setPreviewUrl(updatedProfile.avatarUrl || "");
-            setSuccessMsg("Avatar uploaded successfully!");
+            setSuccessMsg(t("profile.avatarUploadSuccess"));
         } catch (err) {
-            setError(err instanceof Error ? err.message : "Upload failed. Please try again.");
-            setPreviewUrl(profile?.avatarUrl || ""); // revert preview
+            setError(err instanceof Error ? err.message : t("profile.avatarUploadFailed"));
+            setPreviewUrl(profile?.avatarUrl || "");
         } finally {
             setIsUploading(false);
-            // Reset input so same file can be re-selected
             if (fileInputRef.current) fileInputRef.current.value = "";
         }
     }
@@ -222,7 +236,7 @@ export default function ProfilePage() {
         e.preventDefault();
         const trimmed = displayName.trim();
         if (!trimmed) {
-            setError("Name cannot be blank");
+            setError(t("profile.displayNameBlank"));
             return;
         }
 
@@ -236,9 +250,9 @@ export default function ProfilePage() {
                 avatarUrl: avatarUrl || undefined,
             });
             setProfile(updated);
-            setSuccessMsg("Profile updated successfully!");
+            setSuccessMsg(t("profile.profileSaveSuccess"));
         } catch (err) {
-            setError(err instanceof Error ? err.message : "An error occurred while saving.");
+            setError(err instanceof Error ? err.message : t("profile.profileSaveFailed"));
         } finally {
             setIsSaving(false);
         }
@@ -252,15 +266,15 @@ export default function ProfilePage() {
         setPasswordSuccess("");
 
         if (profile.hasPassword && !currentPassword) {
-            setPasswordError("Please enter your current password.");
+            setPasswordError(t("profile.currentPasswordRequired"));
             return;
         }
         if (newPassword.length < 8) {
-            setPasswordError("Password must be at least 8 characters.");
+            setPasswordError(t("profile.passwordMinError"));
             return;
         }
         if (newPassword !== confirmPassword) {
-            setPasswordError("Passwords do not match.");
+            setPasswordError(t("profile.passwordsMismatch"));
             return;
         }
 
@@ -277,12 +291,12 @@ export default function ProfilePage() {
             setConfirmPassword("");
             setPasswordSuccess(
                 wasSet
-                    ? "Password set! You can now sign in with email and password."
-                    : "Password updated. Other sessions have been signed out."
+                    ? t("profile.passwordSetSuccess")
+                    : t("profile.passwordChangedSuccess")
             );
         } catch (err) {
             setPasswordError(
-                err instanceof Error ? err.message : "Could not update password."
+                err instanceof Error ? err.message : t("profile.passwordUpdateFailed")
             );
         } finally {
             setIsUpdatingPassword(false);
@@ -298,21 +312,22 @@ export default function ProfilePage() {
             <div className="flex h-full items-center justify-center">
                 <div className="flex flex-col items-center gap-3">
                     <Loader2 className="h-8 w-8 animate-spin text-primary" strokeWidth={1.75} />
-                    <p className="text-sm text-ink-muted">Loading profile…</p>
+                    <p className="text-sm text-ink-muted">{t("profile.loadingProfile")}</p>
                 </div>
             </div>
         );
     }
 
     const tierLabel = billingSummary?.tier ?? profile.subscriptionTier;
+    const expiryLabel = billingSummary ? formatExpiryDate(billingSummary.expiresAt, bcp47) : null;
 
     return (
         <div className="mx-auto max-w-5xl px-4 py-6 md:px-8 md:py-8">
             <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
-                    <h1 className="text-2xl font-bold tracking-tight text-ink">Profile</h1>
+                    <h1 className="text-2xl font-bold tracking-tight text-ink">{t("profile.title")}</h1>
                     <p className="mt-1 text-sm text-ink-secondary">
-                        Manage your account information and preferences.
+                        {t("profile.pageSubtitle")}
                     </p>
                 </div>
                 {billingSummary && (
@@ -320,12 +335,11 @@ export default function ProfilePage() {
                         variant={billingSummary.tier === "pro" ? "pro" : "primary"}
                         className="shrink-0 uppercase"
                     >
-                        {formatPlanLabel(billingSummary)}
+                        {formatPlanLabel(billingSummary, t)}
                     </Badge>
                 )}
             </div>
 
-            {/* Alerts */}
             {error && (
                 <div className="mt-5 flex items-start gap-3 rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger-ink">
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" strokeWidth={1.75} />
@@ -345,30 +359,27 @@ export default function ProfilePage() {
                 </div>
             )}
 
-            {/* 2-Column Workspace */}
             <div className="mt-6 grid items-start gap-6 lg:grid-cols-12">
-                {/* Left Column: Account Info + Security */}
                 <div className="space-y-6 lg:col-span-6">
                     <form onSubmit={handleSave}>
                         <Card className="p-5 md:p-6">
-                            <h2 className="text-[15px] font-semibold text-ink">Account Info</h2>
+                            <h2 className="text-[15px] font-semibold text-ink">{t("profile.accountInfoTitle")}</h2>
                             <p className="mt-0.5 text-[13px] text-ink-muted">
-                                Update your avatar and display name.
+                                {t("profile.accountInfoSubtitle")}
                             </p>
 
-                            {/* Avatar row */}
                             <div className="mt-4 flex items-center gap-4 border-b border-border pb-5">
                                 <button
                                     type="button"
                                     onClick={() => fileInputRef.current?.click()}
                                     disabled={isUploading}
-                                    aria-label="Upload profile photo"
+                                    aria-label={t("profile.uploadAvatarAria")}
                                     className="group relative h-20 w-20 shrink-0 overflow-hidden rounded-full ring-2 ring-border transition-all hover:ring-primary/40 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 cursor-pointer"
                                 >
                                     {previewUrl ? (
                                         <Image
                                             src={previewUrl}
-                                            alt="Avatar"
+                                            alt={profile.displayName}
                                             width={80}
                                             height={80}
                                             unoptimized
@@ -395,7 +406,7 @@ export default function ProfilePage() {
                                                     aria-hidden="true"
                                                 />
                                                 <span className="mt-1 text-[10px] font-semibold text-white">
-                                                    Upload
+                                                    {t("profile.uploadShort")}
                                                 </span>
                                             </>
                                         )}
@@ -414,10 +425,10 @@ export default function ProfilePage() {
                                             variant={tierLabel === "pro" ? "pro" : "primary"}
                                             className="uppercase"
                                         >
-                                            {tierLabel}
+                                            {tierLabel === "pro" ? t("billing.proPlan") : t("billing.freePlan")}
                                         </Badge>
                                         <span className="text-[11px] text-ink-muted">
-                                            JPG, PNG, WebP · Max 5MB
+                                            {t("profile.avatarFormatsHint")}
                                         </span>
                                     </div>
                                 </div>
@@ -430,13 +441,13 @@ export default function ProfilePage() {
                                         strokeWidth={1.75}
                                         aria-hidden="true"
                                     />
-                                    <span>Uploading…</span>
+                                    <span>{t("profile.avatarUploading")}</span>
                                 </div>
                             )}
                             {avatarUrl && !isUploading && avatarUrl !== (profile?.avatarUrl || "") && (
                                 <div className="mt-4 flex items-center gap-2 rounded-lg border border-success/25 bg-success-soft px-3 py-2 text-[13px] text-success">
                                     <Check className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
-                                    <span>Image uploaded! Click &quot;Save changes&quot; to apply.</span>
+                                    <span>{t("profile.avatarUploadedApplyHint")}</span>
                                 </div>
                             )}
 
@@ -454,14 +465,14 @@ export default function ProfilePage() {
                                         htmlFor="profile-display-name"
                                         className="block text-sm font-medium text-ink-secondary"
                                     >
-                                        Display Name
+                                        {t("profile.displayNameLabel")}
                                     </label>
                                     <Input
                                         id="profile-display-name"
                                         value={displayName}
                                         onChange={(e) => setDisplayName(e.target.value)}
                                         className="mt-1.5"
-                                        placeholder="Your full name"
+                                        placeholder={t("profile.displayNamePlaceholder")}
                                     />
                                 </div>
 
@@ -470,7 +481,7 @@ export default function ProfilePage() {
                                         htmlFor="profile-email-address"
                                         className="block text-sm font-medium text-ink-secondary"
                                     >
-                                        Email Address
+                                        {t("profile.emailAddressLabel")}
                                     </label>
                                     <Input
                                         id="profile-email-address"
@@ -479,7 +490,7 @@ export default function ProfilePage() {
                                         className="mt-1.5 border-border bg-surface-subtle text-ink-muted"
                                     />
                                     <p className="mt-1.5 text-xs text-ink-muted">
-                                        Email address cannot be changed.
+                                        {t("profile.emailCannotChange")}
                                     </p>
                                 </div>
 
@@ -492,7 +503,7 @@ export default function ProfilePage() {
                                         disabled={isSaving || isUploading || !displayName.trim() || !isDirty}
                                         className="w-full sm:w-auto"
                                     >
-                                        {isSaving ? "Saving…" : "Save changes"}
+                                        {isSaving ? t("common.saving") : t("profile.saveChanges")}
                                     </Button>
                                 </div>
                             </div>
@@ -500,21 +511,37 @@ export default function ProfilePage() {
                     </form>
 
                     <Card className="p-5 md:p-6">
+                        <div className="flex items-start gap-2">
+                            <Globe className="mt-0.5 h-4 w-4 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />
+                            <div className="min-w-0 flex-1">
+                                <h2 className="text-[15px] font-semibold text-ink">
+                                    {t("language.title")}
+                                </h2>
+                                <p className="mt-0.5 text-[13px] text-ink-muted">
+                                    {t("profile.languageHint")}
+                                </p>
+                            </div>
+                        </div>
+                        <div className="mt-4">
+                            <LanguageSelect id="profile-language-select" showSyncError={false} />
+                        </div>
+                    </Card>
+                    <Card className="p-5 md:p-6">
                         <div className="flex flex-wrap items-start justify-between gap-2">
                             <div>
                                 <div className="flex items-center gap-2">
                                     <KeyRound className="h-4 w-4 text-primary" strokeWidth={1.75} aria-hidden="true" />
                                     <h2 className="text-[15px] font-semibold text-ink">
-                                        {profile.hasPassword ? "Change Password" : "Set Password"}
+                                        {profile.hasPassword ? t("profile.changePassword") : t("profile.setPassword")}
                                     </h2>
                                     {!profile.hasPassword && (
-                                        <Badge variant="primary">Google Sign-In</Badge>
+                                        <Badge variant="primary">{t("profile.googleSignInBadge")}</Badge>
                                     )}
                                 </div>
                                 <p className="mt-1 text-[13px] text-ink-muted">
                                     {profile.hasPassword
-                                        ? "Update your password. Other signed-in devices will be logged out."
-                                        : "Add a password so you can also sign in with your email and password."}
+                                        ? t("profile.changePasswordDesc")
+                                        : t("profile.setPasswordDesc")}
                                 </p>
                             </div>
                         </div>
@@ -539,7 +566,7 @@ export default function ProfilePage() {
                                         htmlFor="current-password-input"
                                         className="block text-sm font-medium text-ink-secondary"
                                     >
-                                        Current Password
+                                        {t("profile.currentPassword")}
                                     </label>
                                     <Input
                                         id="current-password-input"
@@ -548,7 +575,7 @@ export default function ProfilePage() {
                                         value={currentPassword}
                                         onChange={(e) => setCurrentPassword(e.target.value)}
                                         className="mt-1.5"
-                                        placeholder="Enter current password"
+                                        placeholder={t("profile.currentPasswordPlaceholder")}
                                         autoComplete="current-password"
                                     />
                                 </div>
@@ -560,7 +587,7 @@ export default function ProfilePage() {
                                         htmlFor="new-password-input"
                                         className="block text-sm font-medium text-ink-secondary"
                                     >
-                                        New Password
+                                        {t("profile.newPassword")}
                                     </label>
                                     <Input
                                         id="new-password-input"
@@ -570,7 +597,7 @@ export default function ProfilePage() {
                                         value={newPassword}
                                         onChange={(e) => setNewPassword(e.target.value)}
                                         className="mt-1.5"
-                                        placeholder="At least 8 characters"
+                                        placeholder={t("profile.newPasswordPlaceholder")}
                                         autoComplete="new-password"
                                     />
                                 </div>
@@ -579,7 +606,7 @@ export default function ProfilePage() {
                                         htmlFor="confirm-password-input"
                                         className="block text-sm font-medium text-ink-secondary"
                                     >
-                                        Confirm Password
+                                        {t("profile.confirmNewPassword")}
                                     </label>
                                     <Input
                                         id="confirm-password-input"
@@ -589,7 +616,7 @@ export default function ProfilePage() {
                                         value={confirmPassword}
                                         onChange={(e) => setConfirmPassword(e.target.value)}
                                         className="mt-1.5"
-                                        placeholder="Re-enter new password"
+                                        placeholder={t("profile.confirmPasswordPlaceholder")}
                                         autoComplete="new-password"
                                     />
                                 </div>
@@ -605,24 +632,23 @@ export default function ProfilePage() {
                                     className="w-full sm:w-auto"
                                 >
                                     {isUpdatingPassword
-                                        ? "Saving…"
+                                        ? t("common.saving")
                                         : profile.hasPassword
-                                        ? "Change password"
-                                        : "Set password"}
+                                        ? t("profile.changePassword")
+                                        : t("profile.setPassword")}
                                 </Button>
                             </div>
                         </form>
                     </Card>
                 </div>
 
-                {/* Right Column: Billing & Usage */}
                 <div className="lg:col-span-6">
                     <Card className="p-5 md:p-6 space-y-5">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                             <div>
                                 <div className="flex items-center gap-2">
                                     <h2 className="text-[15px] font-semibold text-ink">
-                                        Billing &amp; Usage
+                                        {t("profile.billingTitle")}
                                     </h2>
                                     {billingSummary && (
                                         <Badge
@@ -630,15 +656,14 @@ export default function ProfilePage() {
                                                 billingSummary.tier === "pro" ? "pro" : "primary"
                                             }
                                         >
-                                            {formatPlanLabel(billingSummary)}
+                                            {formatPlanLabel(billingSummary, t)}
                                         </Badge>
                                     )}
                                 </div>
                                 <p className="mt-0.5 text-[13px] text-ink-muted">
-                                    {billingSummary?.tier === "pro" &&
-                                    formatExpiryDate(billingSummary.expiresAt)
-                                        ? `Valid until ${formatExpiryDate(billingSummary.expiresAt)}`
-                                        : "Monthly quotas reset on the 1st of each month."}
+                                    {billingSummary?.tier === "pro" && expiryLabel
+                                        ? t("billing.activeUntil", { date: expiryLabel })
+                                        : t("billing.monthlyResetHint")}
                                 </p>
                             </div>
 
@@ -652,8 +677,8 @@ export default function ProfilePage() {
                             >
                                 <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                                 {billingSummary?.tier === "pro"
-                                    ? "Renew / Extend Pro"
-                                    : "Upgrade to Pro"}
+                                    ? t("billing.renewExtendPro")
+                                    : t("profile.upgradeToPro")}
                             </Button>
                         </div>
 
@@ -661,7 +686,7 @@ export default function ProfilePage() {
                             <div className="divide-y divide-border rounded-xl border border-border bg-canvas/60">
                                 {[
                                     {
-                                        label: "Photos this month",
+                                        label: t("profile.photosThisMonth"),
                                         valueLabel: `${billingSummary.photosUsed} / ${billingSummary.photosLimit}`,
                                         rawPercent: calcRawPercent(
                                             billingSummary.photosUsed,
@@ -669,7 +694,7 @@ export default function ProfilePage() {
                                         ),
                                     },
                                     {
-                                        label: "Documents this month",
+                                        label: t("profile.docsThisMonth"),
                                         valueLabel: `${billingSummary.documentsUsed ?? 0} / ${billingSummary.documentsLimit ?? 5}`,
                                         rawPercent: calcRawPercent(
                                             billingSummary.documentsUsed ?? 0,
@@ -677,7 +702,7 @@ export default function ProfilePage() {
                                         ),
                                     },
                                     {
-                                        label: "AI questions this month",
+                                        label: t("profile.aiQuestionsThisMonth"),
                                         valueLabel: `${billingSummary.questionsUsed} / ${billingSummary.questionsLimit}`,
                                         rawPercent: calcRawPercent(
                                             billingSummary.questionsUsed,
@@ -685,7 +710,7 @@ export default function ProfilePage() {
                                         ),
                                     },
                                     {
-                                        label: "Study Studio this month",
+                                        label: t("profile.studioThisMonth"),
                                         valueLabel: `${billingSummary.studioGenerationsUsed ?? 0} / ${billingSummary.studioGenerationsLimit ?? 5}`,
                                         rawPercent: calcRawPercent(
                                             billingSummary.studioGenerationsUsed ?? 0,
@@ -693,7 +718,7 @@ export default function ProfilePage() {
                                         ),
                                     },
                                     {
-                                        label: "Storage",
+                                        label: t("profile.storageLabel"),
                                         valueLabel: `${formatStorage(
                                             billingSummary.storageUsedBytes
                                         )} / ${formatStorage(billingSummary.storageQuotaBytes)}`,
@@ -749,8 +774,8 @@ export default function ProfilePage() {
 
                         <p className="text-xs leading-relaxed text-ink-muted">
                             {billingSummary?.tier === "pro"
-                                ? "Pro unlocks higher monthly photo, document, AI question, and Study Studio limits with instant PayOS VietQR renewals."
-                                : "Upgrade to Pro anytime via PayOS VietQR for higher monthly limits, Study Studio generations, and full document indexing."}
+                                ? t("profile.proFooterNote")
+                                : t("profile.freeFooterNote")}
                         </p>
                     </Card>
                 </div>

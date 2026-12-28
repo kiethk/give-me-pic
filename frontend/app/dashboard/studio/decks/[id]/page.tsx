@@ -24,7 +24,11 @@ import {
     FlashcardRating,
     getFlashcardDeck,
 } from "@/lib/api-client";
-import { formatNextReviewBadge } from "@/lib/sm2-preview";
+import {
+    computeEarliestReviewInLocalized,
+    formatNextReviewLocalized,
+} from "@/lib/i18n-format";
+import { useI18n } from "@/components/I18nProvider";
 import { CitationPreviewModal } from "@/components/CitationPreviewModal";
 import { FlashcardSessionPlayer } from "@/components/studio/FlashcardSessionPlayer";
 import { Badge } from "@/components/ui/Badge";
@@ -32,6 +36,12 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 
 export default function FlashcardDeckPage() {
+    const { t } = useI18n();
+    const tRef = useRef(t);
+    useEffect(() => {
+        tRef.current = t;
+    }, [t]);
+
     const params = useParams<{ id: string }>();
     const router = useRouter();
     const deckId = params?.id ?? "";
@@ -75,7 +85,7 @@ export default function FlashcardDeckPage() {
                 if (!cancelled) {
                     setDeck(null);
                     setError(
-                        err instanceof Error ? err.message : "Could not load flashcard deck.",
+                        err instanceof Error ? err.message : tRef.current("flashcards.loadFailed"),
                     );
                 }
             })
@@ -123,19 +133,8 @@ export default function FlashcardDeckPage() {
 
     const earliestNextReviewLabel = useMemo(() => {
         if (!deck || deck.cards.length === 0 || dueCards.length > 0) return null;
-        let earliestMs = Infinity;
-        let earliestIso: string | null = null;
-        for (const card of deck.cards) {
-            const t = new Date(card.nextReviewAt).getTime();
-            if (!Number.isNaN(t) && t < earliestMs) {
-                earliestMs = t;
-                earliestIso = card.nextReviewAt;
-            }
-        }
-        if (!earliestIso) return null;
-        const badge = formatNextReviewBadge(earliestIso, nowMs);
-        return badge === "Due" ? null : badge.toLowerCase();
-    }, [deck, dueCards.length, nowMs]);
+        return computeEarliestReviewInLocalized(deck.cards, t, nowMs);
+    }, [deck, dueCards.length, nowMs, t]);
 
     const visibleListCards = useMemo(() => {
         if (!deck) return [];
@@ -181,13 +180,13 @@ export default function FlashcardDeckPage() {
 
     async function handleDelete() {
         if (!deck || deck.status === "generating" || isDeleting) return;
-        if (!confirm(`Delete "${deck.title}" permanently?`)) return;
+        if (!confirm(tRef.current("studio.deleteItemConfirm", { title: deck.title }))) return;
         setIsDeleting(true);
         try {
             await deleteFlashcardDeck(deck.id);
             router.push("/dashboard/studio");
         } catch (err) {
-            setError(err instanceof Error ? err.message : "Could not delete deck.");
+            setError(err instanceof Error ? err.message : tRef.current("flashcards.deleteFailed"));
             setIsDeleting(false);
         }
     }
@@ -202,7 +201,7 @@ export default function FlashcardDeckPage() {
                             strokeWidth={1.75}
                             aria-hidden="true"
                         />
-                        <span>Loading flashcard deck…</span>
+                        <span>{t("flashcards.loadingDeck")}</span>
                     </div>
                 </div>
             </div>
@@ -219,13 +218,13 @@ export default function FlashcardDeckPage() {
                             className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                         >
                             <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                            <span>Study Studio</span>
+                            <span>{t("studio.title")}</span>
                         </Link>
                     </div>
                 </header>
                 <div className="mx-auto max-w-2xl px-4 py-8 space-y-4">
                     <h1 className="text-xl font-bold tracking-tight text-ink">
-                        Flashcard deck unavailable
+                        {t("flashcards.unavailableTitle")}
                     </h1>
                     <div
                         role="alert"
@@ -236,7 +235,7 @@ export default function FlashcardDeckPage() {
                             strokeWidth={1.75}
                             aria-hidden="true"
                         />
-                        <span>{error || "Flashcard deck not found."}</span>
+                        <span>{error || t("flashcards.notFound")}</span>
                     </div>
                 </div>
             </div>
@@ -261,7 +260,7 @@ export default function FlashcardDeckPage() {
                             strokeWidth={1.75}
                             aria-hidden="true"
                         />
-                        <span>Study Studio</span>
+                        <span>{t("studio.title")}</span>
                     </Link>
 
                     {/* Right: Delete button (Row 1 right on mobile, far right on desktop) */}
@@ -270,14 +269,14 @@ export default function FlashcardDeckPage() {
                             type="button"
                             variant="ghost"
                             size="sm"
-                            aria-label="Delete"
+                            aria-label={t("studio.deleteArtifact")}
                             disabled={deck.status === "generating" || isDeleting}
                             loading={isDeleting}
                             onClick={handleDelete}
                             className="min-h-[44px] sm:min-h-0 px-2.5 text-ink-muted hover:text-danger"
                         >
                             <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                            <span>Delete</span>
+                            <span>{t("studio.deleteArtifact")}</span>
                         </Button>
                     </div>
 
@@ -305,7 +304,7 @@ export default function FlashcardDeckPage() {
                 {isReady && (
                     <div
                         role="progressbar"
-                        aria-label="Flashcard session progress"
+                        aria-label={t("flashcards.sessionProgressAria")}
                         aria-valuenow={progress.percent}
                         aria-valuemin={0}
                         aria-valuemax={100}
@@ -345,7 +344,7 @@ export default function FlashcardDeckPage() {
                         />
                         <h2 className="text-lg font-semibold text-ink">{deck.title}</h2>
                         <p className="text-sm text-ink-muted">
-                            Creating spaced-repetition flashcards from your notes…
+                            {t("flashcards.creatingCards")}
                         </p>
                     </Card>
                 </div>
@@ -354,10 +353,10 @@ export default function FlashcardDeckPage() {
                     <Card className="p-6 space-y-3">
                         <div className="flex items-center justify-between gap-2">
                             <h2 className="text-lg font-semibold text-ink">{deck.title}</h2>
-                            <Badge variant="danger">Failed</Badge>
+                            <Badge variant="danger">{t("studio.statusFailed")}</Badge>
                         </div>
                         <p className="text-sm text-danger-ink">
-                            {deck.errorMessage || "Flashcard deck generation failed."}
+                            {deck.errorMessage || t("flashcards.generationFailed")}
                         </p>
                     </Card>
                 </div>
@@ -373,17 +372,22 @@ export default function FlashcardDeckPage() {
                             <div className="min-w-0 flex-1">
                                 <p className="text-xs font-semibold text-ink">
                                     {mode === "due"
-                                        ? "Smart schedule is on"
+                                        ? t("flashcards.smartScheduleOn")
                                         : dueCards.length === 0
-                                        ? "All caught up for today"
-                                        : "Free practice"}
+                                        ? t("flashcards.allCaughtUpToday")
+                                        : t("flashcards.freePractice")}
                                 </p>
                                 <p className="text-xs text-ink-muted">
                                     {mode === "due"
-                                        ? "Saves progress and schedules each card right before you'd forget."
+                                        ? t("flashcards.smartScheduleOnDesc")
                                         : dueCards.length === 0
-                                        ? `Practicing all ${deck.cards.length} cards freely without changing your schedule.`
-                                        : `Flipping through all ${deck.cards.length} cards freely. Turn on Smart schedule to save progress (${dueCards.length} to review today).`}
+                                        ? t("flashcards.allCaughtUpPracticeDesc", {
+                                              count: deck.cards.length,
+                                          })
+                                        : t("flashcards.freePracticeDesc", {
+                                              total: deck.cards.length,
+                                              due: dueCards.length,
+                                          })}
                                 </p>
                             </div>
 
@@ -394,30 +398,25 @@ export default function FlashcardDeckPage() {
                                         strokeWidth={2}
                                         aria-hidden="true"
                                     />
-                                    <span>
-                                        Done for today
-                                        {earliestNextReviewLabel ? (
-                                            <>
-                                                {" · "}
-                                                <span className="font-mono tabular-nums">
-                                                    Next {earliestNextReviewLabel}
-                                                </span>
-                                            </>
-                                        ) : null}
-                                    </span>
+                                    <span>{t("flashcards.doneForToday")}</span>
+                                    {earliestNextReviewLabel ? (
+                                        <span className="border-l border-success/30 pl-1.5 font-mono tabular-nums">
+                                            {earliestNextReviewLabel}
+                                        </span>
+                                    ) : null}
                                 </Badge>
                             ) : (
                                 <button
                                     type="button"
                                     role="switch"
                                     aria-checked={mode === "due"}
-                                    aria-label="Smart schedule"
+                                    aria-label={t("flashcards.smartSchedule")}
                                     onClick={() =>
                                         handleSwitchMode(mode === "due" ? "practice" : "due")
                                     }
                                     className="inline-flex min-h-[44px] sm:min-h-[32px] shrink-0 items-center gap-2.5 rounded-lg px-1 text-xs font-semibold text-ink transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
                                 >
-                                    <span>Smart schedule</span>
+                                    <span>{t("flashcards.smartSchedule")}</span>
                                     <span
                                         aria-hidden="true"
                                         className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
@@ -451,7 +450,7 @@ export default function FlashcardDeckPage() {
                     <section className="mx-auto w-full max-w-4xl px-4 pb-12 sm:px-6 space-y-4">
                         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-8">
                             <h2 className="text-base sm:text-lg font-bold tracking-tight text-ink">
-                                Cards in this set (
+                                {t("flashcards.cardsInSet")} (
                                 <span className="font-mono tabular-nums">
                                     {deck.cards.length}
                                 </span>
@@ -460,7 +459,7 @@ export default function FlashcardDeckPage() {
 
                             <div
                                 role="group"
-                                aria-label="Filter cards in set"
+                                aria-label={t("flashcards.filterCardsAria")}
                                 className="inline-flex items-center rounded-lg border border-border bg-surface p-0.5"
                             >
                                 <button
@@ -473,11 +472,7 @@ export default function FlashcardDeckPage() {
                                             : "text-ink-secondary hover:bg-surface-hover hover:text-ink"
                                     }`}
                                 >
-                                    All (
-                                    <span className="font-mono tabular-nums ml-0.5">
-                                        {deck.cards.length}
-                                    </span>
-                                    )
+                                    {t("flashcards.filterAllCount", { count: deck.cards.length })}
                                 </button>
                                 <button
                                     type="button"
@@ -489,27 +484,26 @@ export default function FlashcardDeckPage() {
                                             : "text-ink-secondary hover:bg-surface-hover hover:text-ink"
                                     }`}
                                 >
-                                    To review (
-                                    <span className="font-mono tabular-nums ml-0.5">
-                                        {dueCards.length}
-                                    </span>
-                                    )
+                                    {t("flashcards.filterDueCount", { count: dueCards.length })}
                                 </button>
                             </div>
                         </div>
 
                         {visibleListCards.length === 0 ? (
                             <Card className="p-6 text-center text-sm text-ink-muted">
-                                All caught up — no cards left to review today.
+                                {t("flashcards.allCaughtUpNoCards")}
                             </Card>
                         ) : (
                             <div className="space-y-3">
                                 {visibleListCards.map((card) => {
-                                    const reviewBadge = formatNextReviewBadge(
+                                    const targetMs = Date.parse(card.nextReviewAt);
+                                    const isDueBadge =
+                                        !Number.isFinite(targetMs) || targetMs <= nowMs;
+                                    const reviewBadge = formatNextReviewLocalized(
                                         card.nextReviewAt,
+                                        t,
                                         nowMs,
                                     );
-                                    const isDueBadge = reviewBadge === "Due";
                                     return (
                                         <div
                                             key={card.id}
@@ -519,7 +513,7 @@ export default function FlashcardDeckPage() {
                                                 {/* Prompt */}
                                                 <div className="sm:w-[38%] sm:min-w-0 sm:pr-4 sm:border-r sm:border-border">
                                                     <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-                                                        Prompt
+                                                        {t("flashcards.promptLabel")}
                                                     </p>
                                                     <div className="prose prose-sm max-w-none min-w-0 overflow-x-auto break-words text-ink leading-relaxed prose-p:my-1 prose-headings:text-ink prose-strong:text-ink prose-code:text-ink">
                                                         <ReactMarkdown
@@ -551,7 +545,7 @@ export default function FlashcardDeckPage() {
                                                 {/* Answer */}
                                                 <div className="sm:flex-1 sm:min-w-0">
                                                     <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-                                                        Answer
+                                                        {t("flashcards.answerLabel")}
                                                     </p>
                                                     <div className="prose prose-sm max-w-none min-w-0 overflow-x-auto break-words text-ink-secondary leading-relaxed prose-p:my-1 prose-headings:text-ink prose-strong:text-ink prose-code:text-ink">
                                                         <ReactMarkdown
@@ -591,8 +585,10 @@ export default function FlashcardDeckPage() {
                                                         {card.citation && (
                                                             <button
                                                                 type="button"
-                                                                aria-label={`View source for card ${card.cardIndex + 1}`}
-                                                                title="View source"
+                                                                aria-label={t("flashcards.viewSourceForCardAria", {
+                                                                    index: card.cardIndex + 1,
+                                                                })}
+                                                                title={t("flashcards.viewSource")}
                                                                 onClick={() =>
                                                                     setPreviewCitation(
                                                                         card.citation,
@@ -613,7 +609,7 @@ export default function FlashcardDeckPage() {
                                                             onClick={() => handleStudyCard(card.id)}
                                                             className="inline-flex min-h-[44px] sm:min-h-[34px] items-center rounded-lg border border-border-strong bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:border-primary hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
                                                         >
-                                                            Study
+                                                            {t("flashcards.studyCard")}
                                                         </button>
                                                     </div>
                                                 </div>

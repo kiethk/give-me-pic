@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, BookOpen, CheckSquare, FileText, HelpCircle, Layers, Loader2, Sparkles } from "lucide-react";
 import {
     generateFlashcardDeck,
@@ -13,6 +13,12 @@ import {
     QuotaExceededError,
     Subject,
 } from "@/lib/api-client";
+import { useI18n } from "@/components/I18nProvider";
+import {
+    STUDIO_OUTPUT_LANGUAGES,
+    type StudioOutputLanguageCode,
+    type TranslateFn,
+} from "@/lib/i18n";
 import { BottomSheet } from "@/components/BottomSheet";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -33,38 +39,43 @@ const MAX_SOURCE_MEDIA = 20;
 
 const ARTIFACT_OPTIONS: Array<{
     value: StudioArtifactType;
-    label: string;
-    description: string;
+    labelKey: "studio.typeGuide" | "studio.typeDeck" | "studio.typeQuiz";
+    descKey: "studio.typeGuideDesc" | "studio.typeDeckDesc" | "studio.typeQuizDesc";
     Icon: typeof BookOpen;
 }> = [
     {
         value: "guide",
-        label: "Study Guide",
-        description: "Structured summary + figures",
+        labelKey: "studio.typeGuide",
+        descKey: "studio.typeGuideDesc",
         Icon: BookOpen,
     },
     {
         value: "deck",
-        label: "Flashcards",
-        description: "SM-2 active recall cards",
+        labelKey: "studio.typeDeck",
+        descKey: "studio.typeDeckDesc",
         Icon: Layers,
     },
     {
         value: "quiz",
-        label: "Quiz",
-        description: "4-option practice test",
+        labelKey: "studio.typeQuiz",
+        descKey: "studio.typeQuizDesc",
         Icon: HelpCircle,
     },
 ];
 
-function getFriendlySourceLabel(item: MediaItem, sourceType: MediaSourceType, photoOrdinal: number): string {
+function getFriendlySourceLabel(
+    item: MediaItem,
+    sourceType: MediaSourceType,
+    photoOrdinal: number,
+    t: TranslateFn,
+): string {
     const trimmed = item.caption?.trim();
     if (trimmed) return trimmed;
-    if (sourceType === "image") return `Lecture photo ${photoOrdinal}`;
+    if (sourceType === "image") return t("studio.lecturePhotoIndexed", { index: photoOrdinal });
     return item.fileName;
 }
 
-function buildLabeledMediaItems(mediaItems: MediaItem[]) {
+function buildLabeledMediaItems(mediaItems: MediaItem[], t: TranslateFn) {
     let count = 0;
     return mediaItems.map((item) => {
         const sourceType =
@@ -75,7 +86,7 @@ function buildLabeledMediaItems(mediaItems: MediaItem[]) {
         return {
             item,
             sourceType,
-            label: getFriendlySourceLabel(item, sourceType, count),
+            label: getFriendlySourceLabel(item, sourceType, count, t),
         };
     });
 }
@@ -87,6 +98,12 @@ function GenerateStudioModalContent({
     defaultType = "guide",
     onGenerated,
 }: Omit<GenerateStudioModalProps, "open">) {
+    const { t } = useI18n();
+    const tRef = useRef(t);
+    useEffect(() => {
+        tRef.current = t;
+    }, [t]);
+
     const activeSubjects = useMemo(() => subjects.filter((s) => !s.archived), [subjects]);
     const initialSubjectId = useMemo(() => {
         if (defaultSubjectId && activeSubjects.some((s) => s.id === defaultSubjectId)) {
@@ -100,6 +117,7 @@ function GenerateStudioModalContent({
     const [title, setTitle] = useState("");
     const [cardCount, setCardCount] = useState<number>(12);
     const [questionCount, setQuestionCount] = useState<number>(10);
+    const [outputLanguage, setOutputLanguage] = useState<StudioOutputLanguageCode>("auto");
 
     const [mediaItems, setMediaItems] = useState<MediaItem[]>([]);
     const [isLoadingMedia, setIsLoadingMedia] = useState<boolean>(Boolean(initialSubjectId));
@@ -148,8 +166,8 @@ function GenerateStudioModalContent({
     }
 
     const labeledMediaItems = useMemo(
-        () => buildLabeledMediaItems(mediaItems),
-        [mediaItems],
+        () => buildLabeledMediaItems(mediaItems, t),
+        [mediaItems, t],
     );
 
     function toggleMedia(id: string) {
@@ -177,7 +195,12 @@ function GenerateStudioModalContent({
         try {
             let createdId: string;
             if (artifactType === "guide") {
-                const res = await generateStudyGuide({ subjectId, mediaIds, title: trimmedTitle });
+                const res = await generateStudyGuide({
+                    subjectId,
+                    mediaIds,
+                    title: trimmedTitle,
+                    outputLanguage,
+                });
                 createdId = res.id;
             } else if (artifactType === "deck") {
                 const res = await generateFlashcardDeck({
@@ -185,6 +208,7 @@ function GenerateStudioModalContent({
                     mediaIds,
                     title: trimmedTitle,
                     cardCount,
+                    outputLanguage,
                 });
                 createdId = res.id;
             } else {
@@ -193,6 +217,7 @@ function GenerateStudioModalContent({
                     mediaIds,
                     title: trimmedTitle,
                     questionCount,
+                    outputLanguage,
                 });
                 createdId = res.id;
             }
@@ -216,7 +241,7 @@ function GenerateStudioModalContent({
             setErrorMessage(
                 err instanceof Error
                     ? err.message
-                    : "Could not start generation. Please try again.",
+                    : tRef.current("studio.generateFailed"),
             );
         } finally {
             setIsSubmitting(false);
@@ -238,10 +263,10 @@ function GenerateStudioModalContent({
             {/* Artifact Type Selector */}
             <div>
                 <span className="block text-xs font-semibold uppercase tracking-wide text-ink-muted">
-                    Type
+                    {t("studio.chooseType")}
                 </span>
                 <div className="mt-2 grid grid-cols-3 gap-2">
-                    {ARTIFACT_OPTIONS.map(({ value, label, description, Icon }) => {
+                    {ARTIFACT_OPTIONS.map(({ value, labelKey, descKey, Icon }) => {
                         const selected = artifactType === value;
                         return (
                             <button
@@ -260,9 +285,9 @@ function GenerateStudioModalContent({
                                     strokeWidth={1.75}
                                     aria-hidden="true"
                                 />
-                                <span className="mt-2 text-[13px] font-semibold text-ink">{label}</span>
+                                <span className="mt-2 text-[13px] font-semibold text-ink">{t(labelKey)}</span>
                                 <span className="mt-0.5 text-[11px] leading-snug text-ink-muted">
-                                    {description}
+                                    {t(descKey)}
                                 </span>
                             </button>
                         );
@@ -276,11 +301,11 @@ function GenerateStudioModalContent({
                     htmlFor="studio-generate-subject"
                     className="block text-xs font-semibold uppercase tracking-wide text-ink-muted"
                 >
-                    Subject
+                    {t("studio.subjectLabel")}
                 </label>
                 {activeSubjects.length === 0 ? (
                     <p className="mt-1.5 rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-ink-muted">
-                        Create an active subject and upload notes first.
+                        {t("studio.noActiveSubjects")}
                     </p>
                 ) : (
                     <Select
@@ -306,14 +331,14 @@ function GenerateStudioModalContent({
                         htmlFor="studio-generate-title"
                         className="block text-xs font-semibold uppercase tracking-wide text-ink-muted"
                     >
-                        Title (optional)
+                        {t("studio.titleLabel")}
                     </label>
                     <Input
                         id="studio-generate-title"
                         value={title}
                         onChange={(e) => setTitle(e.target.value)}
                         maxLength={120}
-                        placeholder="Auto-generated from your notes if blank"
+                        placeholder={t("studio.titleAutoPlaceholder")}
                         className="mt-1.5"
                     />
                 </div>
@@ -324,7 +349,7 @@ function GenerateStudioModalContent({
                             htmlFor="studio-generate-card-count"
                             className="block text-xs font-semibold uppercase tracking-wide text-ink-muted"
                         >
-                            Cards
+                            {t("studio.cardCountLabel")}
                         </label>
                         <Select
                             id="studio-generate-card-count"
@@ -332,10 +357,10 @@ function GenerateStudioModalContent({
                             onChange={(e) => setCardCount(Number(e.target.value))}
                             className="mt-1.5 font-mono tabular-nums"
                         >
-                            <option value="8">8 cards</option>
-                            <option value="12">12 cards</option>
-                            <option value="16">16 cards</option>
-                            <option value="20">20 cards</option>
+                            <option value="8">{t("studio.cardCountOption", { count: 8 })}</option>
+                            <option value="12">{t("studio.cardCountOption", { count: 12 })}</option>
+                            <option value="16">{t("studio.cardCountOption", { count: 16 })}</option>
+                            <option value="20">{t("studio.cardCountOption", { count: 20 })}</option>
                         </Select>
                     </div>
                 )}
@@ -346,7 +371,7 @@ function GenerateStudioModalContent({
                             htmlFor="studio-generate-question-count"
                             className="block text-xs font-semibold uppercase tracking-wide text-ink-muted"
                         >
-                            Questions
+                            {t("studio.questionCountLabel")}
                         </label>
                         <Select
                             id="studio-generate-question-count"
@@ -354,24 +379,49 @@ function GenerateStudioModalContent({
                             onChange={(e) => setQuestionCount(Number(e.target.value))}
                             className="mt-1.5 font-mono tabular-nums"
                         >
-                            <option value="5">5 questions</option>
-                            <option value="10">10 questions</option>
-                            <option value="15">15 questions</option>
-                            <option value="20">20 questions</option>
+                            <option value="5">{t("studio.questionCountOption", { count: 5 })}</option>
+                            <option value="10">{t("studio.questionCountOption", { count: 10 })}</option>
+                            <option value="15">{t("studio.questionCountOption", { count: 15 })}</option>
+                            <option value="20">{t("studio.questionCountOption", { count: 20 })}</option>
                         </Select>
                     </div>
                 )}
+            </div>
+
+            {/* Output Language Selector */}
+            <div>
+                <label
+                    htmlFor="studio-generate-output-language"
+                    className="block text-xs font-semibold uppercase tracking-wide text-ink-muted"
+                >
+                    {t("studioOutputLanguage.label")}
+                </label>
+                <Select
+                    id="studio-generate-output-language"
+                    value={outputLanguage}
+                    onChange={(e) => setOutputLanguage(e.target.value as StudioOutputLanguageCode)}
+                    className="mt-1.5"
+                >
+                    {STUDIO_OUTPUT_LANGUAGES.map((opt) => (
+                        <option key={opt.code} value={opt.code}>
+                            {t(`studioOutputLanguage.${opt.code}`)}
+                        </option>
+                    ))}
+                </Select>
             </div>
 
             {/* Source Media Checkboxes */}
             <div>
                 <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-                        Source notes (optional)
+                        {t("studio.sourcesOptionalLabel")}
                     </span>
                     {selectedMediaIds.length > 0 && (
                         <span className="font-mono text-[11px] tabular-nums text-primary">
-                            {selectedMediaIds.length} / {MAX_SOURCE_MEDIA} selected
+                            {t("studio.sourcesSelectedRatio", {
+                                selected: selectedMediaIds.length,
+                                max: MAX_SOURCE_MEDIA,
+                            })}
                         </span>
                     )}
                 </div>
@@ -379,11 +429,11 @@ function GenerateStudioModalContent({
                 {isLoadingMedia ? (
                     <div className="mt-2 flex items-center gap-2 rounded-xl border border-border bg-canvas px-3.5 py-3 text-xs text-ink-muted">
                         <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" strokeWidth={1.75} aria-hidden="true" />
-                        <span>Loading completed notes…</span>
+                        <span>{t("studio.loadingSources")}</span>
                     </div>
                 ) : mediaItems.length === 0 ? (
                     <div className="mt-2 rounded-xl border border-border bg-canvas px-3.5 py-3 text-xs text-ink-muted">
-                        No completed notes in this subject yet. Upload photos or documents and wait for OCR to complete.
+                        {t("studio.noCompletedSourcesHint")}
                     </div>
                 ) : (
                     <>
@@ -413,7 +463,7 @@ function GenerateStudioModalContent({
                                             {label}
                                         </span>
                                         <Badge variant="neutral" className="shrink-0 uppercase text-[10px]">
-                                            {sourceType === "image" ? "Photo" : sourceType}
+                                            {sourceType === "image" ? t("studio.photoBadge") : sourceType}
                                         </Badge>
                                     </label>
                                 );
@@ -421,7 +471,7 @@ function GenerateStudioModalContent({
                         </div>
                         <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-ink-muted">
                             <CheckSquare className="h-3 w-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                            <span>Leave unchecked to include up to 20 recent notes in this subject.</span>
+                            <span>{t("studio.autoIncludeHint")}</span>
                         </p>
                     </>
                 )}
@@ -429,7 +479,7 @@ function GenerateStudioModalContent({
 
             <div className="flex items-center justify-end gap-2 border-t border-border pt-3">
                 <Button type="button" variant="outline" size="md" onClick={onClose}>
-                    Cancel
+                    {t("common.cancel")}
                 </Button>
                 <Button
                     type="submit"
@@ -441,7 +491,7 @@ function GenerateStudioModalContent({
                     }
                 >
                     <Sparkles className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                    {isSubmitting ? "Generating…" : "Generate"}
+                    {isSubmitting ? t("studio.generatingButton") : t("studio.generateButton")}
                 </Button>
             </div>
         </form>
@@ -456,6 +506,7 @@ export function GenerateStudioModal({
     defaultType,
     onGenerated,
 }: GenerateStudioModalProps) {
+    const { t } = useI18n();
     const [sessionKey, setSessionKey] = useState(0);
     const [prevOpen, setPrevOpen] = useState(open);
 
@@ -467,7 +518,7 @@ export function GenerateStudioModal({
     }
 
     return (
-        <BottomSheet open={open} onClose={onClose} title="Generate in Study Studio">
+        <BottomSheet open={open} onClose={onClose} title={t("studio.modalHeading")}>
             <GenerateStudioModalContent
                 key={sessionKey}
                 onClose={onClose}

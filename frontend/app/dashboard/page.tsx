@@ -20,6 +20,8 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input, Textarea } from "@/components/ui/Input";
+import { useI18n } from "@/components/I18nProvider";
+import { formatRelativeTimeLocalized } from "@/lib/i18n-format";
 import {
     createSubject,
     CreateSubjectInput,
@@ -33,19 +35,6 @@ import {
 
 const DEFAULT_SUBJECT_COLOR = "#0050cb";
 
-// ── Relative time ─────────────────────────────────────────────────────────────
-function relativeTime(iso: string): string {
-    const diff = Date.now() - new Date(iso).getTime();
-    const m = Math.floor(diff / 60000);
-    if (m < 1) return "Just now";
-    if (m < 60) return `${m}m ago`;
-    const h = Math.floor(m / 60);
-    if (h < 24) return `${h}h ago`;
-    const d = Math.floor(h / 24);
-    if (d < 7) return `${d}d ago`;
-    return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-}
-
 // ── Subject modal ─────────────────────────────────────────────────────────────
 function SubjectModal({
     subjectToEdit,
@@ -56,6 +45,7 @@ function SubjectModal({
     onClose: () => void;
     onSuccess: (subject: Subject, isEdit: boolean) => void;
 }) {
+    const { t } = useI18n();
     const [form, setForm] = useState<CreateSubjectInput>({
         name: subjectToEdit?.name || "",
         description: subjectToEdit?.description || "",
@@ -91,17 +81,27 @@ function SubjectModal({
             onSuccess(saved, !!subjectToEdit);
             onClose();
         } catch (err) {
-            setError(err instanceof Error ? err.message : (subjectToEdit ? "Failed to update subject." : "Failed to create subject."));
+            setError(
+                err instanceof Error
+                    ? err.message
+                    : subjectToEdit
+                    ? t("subjects.updateFailed")
+                    : t("subjects.createFailed"),
+            );
         } finally {
             setIsSubmitting(false);
         }
     }
 
     return (
-        <BottomSheet open={true} onClose={onClose} title={subjectToEdit ? "Edit subject" : "New subject"}>
+        <BottomSheet
+            open={true}
+            onClose={onClose}
+            title={subjectToEdit ? t("subjects.editSubject") : t("subjects.newSubject")}
+        >
             <div className="px-5 py-2">
                 <p className="text-sm text-ink-secondary">
-                    Organize your lecture photos and study documents by subject.
+                    {t("subjects.modalSubtitle")}
                 </p>
 
                 {error && (
@@ -113,41 +113,41 @@ function SubjectModal({
                 <form onSubmit={handleSubmit} className="mt-5 space-y-4 pb-4">
                     <div>
                         <label htmlFor="subject-name-input" className="block text-sm font-medium text-ink-secondary">
-                            Subject name *
+                            {t("subjects.nameLabel")} *
                         </label>
                         <Input
                             id="subject-name-input"
                             required
                             value={form.name}
                             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                            placeholder="e.g. Calculus 1"
+                            placeholder={t("subjects.namePlaceholder")}
                             className="mt-1.5 h-11"
                         />
                     </div>
 
                     <div>
                         <label htmlFor="subject-description-input" className="block text-sm font-medium text-ink-secondary">
-                            Description
+                            {t("subjects.descriptionLabel")}
                         </label>
                         <Textarea
                             id="subject-description-input"
                             value={form.description}
                             onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
                             rows={2}
-                            placeholder="Optional notes…"
+                            placeholder={t("subjects.descriptionPlaceholder")}
                             className="mt-1.5 resize-none py-2.5"
                         />
                     </div>
 
                     <div>
                         <label htmlFor="subject-semester-input" className="block text-sm font-medium text-ink-secondary">
-                            Semester
+                            {t("subjects.semesterLabel")}
                         </label>
                         <Input
                             id="subject-semester-input"
                             value={form.semester}
                             onChange={(e) => setForm((f) => ({ ...f, semester: e.target.value }))}
-                            placeholder="e.g. 2025-1"
+                            placeholder={t("subjects.semesterPlaceholder")}
                             className="mt-1.5 h-11"
                         />
                     </div>
@@ -160,7 +160,11 @@ function SubjectModal({
                             disabled={!form.name.trim()}
                             className="h-11 w-full text-[15px] font-semibold"
                         >
-                            {isSubmitting ? "Saving…" : (subjectToEdit ? "Save changes" : "Create subject")}
+                            {isSubmitting
+                                ? t("common.saving")
+                                : subjectToEdit
+                                ? t("subjects.saveChanges")
+                                : t("subjects.createAction")}
                         </Button>
                     </div>
                 </form>
@@ -172,6 +176,7 @@ function SubjectModal({
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function SubjectsPage() {
     const router = useRouter();
+    const { t, bcp47 } = useI18n();
     const [subjects, setSubjects] = useState<Subject[]>([]);
     const [searchQuery, setSearchQuery] = useState("");
     const [unassignedMedia, setUnassignedMedia] = useState<MediaItem[]>([]);
@@ -232,12 +237,12 @@ export default function SubjectsPage() {
     }, [subjects, searchQuery]);
 
     async function handleDelete(subjectId: string, subjectName: string) {
-        if (!confirm(`Are you sure you want to delete "${subjectName}"?`)) return;
+        if (!confirm(t("subjects.deleteConfirm", { name: subjectName }))) return;
         try {
             await deleteSubject(subjectId);
             setSubjects((prev) => prev.filter((s) => s.id !== subjectId));
         } catch (err) {
-            alert(err instanceof Error ? err.message : "Failed to delete subject.");
+            alert(err instanceof Error ? err.message : t("subjects.deleteFailed"));
         }
         setOpenMenuId(null);
     }
@@ -247,19 +252,23 @@ export default function SubjectsPage() {
             {/* Header */}
             <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
-                    <h1 className="text-2xl font-bold tracking-tight text-ink">Subjects</h1>
+                    <h1 className="text-2xl font-bold tracking-tight text-ink">{t("subjects.title")}</h1>
                     <p className="mt-1 text-sm text-ink-secondary">
-                        Organize lecture photos, slides, and study spaces
+                        {t("subjects.pageSubtitle")}
                     </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                     <Link
                         href="/dashboard/unsorted"
-                        aria-label={unassignedMedia.length > 0 ? `Unsorted (${unassignedMedia.length})` : "Unsorted"}
+                        aria-label={
+                            unassignedMedia.length > 0
+                                ? `${t("subjects.unsortedTitle")} (${unassignedMedia.length})`
+                                : t("subjects.unsortedTitle")
+                        }
                         className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-ink-secondary transition-colors duration-150 hover:border-border-strong hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                     >
                         <Inbox className="h-3.5 w-3.5 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
-                        <span>Unsorted</span>
+                        <span>{t("subjects.unsortedTitle")}</span>
                         {unassignedMedia.length > 0 && (
                             <Badge variant="primary" className="font-mono tabular-nums">
                                 {unassignedMedia.length}
@@ -268,11 +277,11 @@ export default function SubjectsPage() {
                     </Link>
                     <Button
                         onClick={() => { setEditingSubject(null); setShowSubjectModal(true); }}
-                        aria-label="New subject"
+                        aria-label={t("subjects.newSubject")}
                         className="h-9 w-9 shrink-0 rounded-full p-0 md:w-auto md:rounded-lg md:px-4"
                     >
                         <Plus className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                        <span className="hidden md:inline">New subject</span>
+                        <span className="hidden md:inline">{t("subjects.newSubject")}</span>
                     </Button>
                 </div>
             </div>
@@ -289,20 +298,20 @@ export default function SubjectsPage() {
                         </div>
                         <div className="min-w-0">
                             <div className="flex items-center gap-2">
-                                <span className="text-sm font-semibold text-ink">Unsorted</span>
+                                <span className="text-sm font-semibold text-ink">{t("subjects.unsortedTitle")}</span>
                                 <Badge variant="primary" className="font-mono tabular-nums">
                                     {unassignedMedia.length}
                                 </Badge>
                             </div>
                             <p className="mt-0.5 truncate text-xs text-ink-secondary">
                                 {unassignedMedia.some((m) => m.classificationStatus === "pending")
-                                    ? "AI is sorting items in the background — or assign manually."
-                                    : "Items waiting for a subject assignment."}
+                                    ? t("subjects.unsortedSortingHint")
+                                    : t("subjects.unsortedWaitingHint")}
                             </p>
                         </div>
                     </div>
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-primary/20 bg-surface px-2.5 py-1.5 text-xs font-semibold text-primary">
-                        <span>Review</span>
+                        <span>{t("subjects.reviewUnsorted")}</span>
                         <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                     </span>
                 </Link>
@@ -321,15 +330,15 @@ export default function SubjectsPage() {
                             type="search"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder="Search subjects by name or semester…"
-                            aria-label="Search subjects"
+                            placeholder={t("subjects.searchPlaceholder")}
+                            aria-label={t("subjects.searchAria")}
                             className="bg-surface pl-9 pr-9 [&::-webkit-search-cancel-button]:appearance-none"
                         />
                         {searchQuery && (
                             <button
                                 type="button"
                                 onClick={() => setSearchQuery("")}
-                                aria-label="Clear search"
+                                aria-label={t("subjects.clearSearchAria")}
                                 className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
                             >
                                 <X className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
@@ -338,8 +347,8 @@ export default function SubjectsPage() {
                     </div>
                     <span className="hidden shrink-0 font-mono text-xs tabular-nums text-ink-muted sm:inline">
                         {searchQuery.trim()
-                            ? `${filteredSubjects.length} / ${subjects.length} shown`
-                            : `${subjects.length} ${subjects.length === 1 ? "subject" : "subjects"}`}
+                            ? t("subjects.shownCount", { shown: filteredSubjects.length, total: subjects.length })
+                            : t("subjects.subjectCount", { count: subjects.length })}
                     </span>
                 </div>
             )}
@@ -365,7 +374,7 @@ export default function SubjectsPage() {
                                 <div className="absolute right-3 top-3.5 z-30">
                                     <button
                                         type="button"
-                                        aria-label="Subject options"
+                                        aria-label={t("subjects.optionsAria")}
                                         aria-expanded={openMenuId === subject.id}
                                         aria-haspopup="menu"
                                         onClick={(e) => {
@@ -394,7 +403,7 @@ export default function SubjectsPage() {
                                                 className="flex w-full items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:bg-surface-hover focus-visible:outline-none cursor-pointer"
                                             >
                                                 <Pencil className="h-3.5 w-3.5 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
-                                                Edit
+                                                {t("common.edit")}
                                             </button>
                                             <button
                                                 type="button"
@@ -406,7 +415,7 @@ export default function SubjectsPage() {
                                                 className="flex w-full items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-danger transition-colors hover:bg-danger-soft focus-visible:bg-danger-soft focus-visible:outline-none cursor-pointer"
                                             >
                                                 <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                                                Delete
+                                                {t("common.delete")}
                                             </button>
                                         </div>
                                     )}
@@ -433,7 +442,7 @@ export default function SubjectsPage() {
                                             {subject.description}
                                         </p>
                                     ) : (
-                                        <p className="text-xs text-ink-muted">No description</p>
+                                        <p className="text-xs text-ink-muted">{t("subjects.noDescription")}</p>
                                     )}
                                 </button>
 
@@ -447,7 +456,7 @@ export default function SubjectsPage() {
                                         <span className="text-xs text-ink-muted">—</span>
                                     )}
                                     <span className="ml-auto font-mono text-xs tabular-nums text-ink-muted">
-                                        {relativeTime(subject.updatedAt)}
+                                        {formatRelativeTimeLocalized(subject.updatedAt, t, bcp47)}
                                     </span>
                                 </div>
                             </Card>
@@ -459,9 +468,9 @@ export default function SubjectsPage() {
                     <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-surface-subtle text-ink-muted">
                         <Search className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
                     </div>
-                    <h3 className="mt-3 text-base font-semibold text-ink">No matching subjects</h3>
+                    <h3 className="mt-3 text-base font-semibold text-ink">{t("subjects.noMatchTitle")}</h3>
                     <p className="mt-1 text-sm text-ink-secondary">
-                        No subjects matched &ldquo;{searchQuery.trim()}&rdquo;.
+                        {t("subjects.noMatchBody", { query: searchQuery.trim() })}
                     </p>
                     <Button
                         variant="outline"
@@ -469,7 +478,7 @@ export default function SubjectsPage() {
                         className="mt-4"
                         onClick={() => setSearchQuery("")}
                     >
-                        Clear search
+                        {t("subjects.clearSearchAria")}
                     </Button>
                 </div>
             ) : (
@@ -477,16 +486,16 @@ export default function SubjectsPage() {
                     <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-primary/15 bg-primary-soft text-primary">
                         <FolderOpen className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
                     </div>
-                    <h3 className="mt-4 text-base font-semibold text-ink">No subjects yet</h3>
+                    <h3 className="mt-4 text-base font-semibold text-ink">{t("subjects.emptyTitle")}</h3>
                     <p className="mt-1 max-w-sm text-sm text-ink-secondary">
-                        Create your first subject to start organizing your lecture photos and notes.
+                        {t("subjects.emptyBody")}
                     </p>
                     <Button
                         onClick={() => { setEditingSubject(null); setShowSubjectModal(true); }}
                         className="mt-5"
                     >
                         <Plus className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                        Create subject
+                        {t("subjects.createAction")}
                     </Button>
                 </div>
             )}

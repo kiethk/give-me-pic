@@ -49,14 +49,31 @@ import {
 
 export type { QueuedUpload };
 
+export type UploadQueueErrorCode = "interrupted" | "quota" | "upload_failed";
+
+export interface QueuedUploadItem extends QueuedUpload {
+    errorCode?: UploadQueueErrorCode;
+}
+
+function inferErrorCode(item: QueuedUpload): UploadQueueErrorCode | undefined {
+    if (item.status !== "failed") return undefined;
+    const msg = item.errorMessage ?? "";
+    if (msg === "Upload interrupted.") return "interrupted";
+    if (msg === "Quota limit reached. Upgrade to Pro to continue.") return "quota";
+    if (msg === "Upload failed." || /^Upload failed \(\d+\)$/.test(msg)) return "upload_failed";
+    return undefined;
+}
+
 interface UseUploadQueue {
     /** Full queue snapshot — used to render pending/failed badges in the UI. */
-    queue: QueuedUpload[];
+    queue: QueuedUploadItem[];
     isOnline: boolean;
     /** True while the auto-retry loop is running. */
     isProcessing: boolean;
     /** Non-null when a 429 rate limit is active — shows how many seconds remain. */
     rateLimitMessage: string | null;
+    /** Structured seconds remaining for an active 429 rate limit. */
+    rateLimitSeconds: number | null;
     /** Non-null when a 402 quota limit was hit during queued upload. */
     quotaExceededMessage: string | null;
     /** Clear the active quota exceeded banner message. */
@@ -75,13 +92,15 @@ interface UseUploadQueue {
 }
 
 export function useUploadQueue(onUploadSuccess?: (uploaded?: MediaItem) => void): UseUploadQueue {
-    const [queue, setQueue] = useState<QueuedUpload[]>([]);
+    const [queue, setQueue] = useState<QueuedUploadItem[]>([]);
     const [isOnline, setIsOnline] = useState<boolean>(true);
     const [isProcessing, setIsProcessing] = useState(false);
     const [rateLimitMessage, setRateLimitMessage] = useState<string | null>(null);
+    const [rateLimitSeconds, setRateLimitSeconds] = useState<number | null>(null);
     const [quotaExceededMessage, setQuotaExceededMessage] = useState<string | null>(null);
     const processingRef = useRef(false); // guard against concurrent runs
     const rateLimitUntilRef = useRef<number>(0); // epoch ms when rate limit expires
+    const errorCodeMapRef = useRef<Map<string, UploadQueueErrorCode>>(new Map());
 
     // -----------------------------------------------------------------------
     // Sync IDB → React state
@@ -92,7 +111,16 @@ export function useUploadQueue(onUploadSuccess?: (uploaded?: MediaItem) => void)
             const all = await getAllUploads();
             // Keep only items that are not "done" (done items are deleted from IDB,
             // but show them briefly by keeping them in state until the next refresh)
-            setQueue(all);
+            const mapped: QueuedUploadItem[] = all.map((item) => {
+                if (item.status !== "failed") {
+                    errorCodeMapRef.current.delete(item.clientUploadId);
+                    return item;
+                }
+                const errorCode =
+                    errorCodeMapRef.current.get(item.clientUploadId) ?? inferErrorCode(item);
+                return errorCode ? { ...item, errorCode } : item;
+            });
+            setQueue(mapped);
         } catch {
             // IDB not available (SSR) — ignore
         }
@@ -119,6 +147,7 @@ export function useUploadQueue(onUploadSuccess?: (uploaded?: MediaItem) => void)
                 if (waitMs > 0) {
                     await new Promise((resolve) => setTimeout(resolve, waitMs));
                     setRateLimitMessage(null);
+                    setRateLimitSeconds(null);
                 }
 
                 await updateStatus(item.clientUploadId, "uploading");
@@ -148,12 +177,16 @@ export function useUploadQueue(onUploadSuccess?: (uploaded?: MediaItem) => void)
 
                     if (response.status === 429) {
                         // Parse Retry-After header (seconds)
-                        const retryAfterSec = parseInt(response.headers.get("Retry-After") ?? "60", 10);
+                        const parsedRetry = parseInt(response.headers.get("Retry-After") ?? "60", 10);
+                        const retryAfterSec =
+                            Number.isFinite(parsedRetry) && parsedRetry > 0 ? parsedRetry : 60;
                         rateLimitUntilRef.current = Date.now() + retryAfterSec * 1000;
+                        setRateLimitSeconds(retryAfterSec);
                         setRateLimitMessage(
                             `Upload rate limit reached. Retrying in ${retryAfterSec} second${retryAfterSec !== 1 ? "s" : ""}.`,
                         );
                         // Put this item back to pending so it's retried after the wait
+                        errorCodeMapRef.current.delete(item.clientUploadId);
                         await updateStatus(item.clientUploadId, "pending");
                         await refreshQueue();
                         break; // exit loop; processQueue will be called again after wait
@@ -164,6 +197,7 @@ export function useUploadQueue(onUploadSuccess?: (uploaded?: MediaItem) => void)
                         if (response.status === 402 || data?.code === "QUOTA_EXCEEDED") {
                             const errorMessage =
                                 data?.message || "Quota limit reached. Upgrade to Pro to continue.";
+                            errorCodeMapRef.current.set(item.clientUploadId, "quota");
                             await updateStatus(item.clientUploadId, "failed", errorMessage);
                             setQuotaExceededMessage(errorMessage);
                             window.dispatchEvent(
@@ -180,11 +214,13 @@ export function useUploadQueue(onUploadSuccess?: (uploaded?: MediaItem) => void)
                     }
 
                     const uploaded = (await response.json().catch(() => undefined)) as MediaItem | undefined;
+                    errorCodeMapRef.current.delete(item.clientUploadId);
                     await removeFromQueue(item.clientUploadId);
                     setQuotaExceededMessage(null);
                     onUploadSuccess?.(uploaded);
                 } catch (err) {
                     const msg = err instanceof Error ? err.message : "Upload failed.";
+                    errorCodeMapRef.current.set(item.clientUploadId, "upload_failed");
                     await updateStatus(item.clientUploadId, "failed", msg);
                 }
 
@@ -210,6 +246,7 @@ export function useUploadQueue(onUploadSuccess?: (uploaded?: MediaItem) => void)
                 // recover it to "failed" so it can be retried or dismissed.
                 for (const item of all) {
                     if (item.status === "uploading") {
+                        errorCodeMapRef.current.set(item.clientUploadId, "interrupted");
                         await updateStatus(item.clientUploadId, "failed", "Upload interrupted.");
                     }
                 }
@@ -293,6 +330,7 @@ export function useUploadQueue(onUploadSuccess?: (uploaded?: MediaItem) => void)
 
     const removeItem = useCallback(
         async (clientUploadId: string) => {
+            errorCodeMapRef.current.delete(clientUploadId);
             await removeFromQueue(clientUploadId);
             await refreshQueue();
         },
@@ -313,6 +351,7 @@ export function useUploadQueue(onUploadSuccess?: (uploaded?: MediaItem) => void)
         isOnline,
         isProcessing,
         rateLimitMessage,
+        rateLimitSeconds,
         quotaExceededMessage,
         clearQuotaError,
         addToQueue,

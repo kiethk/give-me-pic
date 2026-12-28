@@ -36,14 +36,17 @@ import {
     updateMediaSubject,
     uploadMedia,
 } from "@/lib/api-client";
-import { useUploadQueue } from "@/lib/use-upload-queue";
+import { useUploadQueue, type QueuedUploadItem } from "@/lib/use-upload-queue";
 import { consumePendingUploadFiles, subscribePendingUploadFiles } from "@/lib/pending-upload-store";
 import { DocumentDetailModal } from "@/components/DocumentDetailModal";
+import { useI18n } from "@/components/I18nProvider";
 import { PdfThumbnail } from "@/components/preview/PdfThumbnail";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input, Select } from "@/components/ui/Input";
+import { formatRelativeTimeLocalized } from "@/lib/i18n-format";
+import type { TranslateFn } from "@/lib/i18n";
 
 const AUTO_SORT_VALUE = "__auto__";
 const NEW_SUBJECT_VALUE = "__new__";
@@ -93,23 +96,54 @@ function formatFileSize(bytes: number): string {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function formatRelativeTime(iso: string): string {
-    const diff = Date.now() - new Date(iso).getTime();
-    const mins = Math.floor(diff / 60000);
-    if (mins < 1) return "Just now";
-    if (mins < 60) return `${mins}m ago`;
-    const hours = Math.floor(mins / 60);
-    if (hours < 24) return `${hours}h ago`;
-    const days = Math.floor(hours / 24);
-    if (days < 7) return `${days}d ago`;
-    return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-}
-
-function getFriendlyMediaTitle(item: MediaItem, sourceType: MediaSourceType): string {
+function getFriendlyMediaTitle(
+    item: MediaItem,
+    sourceType: MediaSourceType,
+    t: TranslateFn,
+): string {
     const trimmedCaption = item.caption?.trim();
     if (trimmedCaption) return trimmedCaption;
-    if (sourceType === "image") return "Lecture photo";
+    if (sourceType === "image") return t("media.lecturePhoto");
     return item.fileName;
+}
+
+const DEFAULT_QUOTA_MESSAGE = "Quota limit reached. Upgrade to Pro to continue.";
+
+function localizeUploadErrorMessage(message: string, t: TranslateFn): string {
+    const fileLimitMatch = /^File "(.+)" exceeds the (\d+) MB limit\.$/.exec(message);
+    if (fileLimitMatch) {
+        return t("upload.fileExceedsLimit", {
+            name: fileLimitMatch[1],
+            limitMb: fileLimitMatch[2],
+        });
+    }
+    if (message === "Could not upload file to storage server.") {
+        return t("upload.storageUploadFailed");
+    }
+    return message;
+}
+
+function getQueueItemErrorLabel(item: QueuedUploadItem, t: TranslateFn): string | null {
+    if (item.errorCode === "interrupted") {
+        return t("upload.queueInterrupted");
+    }
+    if (item.errorCode === "quota") {
+        return item.errorMessage && item.errorMessage !== DEFAULT_QUOTA_MESSAGE
+            ? item.errorMessage
+            : t("upload.queueQuotaExceeded");
+    }
+    if (item.errorCode === "upload_failed") {
+        const msg = item.errorMessage ?? "";
+        const statusMatch = /^Upload failed \((\d+)\)$/.exec(msg);
+        if (statusMatch) {
+            return t("upload.queueUploadFailedStatus", { status: statusMatch[1] });
+        }
+        if (!msg || msg === "Upload failed.") {
+            return t("upload.failed");
+        }
+        return msg;
+    }
+    return item.errorMessage ? localizeUploadErrorMessage(item.errorMessage, t) : null;
 }
 
 interface StagedFile {
@@ -128,9 +162,15 @@ interface DocUploadItem {
     progress: number;
     status: "uploading" | "failed";
     errorMessage?: string;
+    errorFallback?: boolean;
 }
 
 export default function UploadPage() {
+    const { t, bcp47 } = useI18n();
+    const tRef = useRef(t);
+    useEffect(() => {
+        tRef.current = t;
+    }, [t]);
     const [subjects, setSubjects] = useState<Subject[]>([]);
     const [selectedSubjectId, setSelectedSubjectId] = useState<string>(AUTO_SORT_VALUE);
     const [newSubjectName, setNewSubjectName] = useState("");
@@ -178,7 +218,7 @@ export default function UploadPage() {
     const {
         queue,
         isOnline,
-        rateLimitMessage,
+        rateLimitSeconds,
         quotaExceededMessage,
         clearQuotaError,
         addToQueue,
@@ -246,7 +286,7 @@ export default function UploadPage() {
         if (selectedSubjectId === NEW_SUBJECT_VALUE) {
             const nameToCreate = newSubjectName.trim();
             if (!nameToCreate) {
-                setUploadError("Enter a subject name or switch Destination to Auto-sort by AI.");
+                setUploadError(tRef.current("upload.enterSubjectOrAutoSort"));
                 return "invalid";
             }
             const created = await createSubject({ name: nameToCreate });
@@ -317,11 +357,12 @@ export default function UploadPage() {
                     );
                     return;
                 }
-                const message = err instanceof Error ? err.message : "Document upload failed.";
+                const isGeneric = !(err instanceof Error && err.message);
+                const message = err instanceof Error && err.message ? err.message : undefined;
                 setDocUploads((prev) =>
                     prev.map((d) =>
                         d.id === uploadId
-                            ? { ...d, status: "failed", errorMessage: message }
+                            ? { ...d, status: "failed", errorMessage: message, errorFallback: isGeneric }
                             : d,
                     ),
                 );
@@ -362,9 +403,7 @@ export default function UploadPage() {
                 });
 
                 if (supportedFiles.length === 0) {
-                    setUploadError(
-                        "Unsupported file format. Choose JPG, PNG, WEBP, HEIC images or PDF, DOCX, PPTX documents.",
-                    );
+                    setUploadError(tRef.current("upload.unsupportedFormatsDetail"));
                     return;
                 }
 
@@ -374,7 +413,9 @@ export default function UploadPage() {
                     const cap = sourceType === "image" ? MAX_IMAGE_SIZE_BYTES : MAX_DOCUMENT_SIZE_BYTES;
                     if (f.size > cap) {
                         const capMb = Math.round(cap / (1024 * 1024));
-                        oversizedMessages.push(`"${f.name}" exceeds the ${capMb} MB limit.`);
+                        oversizedMessages.push(
+                            tRef.current("upload.fileExceedsLimit", { name: f.name, limitMb: capMb }),
+                        );
                         return false;
                     }
                     return true;
@@ -394,9 +435,7 @@ export default function UploadPage() {
 
                 const offline = typeof navigator !== "undefined" && !navigator.onLine;
                 if (docFiles.length > 0 && offline) {
-                    setUploadError(
-                        "You are offline — documents (PDF, DOCX, PPTX) require an internet connection and bypass the offline photo queue.",
-                    );
+                    setUploadError(tRef.current("upload.offlineDocsError"));
                 }
 
                 // 1-tap Instant Upload mode
@@ -444,13 +483,19 @@ export default function UploadPage() {
                     }
 
                     const destinationLabel = targetSubjectId
-                        ? subjectMap.get(targetSubjectId)?.name || "selected subject"
-                        : "AI auto-sort";
+                        ? subjectMap.get(targetSubjectId)?.name || tRef.current("upload.selectedSubject")
+                        : tRef.current("upload.aiAutoSortLabel");
                     const uploadedCount = imageFiles.length + (hasUploadableDocs ? docFiles.length : 0);
                     showCaptureFeedback(
                         options?.fromPaste
-                            ? `Pasted ${uploadedCount} ${uploadedCount === 1 ? "file" : "files"} from clipboard → ${destinationLabel}`
-                            : `Started ${uploadedCount} upload${uploadedCount > 1 ? "s" : ""} → ${destinationLabel}`,
+                            ? tRef.current("upload.pastedFeedback", {
+                                  count: uploadedCount,
+                                  destination: destinationLabel,
+                              })
+                            : tRef.current("upload.startedFeedback", {
+                                  count: uploadedCount,
+                                  destination: destinationLabel,
+                              }),
                     );
                     return;
                 }
@@ -474,14 +519,14 @@ export default function UploadPage() {
                 setStagedFiles((prev) => [...prev, ...staged]);
                 if (options?.fromPaste) {
                     showCaptureFeedback(
-                        `Pasted ${staged.length} ${staged.length === 1 ? "file" : "files"} from clipboard`,
+                        tRef.current("upload.pastedStagedFeedback", { count: staged.length }),
                     );
                 }
             } catch (error) {
                 setUploadError(
-                    `Error reading files: ${
-                        error instanceof Error ? error.message : String(error)
-                    }`,
+                    tRef.current("upload.readFilesError", {
+                        error: error instanceof Error ? error.message : String(error),
+                    }),
                 );
             }
         },
@@ -634,9 +679,7 @@ export default function UploadPage() {
             }
 
             if (remainingDocs.length > 0) {
-                setUploadError(
-                    "Documents require an internet connection to upload and were kept staged.",
-                );
+                setUploadError(tRef.current("upload.docsRequireInternet"));
             }
 
             setStagedFiles(remainingDocs);
@@ -646,12 +689,14 @@ export default function UploadPage() {
             const startedCount = stagedFiles.length - remainingDocs.length;
             if (startedCount > 0) {
                 showCaptureFeedback(
-                    `Started ${startedCount} upload${startedCount > 1 ? "s" : ""}`,
+                    tRef.current("upload.startedStagedFeedback", { count: startedCount }),
                 );
             }
         } catch (error) {
             setUploadError(
-                `Upload failed: ${error instanceof Error ? error.message : String(error)}`,
+                tRef.current("upload.uploadFailedDetail", {
+                    error: error instanceof Error ? error.message : String(error),
+                }),
             );
         } finally {
             setIsSubmitting(false);
@@ -667,7 +712,7 @@ export default function UploadPage() {
             );
             setRecentUploads((prev) => prev.map((m) => (m.id === mediaId ? updated : m)));
         } catch (err) {
-            setUploadError(err instanceof Error ? err.message : "Could not update subject.");
+            setUploadError(err instanceof Error ? err.message : tRef.current("subjects.couldNotAssignSubject"));
         } finally {
             setMovingMediaId(null);
         }
@@ -677,7 +722,11 @@ export default function UploadPage() {
     const failed = queue.filter((u) => u.status === "failed");
     const uploadingDocs = docUploads.filter((d) => d.status === "uploading");
     const failedDocs = docUploads.filter((d) => d.status === "failed");
-    const activeQuotaMessage = docQuotaError || quotaExceededMessage;
+    const localizedQuotaFallback =
+        quotaExceededMessage === DEFAULT_QUOTA_MESSAGE
+            ? t("upload.queueQuotaExceeded")
+            : quotaExceededMessage;
+    const activeQuotaMessage = docQuotaError || localizedQuotaFallback;
     const unassignedCount = recentUploads.filter((m) => !m.subjectId).length;
 
     return (
@@ -686,10 +735,10 @@ export default function UploadPage() {
             <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
                     <h1 className="text-2xl font-bold tracking-tight text-ink">
-                        Upload
+                        {t("upload.pageTitle")}
                     </h1>
                     <p className="mt-1 text-sm text-ink-secondary">
-                        Add lecture photos or study documents.
+                        {t("upload.pageSubtitle")}
                     </p>
                 </div>
                 {unassignedCount > 0 && (
@@ -698,7 +747,7 @@ export default function UploadPage() {
                         className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border border-border-strong bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:bg-surface-hover"
                     >
                         <Inbox className="h-3.5 w-3.5 text-primary" strokeWidth={1.75} aria-hidden="true" />
-                        <span>Unsorted</span>
+                        <span>{t("subjects.unsortedTitle")}</span>
                         <Badge variant="primary" className="font-mono tabular-nums">
                             {unassignedCount}
                         </Badge>
@@ -711,7 +760,7 @@ export default function UploadPage() {
                 <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-warning/30 bg-warning-soft px-4 py-3 text-sm text-warning">
                     <WifiOff className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                     <span>
-                        Offline — photos queue locally. Documents require an internet connection.
+                        {t("upload.offlineDocsNotice")}
                     </span>
                 </div>
             )}
@@ -725,7 +774,7 @@ export default function UploadPage() {
                     <button
                         type="button"
                         onClick={() => setUploadError(null)}
-                        aria-label="Dismiss error"
+                        aria-label={t("upload.dismissErrorAria")}
                         className="rounded p-1 text-danger-ink hover:bg-danger/10 cursor-pointer"
                     >
                         <X className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
@@ -744,10 +793,10 @@ export default function UploadPage() {
                 </div>
             )}
 
-            {rateLimitMessage && (
+            {rateLimitSeconds !== null && (
                 <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-warning/30 bg-warning-soft px-4 py-3 text-sm text-warning">
                     <Clock className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                    <span>{rateLimitMessage}</span>
+                    <span>{t("upload.rateLimitBanner", { count: rateLimitSeconds })}</span>
                 </div>
             )}
 
@@ -760,7 +809,7 @@ export default function UploadPage() {
                             aria-hidden="true"
                         />
                         <div>
-                            <p className="font-semibold text-ink">Quota limit reached</p>
+                            <p className="font-semibold text-ink">{t("upload.quotaLimitTitle")}</p>
                             <p className="mt-0.5 text-[13px] text-ink-secondary">
                                 {activeQuotaMessage}
                             </p>
@@ -781,7 +830,7 @@ export default function UploadPage() {
                                 )
                             }
                         >
-                            Upgrade Pro
+                            {t("nav.upgradePro")}
                         </Button>
                         <Button
                             type="button"
@@ -791,9 +840,9 @@ export default function UploadPage() {
                                 clearQuotaError();
                                 setDocQuotaError(null);
                             }}
-                            aria-label="Dismiss quota alert"
+                            aria-label={t("upload.dismissQuotaAria")}
                         >
-                            Dismiss
+                            {t("upload.dismiss")}
                         </Button>
                     </div>
                 </div>
@@ -809,7 +858,7 @@ export default function UploadPage() {
                                 htmlFor="upload-destination-select"
                                 className="shrink-0 text-xs font-medium text-ink-secondary"
                             >
-                                Destination
+                                {t("upload.destinationLabel")}
                             </label>
                             <div className="relative min-w-0 flex-1 sm:max-w-xs">
                                 <Select
@@ -818,13 +867,13 @@ export default function UploadPage() {
                                     onChange={(e) => setSelectedSubjectId(e.target.value)}
                                     className="h-9 appearance-none bg-canvas/70 pl-3 pr-8 text-xs font-medium"
                                 >
-                                    <option value={AUTO_SORT_VALUE}>Auto-sort by AI</option>
+                                    <option value={AUTO_SORT_VALUE}>{t("upload.autoSortOption")}</option>
                                     {subjects.map((s) => (
                                         <option key={s.id} value={s.id}>
                                             {s.name}
                                         </option>
                                     ))}
-                                    <option value={NEW_SUBJECT_VALUE}>+ New subject</option>
+                                    <option value={NEW_SUBJECT_VALUE}>{t("upload.newSubjectOption")}</option>
                                 </Select>
                                 <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-ink-muted">
                                     <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
@@ -834,13 +883,13 @@ export default function UploadPage() {
 
                         <div className="flex items-center justify-between gap-2.5 sm:justify-end">
                             <span className="text-xs font-medium text-ink-secondary">
-                                Instant upload
+                                {t("upload.instantUploadLabel")}
                             </span>
                             <button
                                 type="button"
                                 role="switch"
                                 aria-checked={instantUpload}
-                                aria-label="Toggle instant upload"
+                                aria-label={t("upload.instantUploadAria")}
                                 onClick={() => setInstantUpload((prev) => !prev)}
                                 className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
                                     instantUpload ? "bg-primary" : "bg-border-strong"
@@ -860,8 +909,8 @@ export default function UploadPage() {
                             <Input
                                 value={newSubjectName}
                                 onChange={(e) => setNewSubjectName(e.target.value)}
-                                placeholder="New subject name (e.g. Operating Systems)"
-                                aria-label="New subject name"
+                                placeholder={t("upload.newSubjectPlaceholder")}
+                                aria-label={t("subjects.newSubjectNameAria")}
                                 className="h-9 bg-canvas/60 text-xs"
                             />
                         </div>
@@ -878,7 +927,7 @@ export default function UploadPage() {
                         className="h-12 w-full text-sm font-semibold"
                     >
                         <Camera className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                        Take Photo
+                        {t("upload.takePhoto")}
                     </Button>
                     <Button
                         type="button"
@@ -888,7 +937,7 @@ export default function UploadPage() {
                         className="h-11 w-full text-sm"
                     >
                         <ImagePlus className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                        Choose from Gallery
+                        {t("upload.chooseFromGallery")}
                     </Button>
                 </div>
 
@@ -918,16 +967,16 @@ export default function UploadPage() {
 
                     <div>
                         <p className="text-base font-semibold text-ink">
-                            Drag &amp; drop, browse, or press Ctrl+V to paste
+                            {t("upload.dropzoneHeading")}
                         </p>
                     </div>
 
                     <div className="flex flex-wrap items-center justify-center gap-2">
                         <span className="inline-flex items-center whitespace-nowrap rounded-full border border-border bg-canvas px-3 py-1 text-[11px] font-medium text-ink-secondary">
-                            Photos · JPG, PNG, HEIC · 20 MB
+                            {t("upload.photosHint")}
                         </span>
                         <span className="inline-flex items-center whitespace-nowrap rounded-full border border-border bg-canvas px-3 py-1 text-[11px] font-medium text-ink-secondary">
-                            Docs · PDF, DOCX, PPTX · 25 MB
+                            {t("upload.docsHint")}
                         </span>
                     </div>
 
@@ -938,7 +987,7 @@ export default function UploadPage() {
                         onClick={() => fileInputRef.current?.click()}
                     >
                         <ImagePlus className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                        Choose Files
+                        {t("upload.chooseFiles")}
                     </Button>
                 </div>
 
@@ -964,7 +1013,7 @@ export default function UploadPage() {
                     <Card className="p-4 space-y-3">
                         <div className="flex items-center justify-between">
                             <span className="text-sm font-semibold text-ink">
-                                Selected files ({stagedFiles.length})
+                                {t("upload.selectedFilesCount", { count: stagedFiles.length })}
                             </span>
                             <button
                                 type="button"
@@ -976,7 +1025,7 @@ export default function UploadPage() {
                                 }}
                                 className="text-xs font-medium text-danger hover:underline cursor-pointer"
                             >
-                                Clear all
+                                {t("upload.clearAll")}
                             </button>
                         </div>
 
@@ -998,12 +1047,12 @@ export default function UploadPage() {
                                                 setPreviewLocalFile(item.file);
                                             }
                                         }}
-                                        aria-label={`Preview staged photo ${idx + 1}`}
+                                        aria-label={t("upload.previewStagedPhotoAria", { index: idx + 1 })}
                                         className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-border bg-canvas transition-colors hover:border-primary cursor-pointer"
                                     >
                                         <Image
                                             src={item.previewUrl}
-                                            alt={caption || `Staged photo ${idx + 1}`}
+                                            alt={caption || t("upload.stagedPhotoAlt", { index: idx + 1 })}
                                             fill
                                             unoptimized
                                             className="object-cover"
@@ -1014,7 +1063,7 @@ export default function UploadPage() {
                                                 e.stopPropagation();
                                                 removeStagedFile(idx);
                                             }}
-                                            aria-label="Remove file"
+                                            aria-label={t("upload.removeFileAria")}
                                             className="absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-ink/70 text-white hover:bg-ink cursor-pointer"
                                         >
                                             <X className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
@@ -1036,7 +1085,7 @@ export default function UploadPage() {
                                                 setPreviewLocalFile(item.file);
                                             }
                                         }}
-                                        aria-label={`Preview staged ${item.file.name}`}
+                                        aria-label={t("upload.previewStagedFileAria", { name: item.file.name })}
                                         className="relative flex h-20 w-36 shrink-0 flex-col justify-between overflow-hidden rounded-xl border border-border bg-canvas p-2.5 transition-colors hover:border-primary cursor-pointer"
                                     >
                                         {item.sourceType === "pdf" ? (
@@ -1077,7 +1126,7 @@ export default function UploadPage() {
                                                 e.stopPropagation();
                                                 removeStagedFile(idx);
                                             }}
-                                            aria-label="Remove document"
+                                            aria-label={t("upload.removeDocumentAria")}
                                             className="absolute top-1 right-1 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-surface-subtle text-ink-secondary hover:bg-danger-soft hover:text-danger cursor-pointer"
                                         >
                                             <X className="h-3 w-3" strokeWidth={2} aria-hidden="true" />
@@ -1091,7 +1140,7 @@ export default function UploadPage() {
                             <Input
                                 value={caption}
                                 onChange={(e) => setCaption(e.target.value)}
-                                placeholder="Optional caption (e.g. Chapter 3 — Deadlocks)"
+                                placeholder={t("upload.captionPlaceholder")}
                                 className="h-10 flex-1 bg-canvas/60"
                             />
                             <Button
@@ -1107,8 +1156,8 @@ export default function UploadPage() {
                                     <Upload className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                                 )}
                                 {isSubmitting
-                                    ? "Uploading…"
-                                    : `Upload ${stagedFiles.length} ${stagedFiles.length === 1 ? "file" : "files"}`}
+                                    ? t("upload.uploading")
+                                    : t("upload.uploadFilesCount", { count: stagedFiles.length })}
                             </Button>
                         </div>
                     </Card>
@@ -1120,7 +1169,7 @@ export default function UploadPage() {
                         <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
                                 <Loader2 className="h-4 w-4 animate-spin text-primary" strokeWidth={2} aria-hidden="true" />
-                                <p className="text-sm font-semibold text-ink">Uploading documents</p>
+                                <p className="text-sm font-semibold text-ink">{t("upload.uploadingDocsTitle")}</p>
                             </div>
                             <Badge variant="primary" className="font-mono tabular-nums">
                                 {uploadingDocs.length}
@@ -1149,7 +1198,7 @@ export default function UploadPage() {
                                                 </div>
                                                 <div className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-muted">
                                                     <span className="uppercase">{doc.sourceType}</span>
-                                                    <span>·</span>
+                                                    <span aria-hidden="true">—</span>
                                                     <span className="font-mono tabular-nums">
                                                         {formatFileSize(doc.file.size)}
                                                     </span>
@@ -1174,7 +1223,7 @@ export default function UploadPage() {
                     <Card className="p-4 space-y-3 border-danger/30">
                         <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
-                                <p className="text-sm font-semibold text-danger-ink">Failed document uploads</p>
+                                <p className="text-sm font-semibold text-danger-ink">{t("upload.failedDocsTitle")}</p>
                                 <Badge variant="danger" className="font-mono tabular-nums">
                                     {failedDocs.length}
                                 </Badge>
@@ -1185,11 +1234,17 @@ export default function UploadPage() {
                                 variant="ghost"
                                 onClick={() => setDocUploads((prev) => prev.filter((d) => d.status !== "failed"))}
                             >
-                                Clear
+                                {t("common.clear")}
                             </Button>
                         </div>
                         <div className="space-y-2">
-                            {failedDocs.map((doc) => (
+                            {failedDocs.map((doc) => {
+                                const docErrText = doc.errorFallback
+                                    ? t("upload.documentUploadFailed")
+                                    : doc.errorMessage
+                                    ? localizeUploadErrorMessage(doc.errorMessage, t)
+                                    : null;
+                                return (
                                 <div
                                     key={doc.id}
                                     className="flex items-center gap-3 rounded-lg border border-danger/30 bg-danger-soft/40 px-3 py-2"
@@ -1199,9 +1254,9 @@ export default function UploadPage() {
                                         <p className="truncate text-sm font-medium text-danger-ink">
                                             {doc.caption?.trim() || doc.file.name}
                                         </p>
-                                        {doc.errorMessage && (
+                                        {docErrText && (
                                             <p className="truncate text-xs text-ink-muted">
-                                                {doc.errorMessage}
+                                                {docErrText}
                                             </p>
                                         )}
                                     </div>
@@ -1216,7 +1271,7 @@ export default function UploadPage() {
                                                 doc.id,
                                             )
                                         }
-                                        aria-label="Retry document upload"
+                                        aria-label={t("upload.retryDocAria")}
                                         className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink hover:bg-surface cursor-pointer"
                                     >
                                         <RotateCw className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
@@ -1224,13 +1279,14 @@ export default function UploadPage() {
                                     <button
                                         type="button"
                                         onClick={() => setDocUploads((prev) => prev.filter((d) => d.id !== doc.id))}
-                                        aria-label="Dismiss failed document"
+                                        aria-label={t("upload.dismissFailedDocAria")}
                                         className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-danger-ink hover:bg-danger-soft cursor-pointer"
                                     >
                                         <X className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
                                     </button>
                                 </div>
-                            ))}
+                                );
+                            })}
                         </div>
                     </Card>
                 )}
@@ -1241,7 +1297,7 @@ export default function UploadPage() {
                         <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
                                 <Loader2 className="h-4 w-4 animate-spin text-primary" strokeWidth={2} aria-hidden="true" />
-                                <p className="text-sm font-semibold text-ink">Uploading</p>
+                                <p className="text-sm font-semibold text-ink">{t("upload.uploadingPhotosTitle")}</p>
                             </div>
                             <Badge variant="primary" className="font-mono tabular-nums">
                                 {uploading.length}
@@ -1257,18 +1313,18 @@ export default function UploadPage() {
                                         <Thumbnail
                                             buffer={item.fileBuffer}
                                             type={item.fileType}
-                                            alt={item.caption?.trim() || `Photo ${idx + 1}`}
+                                            alt={item.caption?.trim() || t("upload.photoAltIndex", { index: idx + 1 })}
                                         />
                                     </div>
                                     <div className="min-w-0 flex-1">
                                         <p className="truncate text-sm font-medium text-ink">
-                                            {item.caption?.trim() || "Lecture photo"}
+                                            {item.caption?.trim() || t("media.lecturePhoto")}
                                         </p>
                                         <p className="text-xs text-ink-muted">
-                                            {item.status === "uploading" ? "Uploading…" : "Queued"} ·{" "}
+                                            {item.status === "uploading" ? t("upload.uploading") : t("upload.queuedStatus")} —{" "}
                                             {item.subjectId
-                                                ? subjectMap.get(item.subjectId)?.name || "Pinned subject"
-                                                : "AI Auto-sort"}
+                                                ? subjectMap.get(item.subjectId)?.name || t("upload.pinnedSubject")
+                                                : t("upload.aiAutoSortLabel")}
                                         </p>
                                     </div>
                                 </div>
@@ -1282,22 +1338,24 @@ export default function UploadPage() {
                     <Card className="p-4 space-y-3 border-danger/30">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
-                                <p className="text-sm font-semibold text-danger-ink">Failed uploads</p>
+                                <p className="text-sm font-semibold text-danger-ink">{t("upload.failedUploadsTitle")}</p>
                                 <Badge variant="danger" className="font-mono tabular-nums">
                                     {failed.length}
                                 </Badge>
                             </div>
                             <div className="flex items-center gap-2">
                                 <Button type="button" size="sm" variant="outline" onClick={retryFailed}>
-                                    Retry all
+                                    {t("upload.retryAll")}
                                 </Button>
                                 <Button type="button" size="sm" variant="ghost" onClick={clearFailed}>
-                                    Clear
+                                    {t("common.clear")}
                                 </Button>
                             </div>
                         </div>
                         <div className="space-y-2">
-                            {failed.map((item) => (
+                            {failed.map((item) => {
+                                const errLabel = getQueueItemErrorLabel(item, t);
+                                return (
                                 <div
                                     key={item.clientUploadId}
                                     className="flex items-center gap-3 rounded-lg border border-danger/30 bg-danger-soft/40 px-3 py-2"
@@ -1309,24 +1367,25 @@ export default function UploadPage() {
                                     />
                                     <div className="min-w-0 flex-1">
                                         <p className="truncate text-sm font-medium text-danger-ink">
-                                            {item.caption?.trim() || "Lecture photo"}
+                                            {item.caption?.trim() || t("media.lecturePhoto")}
                                         </p>
-                                        {item.errorMessage && (
+                                        {errLabel && (
                                             <p className="truncate text-xs text-ink-muted">
-                                                {item.errorMessage}
+                                                {errLabel}
                                             </p>
                                         )}
                                     </div>
                                     <button
                                         type="button"
                                         onClick={() => removeItem(item.clientUploadId)}
-                                        aria-label="Dismiss failed upload"
+                                        aria-label={t("upload.dismissFailedAria")}
                                         className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-danger-ink hover:bg-danger-soft cursor-pointer"
                                     >
                                         <X className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
                                     </button>
                                 </div>
-                            ))}
+                                );
+                            })}
                         </div>
                     </Card>
                 )}
@@ -1335,10 +1394,10 @@ export default function UploadPage() {
                 {recentUploads.length > 0 && (
                     <Card className="p-4 space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
-                            <h2 className="text-sm font-semibold text-ink">Recent uploads</h2>
+                            <h2 className="text-sm font-semibold text-ink">{t("upload.recentUploadsTitle")}</h2>
                             {hasPendingBackgroundWork && (
                                 <Badge variant="warning" className="whitespace-nowrap">
-                                    Processing…
+                                    {t("media.statusProcessing")}
                                 </Badge>
                             )}
                         </div>
@@ -1351,7 +1410,7 @@ export default function UploadPage() {
                                     item.sourceType ?? inferSourceType(item.fileName, item.contentType);
                                 const isDocument = sourceType !== "image";
                                 const DocIcon = sourceType === "pptx" ? Presentation : FileText;
-                                const friendlyTitle = getFriendlyMediaTitle(item, sourceType);
+                                const friendlyTitle = getFriendlyMediaTitle(item, sourceType, t);
                                 const totalPages = item.totalPageCount ?? 1;
 
                                     return (
@@ -1395,27 +1454,27 @@ export default function UploadPage() {
                                                                 {sourceType}
                                                             </Badge>
                                                             <span className="font-mono tabular-nums">
-                                                                {totalPages}p
+                                                                {t("media.pagesShort", { count: totalPages })}
                                                             </span>
-                                                            <span>·</span>
+                                                            <span aria-hidden="true">—</span>
                                                         </>
                                                     )}
                                                     <span className="font-mono tabular-nums">
-                                                        {formatRelativeTime(item.createdAt)}
+                                                        {formatRelativeTimeLocalized(item.createdAt, t, bcp47)}
                                                     </span>
                                                     {isSorting && (
                                                         <>
-                                                            <span>·</span>
+                                                            <span aria-hidden="true">—</span>
                                                             <span className="font-medium text-warning">
-                                                                AI sorting…
+                                                                {t("subjects.aiSortingBadge")}
                                                             </span>
                                                         </>
                                                     )}
                                                     {item.ocrStatus === "failed" && (
                                                         <>
-                                                            <span>·</span>
+                                                            <span aria-hidden="true">—</span>
                                                             <span className="font-medium text-danger">
-                                                                OCR failed
+                                                                {t("media.ocrFailedShort")}
                                                             </span>
                                                         </>
                                                     )}
@@ -1426,7 +1485,7 @@ export default function UploadPage() {
                                         {/* Single compact subject select */}
                                         <div className="relative w-full shrink-0 sm:w-44">
                                             <Select
-                                                aria-label={`Assign subject for ${friendlyTitle}`}
+                                                aria-label={t("upload.assignSubjectForAria", { title: friendlyTitle })}
                                                 disabled={movingMediaId === item.id}
                                                 value={item.subjectId ?? AUTO_SORT_VALUE}
                                                 onChange={(e) =>
@@ -1434,7 +1493,7 @@ export default function UploadPage() {
                                                 }
                                                 className="h-9 appearance-none bg-surface pl-3 pr-8 text-xs font-medium"
                                             >
-                                                <option value={AUTO_SORT_VALUE}>Unsorted</option>
+                                                <option value={AUTO_SORT_VALUE}>{t("subjects.unsortedTitle")}</option>
                                                 {subjects.map((s) => (
                                                     <option key={s.id} value={s.id}>
                                                         {s.name}

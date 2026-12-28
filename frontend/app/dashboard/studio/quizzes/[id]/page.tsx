@@ -13,6 +13,7 @@ import {
     QuizQuestionItem,
     submitQuizAttempt,
 } from "@/lib/api-client";
+import { useI18n } from "@/components/I18nProvider";
 import { CitationPreviewModal } from "@/components/CitationPreviewModal";
 import { QuizLearnPlayer } from "@/components/studio/QuizLearnPlayer";
 import { QuizResultsSummary } from "@/components/studio/QuizResultsSummary";
@@ -24,6 +25,12 @@ import { Card } from "@/components/ui/Card";
 type QuizMode = "learn" | "test";
 
 export default function QuizPracticePage() {
+    const { t } = useI18n();
+    const tRef = useRef(t);
+    useEffect(() => {
+        tRef.current = t;
+    }, [t]);
+
     const params = useParams<{ id: string }>();
     const router = useRouter();
     const quizId = params?.id ?? "";
@@ -83,7 +90,7 @@ export default function QuizPracticePage() {
                     setError(
                         err instanceof Error
                             ? err.message
-                            : "Could not load quiz.",
+                            : tRef.current("quiz.loadFailed"),
                     );
                 }
             })
@@ -168,7 +175,7 @@ export default function QuizPracticePage() {
                 setSubmitError(
                     err instanceof Error
                         ? err.message
-                        : "Could not save quiz attempt.",
+                        : tRef.current("quiz.submitFailed"),
                 );
             } finally {
                 setIsSubmitting(false);
@@ -238,7 +245,7 @@ export default function QuizPracticePage() {
                     (mode === "learn" && liveProgress.current > 1) ||
                     (mode === "test" && liveProgress.current > 0));
             if (hasAttemptProgress) {
-                if (!confirm("Switch mode and restart this attempt?")) {
+                if (!confirm(tRef.current("quiz.switchModeConfirm"))) {
                     return;
                 }
             }
@@ -256,7 +263,7 @@ export default function QuizPracticePage() {
         ) {
             return;
         }
-        if (!confirm(`Delete "${quiz.title}" permanently?`)) return;
+        if (!confirm(tRef.current("studio.deleteItemConfirm", { title: quiz.title }))) return;
         setIsDeleting(true);
         setError("");
         try {
@@ -264,7 +271,7 @@ export default function QuizPracticePage() {
             router.push("/dashboard/studio");
         } catch (err) {
             setError(
-                err instanceof Error ? err.message : "Could not delete quiz.",
+                err instanceof Error ? err.message : tRef.current("quiz.deleteFailed"),
             );
             setIsDeleting(false);
         }
@@ -292,7 +299,7 @@ export default function QuizPracticePage() {
                             strokeWidth={1.75}
                             aria-hidden="true"
                         />
-                        <span>Loading quiz…</span>
+                        <span>{t("quiz.loadingQuiz")}</span>
                     </div>
                 </div>
             </div>
@@ -313,14 +320,14 @@ export default function QuizPracticePage() {
                                 strokeWidth={1.75}
                                 aria-hidden="true"
                             />
-                            <span>Study Studio</span>
+                            <span>{t("studio.title")}</span>
                         </Link>
                     </div>
                 </header>
 
                 <div className="mx-auto max-w-2xl px-4 py-8 space-y-4">
                     <h1 className="text-xl font-bold tracking-tight text-ink">
-                        Quiz unavailable
+                        {t("quiz.unavailableTitle")}
                     </h1>
                     <div
                         role="alert"
@@ -331,7 +338,7 @@ export default function QuizPracticePage() {
                             strokeWidth={1.75}
                             aria-hidden="true"
                         />
-                        <span>{error || "Quiz not found."}</span>
+                        <span>{error || t("quiz.notFound")}</span>
                     </div>
                 </div>
             </div>
@@ -355,7 +362,7 @@ export default function QuizPracticePage() {
                             strokeWidth={1.75}
                             aria-hidden="true"
                         />
-                        <span>Study Studio</span>
+                        <span>{t("studio.title")}</span>
                     </Link>
 
                     {/* Right: Delete button (Row 1 right on mobile, far right on desktop) */}
@@ -364,7 +371,7 @@ export default function QuizPracticePage() {
                             type="button"
                             variant="ghost"
                             size="sm"
-                            aria-label="Delete"
+                            aria-label={t("studio.deleteArtifact")}
                             disabled={
                                 quiz.status === "generating" ||
                                 isDeleting ||
@@ -379,7 +386,7 @@ export default function QuizPracticePage() {
                                 strokeWidth={1.75}
                                 aria-hidden="true"
                             />
-                            <span>Delete</span>
+                            <span>{t("studio.deleteArtifact")}</span>
                         </Button>
                     </div>
 
@@ -401,7 +408,7 @@ export default function QuizPracticePage() {
                         <div className="order-4 sm:order-3 flex w-full sm:w-auto items-center justify-between sm:justify-center gap-2.5 pb-1 sm:pb-0 shrink-0">
                             <div className="flex items-center gap-2">
                                 {isDrillRound && (
-                                    <Badge variant="primary">Retry missed</Badge>
+                                    <Badge variant="primary">{t("quiz.retryMissed")}</Badge>
                                 )}
                                 <span className="font-mono text-xs font-medium tabular-nums text-ink-muted">
                                     {displayProgress.current} /{" "}
@@ -411,7 +418,7 @@ export default function QuizPracticePage() {
 
                             <div
                                 role="group"
-                                aria-label="Quiz mode"
+                                aria-label={t("quiz.modeAria")}
                                 className="inline-flex items-center rounded-lg border border-border bg-canvas p-0.5"
                             >
                                 <button
@@ -425,7 +432,7 @@ export default function QuizPracticePage() {
                                             : "text-ink-secondary hover:bg-surface-hover hover:text-ink"
                                     }`}
                                 >
-                                    Learn
+                                    {t("quiz.learnMode")}
                                 </button>
                                 <button
                                     type="button"
@@ -438,7 +445,7 @@ export default function QuizPracticePage() {
                                             : "text-ink-secondary hover:bg-surface-hover hover:text-ink"
                                     }`}
                                 >
-                                    Test
+                                    {t("quiz.testMode")}
                                 </button>
                             </div>
                         </div>
@@ -449,7 +456,7 @@ export default function QuizPracticePage() {
                 {isReady && (
                     <div
                         role="progressbar"
-                        aria-label="Quiz progress"
+                        aria-label={t("quiz.progressAria")}
                         aria-valuenow={displayProgress.percent}
                         aria-valuemin={0}
                         aria-valuemax={100}
@@ -492,8 +499,7 @@ export default function QuizPracticePage() {
                                 {quiz.title}
                             </h2>
                             <p className="text-sm text-ink-muted">
-                                Generating practice questions and cited
-                                explanations…
+                                {t("quiz.generatingQuestions")}
                             </p>
                         </Card>
                     </div>
@@ -504,11 +510,10 @@ export default function QuizPracticePage() {
                                 <h2 className="text-lg font-semibold text-ink">
                                     {quiz.title}
                                 </h2>
-                                <Badge variant="danger">Failed</Badge>
+                                <Badge variant="danger">{t("studio.statusFailed")}</Badge>
                             </div>
                             <p className="text-sm text-danger-ink">
-                                {quiz.errorMessage ||
-                                    "Quiz generation failed."}
+                                {quiz.errorMessage || t("quiz.generationFailed")}
                             </p>
                         </Card>
                     </div>

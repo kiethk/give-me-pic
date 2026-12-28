@@ -25,6 +25,8 @@ import {
     MediaItem,
     MediaSourceType,
 } from "@/lib/api-client";
+import { useI18n } from "@/components/I18nProvider";
+import type { TranslateFn } from "@/lib/i18n";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { DocxPreview } from "@/components/preview/DocxPreview";
@@ -51,16 +53,17 @@ function getDisplayTitle(
     media: MediaItem | null | undefined,
     localFile: File | null | undefined,
     sourceType: MediaSourceType,
+    t: TranslateFn,
 ): string {
     if (media) {
         const caption = media.caption?.trim();
         if (caption) return caption;
-        return sourceType === "image" ? "Lecture photo" : media.fileName;
+        return sourceType === "image" ? t("media.lecturePhoto") : media.fileName;
     }
     if (localFile) {
-        return sourceType === "image" ? "Staged photo" : localFile.name;
+        return sourceType === "image" ? t("media.stagedPhoto") : localFile.name;
     }
-    return "Preview";
+    return t("media.previewFallbackTitle");
 }
 
 function DocumentDetailContent({
@@ -72,6 +75,7 @@ function DocumentDetailContent({
     localFile?: File | null;
     onClose: () => void;
 }) {
+    const { t } = useI18n();
     const sourceType: MediaSourceType = media
         ? (media.sourceType ?? inferSourceType(media.fileName, media.contentType))
         : localFile
@@ -84,7 +88,7 @@ function DocumentDetailContent({
     const [blocks, setBlocks] = useState<MediaBlock[]>([]);
     const [hasFetchedBlocks, setHasFetchedBlocks] = useState(false);
     const [isLoadingBlocks, setIsLoadingBlocks] = useState(false);
-    const [blocksError, setBlocksError] = useState<string | null>(null);
+    const [blocksError, setBlocksError] = useState<{ message?: string } | null>(null);
     const [localImageUrl, setLocalImageUrl] = useState<string | null>(null);
 
     useEffect(() => {
@@ -138,7 +142,9 @@ function DocumentDetailContent({
             })
             .catch((err) => {
                 if (!cancelled) {
-                    setBlocksError(err instanceof Error ? err.message : "Could not load extracted blocks.");
+                    setBlocksError({
+                        message: err instanceof Error && err.message ? err.message : undefined,
+                    });
                 }
             })
             .finally(() => {
@@ -167,16 +173,16 @@ function DocumentDetailContent({
             if (!md) continue;
             if (block.pageNumber !== lastPage) {
                 if (lastPage !== -1) {
-                    sections.push(`\n---\n\n*Page ${block.pageNumber}*\n`);
+                    sections.push(`\n---\n\n*${t("media.previewMarkdownPageDivider", { page: block.pageNumber })}*\n`);
                 }
                 lastPage = block.pageNumber;
             }
             sections.push(md);
         }
         return sections.join("\n\n");
-    }, [blocks]);
+    }, [blocks, t]);
 
-    const displayTitle = getDisplayTitle(media, localFile, sourceType);
+    const displayTitle = getDisplayTitle(media, localFile, sourceType, t);
     const totalPages = media?.totalPageCount ?? 1;
     const processedPages = media?.processedPageCount ?? totalPages;
     const fileSizeBytes = media?.sizeBytes ?? localFile?.size ?? 0;
@@ -215,8 +221,8 @@ function DocumentDetailContent({
                                 {media && isDocument && (
                                     <Badge variant="neutral" className="font-mono tabular-nums">
                                         {media.truncated
-                                            ? `${processedPages}/${totalPages} pages`
-                                            : `${totalPages} ${totalPages === 1 ? "page" : "pages"}`}
+                                            ? t("media.pagesProgress", { processed: processedPages, total: totalPages })
+                                            : t("media.pageCount", { count: totalPages })}
                                     </Badge>
                                 )}
                                 {fileSizeBytes > 0 && (
@@ -238,7 +244,7 @@ function DocumentDetailContent({
                                     className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                                 >
                                     <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                                    <span className="hidden sm:inline">Open</span>
+                                    <span className="hidden sm:inline">{t("common.open")}</span>
                                 </a>
                                 <a
                                     href={downloadUrl}
@@ -246,14 +252,14 @@ function DocumentDetailContent({
                                     className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-white transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                                 >
                                     <Download className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                                    <span className="hidden sm:inline">Download</span>
+                                    <span className="hidden sm:inline">{t("media.previewDownload")}</span>
                                 </a>
                             </>
                         )}
                         <button
                             type="button"
                             onClick={onClose}
-                            aria-label="Close document preview"
+                            aria-label={t("media.previewCloseAria")}
                             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
                         >
                             <X className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
@@ -267,11 +273,8 @@ function DocumentDetailContent({
                         <div className="flex items-center gap-2">
                             <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                             <span>
-                                Indexed{" "}
-                                <span className="font-mono tabular-nums font-semibold">
-                                    {processedPages}/{totalPages}
-                                </span>{" "}
-                                pages — Upgrade to Pro to index the rest
+                                {t("media.indexedPagesPrefix", { processed: processedPages, total: totalPages })}{" "}
+                                {t("media.indexedPagesUpgradeCta")}
                             </span>
                         </div>
                         <Button
@@ -282,14 +285,17 @@ function DocumentDetailContent({
                                     new CustomEvent("open-upgrade-modal", {
                                         detail: {
                                             quotaType: "documents",
-                                            message: `Indexed ${processedPages}/${totalPages} pages. Upgrade to Pro for up to 200 pages per document.`,
+                                            message: t("media.indexedPagesProLimitMessage", {
+                                                processed: processedPages,
+                                                total: totalPages,
+                                            }),
                                         },
                                     }),
                                 )
                             }
                         >
                             <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                            Upgrade Pro
+                            {t("nav.upgradePro")}
                         </Button>
                     </div>
                 )}
@@ -304,7 +310,7 @@ function DocumentDetailContent({
                 {/* Tabs (hidden only when viewing a local staged file before upload) */}
                 {!isLocal && (
                     <div
-                        aria-label="Document view tabs"
+                        aria-label={t("media.previewTabsAria")}
                         className="flex items-center gap-1 border-b border-border bg-canvas px-4 md:px-5 pt-1.5"
                     >
                         <button
@@ -317,7 +323,7 @@ function DocumentDetailContent({
                                     : "border-transparent text-ink-secondary hover:text-ink"
                             }`}
                         >
-                            Preview
+                            {t("media.previewTabPreview")}
                         </button>
                         <button
                             type="button"
@@ -329,7 +335,7 @@ function DocumentDetailContent({
                                     : "border-transparent text-ink-secondary hover:text-ink"
                             }`}
                         >
-                            Extracted Text
+                            {t("media.previewTabExtractedText")}
                         </button>
                         {isDocument && (
                             <button
@@ -342,7 +348,7 @@ function DocumentDetailContent({
                                         : "border-transparent text-ink-secondary hover:text-ink"
                                 }`}
                             >
-                                <span>Figures</span>
+                                <span>{t("media.previewTabFigures")}</span>
                                 <span className="rounded-full bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-ink-secondary">
                                     {figureBlocks.length}
                                 </span>
@@ -383,11 +389,11 @@ function DocumentDetailContent({
                     ) : isLoadingBlocks ? (
                         <div className="flex flex-col items-center justify-center py-12 text-ink-muted">
                             <Loader2 className="h-6 w-6 animate-spin text-primary" strokeWidth={1.75} aria-hidden="true" />
-                            <p className="mt-2 text-xs">Loading extracted content…</p>
+                            <p className="mt-2 text-xs">{t("media.previewLoadingContent")}</p>
                         </div>
                     ) : blocksError ? (
                         <div className="rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-xs text-danger-ink">
-                            {blocksError}
+                            {blocksError.message ?? t("media.previewBlocksLoadFailed")}
                         </div>
                     ) : activeTab === "markdown" ? (
                         assembledMarkdown ? (
@@ -404,8 +410,8 @@ function DocumentDetailContent({
                                 <FileText className="h-8 w-8 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
                                 <p className="mt-2 text-sm font-medium text-ink">
                                     {media?.ocrStatus === "completed"
-                                        ? "No extracted text blocks found."
-                                        : "Still extracting text…"}
+                                        ? t("media.previewNoTextBlocks")
+                                        : t("media.previewStillExtracting")}
                                 </p>
                             </div>
                         )
@@ -413,7 +419,7 @@ function DocumentDetailContent({
                         <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-surface py-12 text-center">
                             <ImageIcon className="h-8 w-8 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
                             <p className="mt-2 text-sm font-medium text-ink">
-                                No cropped figures or diagrams found.
+                                {t("media.previewNoFigures")}
                             </p>
                         </div>
                     ) : (
@@ -428,7 +434,7 @@ function DocumentDetailContent({
                                             {/* eslint-disable-next-line @next/next/no-img-element */}
                                             <img
                                                 src={fig.croppedImageUrl}
-                                                alt={`Figure on page ${fig.pageNumber}`}
+                                                alt={t("media.previewFigureOnPageAlt", { page: fig.pageNumber })}
                                                 className="max-h-48 w-full rounded-lg object-contain"
                                             />
                                         </div>
@@ -436,7 +442,7 @@ function DocumentDetailContent({
                                     <div className="flex flex-1 flex-col gap-2 p-3.5">
                                         <div className="flex items-center justify-between">
                                             <Badge variant="primary" className="font-mono tabular-nums">
-                                                Page {fig.pageNumber}
+                                                {t("media.previewPageLabel", { page: fig.pageNumber })}
                                             </Badge>
                                             <span className="font-mono text-[11px] tabular-nums text-ink-muted">
                                                 {fig.ocrEngine}

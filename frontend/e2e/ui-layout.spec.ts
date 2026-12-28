@@ -1002,8 +1002,8 @@ test.describe('Clean Workspace Canvas — Desktop (1280x800)', () => {
     await expect(destinationLabel).toBeVisible();
     await expect(page.getByRole('switch', { name: /toggle instant upload/i })).toBeVisible();
     await expect(page.getByRole('button', { name: /choose files/i })).toBeVisible();
-    await expect(page.getByText('Photos · JPG, PNG, HEIC · 20 MB')).toBeVisible();
-    await expect(page.getByText('Docs · PDF, DOCX, PPTX · 25 MB')).toBeVisible();
+    await expect(page.getByText('Photos: JPG, PNG, HEIC (max 20 MB)')).toBeVisible();
+    await expect(page.getByText('Docs: PDF, DOCX, PPTX (max 25 MB)')).toBeVisible();
     await expect(page.getByText(/how background sorting works/i)).toHaveCount(0);
 
     // Technical image filenames hidden in Recent uploads (fallback to "Lecture photo")

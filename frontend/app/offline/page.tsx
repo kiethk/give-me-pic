@@ -2,8 +2,11 @@
 
 import { RotateCw, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { useI18n } from "@/components/I18nProvider";
 
 export default function OfflinePage() {
+  const { t } = useI18n();
+
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-8">
       <div className="w-full max-w-md rounded-2xl border border-border bg-surface p-7 sm:p-8 text-center">
@@ -13,11 +16,10 @@ export default function OfflinePage() {
         </div>
 
         <h1 className="mt-5 text-2xl font-bold tracking-tight text-ink">
-          You&apos;re offline
+          {t("common.offlineTitle")}
         </h1>
         <p className="mt-2.5 text-sm leading-relaxed text-ink-secondary">
-          Give Me Pic needs an internet connection to load your notes and chat with AI.
-          Check your connection and try again.
+          {t("common.offlineBody")}
         </p>
 
         <Button
@@ -27,12 +29,12 @@ export default function OfflinePage() {
           className="mt-6 w-full sm:w-auto font-semibold"
         >
           <RotateCw className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-          Try again
+          {t("common.offlineTryAgain")}
         </Button>
 
         <div className="mt-6 border-t border-border pt-4">
           <p className="text-xs text-ink-muted">
-            Give Me Pic &mdash; your notes, in the right place.
+            {t("common.offlineFooter")}
           </p>
         </div>
       </div>

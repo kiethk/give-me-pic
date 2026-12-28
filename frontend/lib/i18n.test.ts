@@ -181,6 +181,27 @@ describe('createTranslator', () => {
 
   const t = createTranslator({ en: enFlat, vi: viFlat }, 'en');
 
+  it('falls back cleanly when Intl.PluralRules is unavailable (Hermes runtime)', () => {
+    const originalDescriptor = Object.getOwnPropertyDescriptor(Intl, 'PluralRules');
+    try {
+      Object.defineProperty(Intl, 'PluralRules', {
+        value: undefined,
+        configurable: true,
+        writable: true,
+      });
+      assert.equal(t('en', 'items', { count: 0 }), '0 items');
+      assert.equal(t('en', 'items', { count: 1 }), '1 item');
+      assert.equal(t('en', 'items', { count: 3 }), '3 items');
+      assert.equal(t('vi', 'items', { count: 1 }), '1 mục');
+      assert.equal(t('vi', 'onlyEn', { count: 1 }), '1 note');
+      assert.equal(t('vi', 'onlyEn', { count: 2 }), '2 notes');
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(Intl, 'PluralRules', originalDescriptor);
+      }
+    }
+  });
+
   it('resolves plural forms for count 0, 1, 2, 12 in en and vi', () => {
     assert.equal(t('en', 'items', { count: 0 }), '0 items');
     assert.equal(t('en', 'items', { count: 1 }), '1 item');

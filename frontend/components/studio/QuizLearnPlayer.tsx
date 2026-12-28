@@ -13,6 +13,7 @@ import {
     XCircle,
 } from "lucide-react";
 import type { ChatCitation, QuizQuestionItem } from "@/lib/api-client";
+import { useI18n } from "@/components/I18nProvider";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -42,6 +43,7 @@ export function QuizLearnPlayer({
     onComplete,
     onPreviewCitation,
 }: QuizLearnPlayerProps) {
+    const { t } = useI18n();
     const [currentIndex, setCurrentIndex] = useState(0);
     const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>(
         {},
@@ -212,20 +214,20 @@ export function QuizLearnPlayer({
         return (
             <Card className="mx-auto max-w-3xl p-8 text-center space-y-2">
                 <h2 className="text-lg font-semibold text-ink">
-                    No questions available
+                    {t("quiz.noQuestionsTitle")}
                 </h2>
                 <p className="text-sm text-ink-muted">
-                    This quiz does not contain any questions yet.
+                    {t("quiz.emptyQuiz")}
                 </p>
             </Card>
         );
     }
 
     const advanceLabel = !isLastQuestion
-        ? "Continue"
+        ? t("quiz.continue")
         : isDrillRound
-          ? "Finish drill"
-          : "Finish & Save Score";
+          ? t("quiz.finishDrill")
+          : t("quiz.finishAndSave");
 
     return (
         <div className="mx-auto w-full max-w-3xl rounded-2xl border border-border bg-surface p-6 sm:p-8 space-y-6">
@@ -233,22 +235,22 @@ export function QuizLearnPlayer({
             <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2">
                     <span className="font-mono text-xs font-semibold tabular-nums text-ink-secondary">
-                        Question {safeIndex + 1} of {total}
+                        {t("quiz.questionOf", { current: safeIndex + 1, total })}
                     </span>
                     {isDrillRound && (
-                        <Badge variant="primary">Retry missed</Badge>
+                        <Badge variant="primary">{t("quiz.retryMissed")}</Badge>
                     )}
                 </div>
 
                 <div className="flex items-center gap-2">
                     <Badge variant="success" className="font-mono tabular-nums">
-                        Correct: {correctCount}
+                        {t("quiz.correctCountLabel", { count: correctCount })}
                     </Badge>
                     <Badge
                         variant={missedCount > 0 ? "warning" : "neutral"}
                         className="font-mono tabular-nums"
                     >
-                        Missed: {missedCount}
+                        {t("quiz.missedCountLabel", { count: missedCount })}
                     </Badge>
                 </div>
             </div>
@@ -350,7 +352,7 @@ export function QuizLearnPlayer({
                                     aria-hidden="true"
                                 />
                                 <span className="text-sm font-semibold text-success">
-                                    Correct!
+                                    {t("quiz.correctExclamation")}
                                 </span>
                             </>
                         ) : (
@@ -361,7 +363,7 @@ export function QuizLearnPlayer({
                                     aria-hidden="true"
                                 />
                                 <span className="text-sm font-semibold text-danger-ink">
-                                    Not quite — review the explanation
+                                    {t("quiz.notQuiteHint")}
                                 </span>
                             </>
                         )}
@@ -394,7 +396,7 @@ export function QuizLearnPlayer({
                                         strokeWidth={1.75}
                                         aria-hidden="true"
                                     />
-                                    <span>View source</span>
+                                    <span>{t("quiz.viewSource")}</span>
                                 </button>
                             )}
                         </div>
@@ -421,7 +423,7 @@ export function QuizLearnPlayer({
                 </div>
             ) : (
                 <p className="text-xs text-ink-muted">
-                    Select an option or press keys{" "}
+                    {t("quiz.selectOptionPrefix")}{" "}
                     <kbd className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-ink">
                         1
                     </kbd>
@@ -429,7 +431,7 @@ export function QuizLearnPlayer({
                     <kbd className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-ink">
                         {Math.min(4, currentQuestion.options.length)}
                     </kbd>{" "}
-                    to answer.
+                    {t("quiz.selectOptionSuffix")}
                 </p>
             )}
         </div>

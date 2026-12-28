@@ -11,8 +11,10 @@ import {
     getBillingOrderStatus,
 } from "@/lib/api-client";
 import { BottomSheet } from "@/components/BottomSheet";
+import { useI18n } from "@/components/I18nProvider";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import type { TranslationKey } from "@/lib/i18n";
 
 interface UpgradeProModalProps {
     open: boolean;
@@ -26,35 +28,42 @@ type ModalStep = "select" | "qr" | "success";
 
 interface PlanOption {
     code: BillingPlanCode;
-    label: string;
-    priceDisplay: string;
-    badge?: string;
+    labelKey: TranslationKey;
+    priceKey: TranslationKey;
+    periodKey: TranslationKey;
+    badgeKey?: TranslationKey;
 }
 
 const PLAN_OPTIONS: PlanOption[] = [
     {
         code: "pro_monthly",
-        label: "Monthly",
-        priceDisplay: "49,000đ / month",
+        labelKey: "billing.monthly",
+        priceKey: "billing.proMonthlyPrice",
+        periodKey: "billing.perMonth",
     },
     {
         code: "pro_yearly",
-        label: "Yearly",
-        priceDisplay: "490,000đ / year",
-        badge: "Save 17%",
+        labelKey: "billing.yearly",
+        priceKey: "billing.proYearlyPrice",
+        periodKey: "billing.perYear",
+        badgeKey: "billing.save17",
     },
 ];
 
-function formatVnd(amount: number): string {
-    return `${amount.toLocaleString("en-US")} VND`;
+function formatVnd(amount: number, bcp47: string): string {
+    try {
+        return `${amount.toLocaleString(bcp47)} VND`;
+    } catch {
+        return `${amount.toLocaleString("en-US")} VND`;
+    }
 }
 
-function formatExpiryDate(iso: string | null): string | null {
+function formatExpiryDate(iso: string | null, bcp47: string): string | null {
     if (!iso) return null;
     try {
         const date = new Date(iso);
         if (Number.isNaN(date.getTime())) return null;
-        return new Intl.DateTimeFormat("en-US", {
+        return new Intl.DateTimeFormat(bcp47, {
             year: "numeric",
             month: "short",
             day: "numeric",
@@ -71,6 +80,12 @@ function UpgradeProContent({
     onUpgraded,
     initialNotice,
 }: UpgradeProModalProps) {
+    const { t, bcp47 } = useI18n();
+    const tRef = useRef(t);
+    useEffect(() => {
+        tRef.current = t;
+    }, [t]);
+
     const [step, setStep] = useState<ModalStep>("select");
     const [selectedPlan, setSelectedPlan] = useState<BillingPlanCode>("pro_monthly");
     const [order, setOrder] = useState<BillingOrder | null>(null);
@@ -85,7 +100,6 @@ function UpgradeProContent({
     const orderCode = order?.orderCode;
     const orderStatus = order?.status;
 
-    // Poll PayOS order status every 3000ms while waiting for QR payment
     useEffect(() => {
         if (!open || step !== "qr" || !orderCode || orderStatus !== "pending") {
             return;
@@ -104,8 +118,8 @@ function UpgradeProContent({
                 } else if (latest.status === "cancelled" || latest.status === "expired") {
                     setErrorMessage(
                         latest.status === "expired"
-                            ? "This VietQR code has expired. Please generate a new QR code to continue."
-                            : "This payment was cancelled. Please generate a new QR code to try again.",
+                            ? tRef.current("billing.orderExpired")
+                            : tRef.current("billing.orderCancelled"),
                     );
                 }
             } catch {
@@ -133,7 +147,7 @@ function UpgradeProContent({
             }
         } catch (err) {
             setErrorMessage(
-                err instanceof Error ? err.message : "Could not create payment order. Please try again.",
+                err instanceof Error ? err.message : tRef.current("billing.createOrderFailed"),
             );
         } finally {
             setIsCreating(false);
@@ -147,8 +161,10 @@ function UpgradeProContent({
     }
 
     const isPro = summary?.tier === "pro";
-    const proExpiresLabel = formatExpiryDate(summary?.expiresAt ?? null);
+    const proExpiresLabel = formatExpiryDate(summary?.expiresAt ?? null, bcp47);
     const isOrderTerminalFailure = order?.status === "cancelled" || order?.status === "expired";
+    const activePlanLabel =
+        order?.plan === "pro_yearly" ? t("billing.proYearlyLabel") : t("billing.proMonthlyLabel");
 
     return (
         <div className="px-5 py-4 space-y-4">
@@ -178,19 +194,18 @@ function UpgradeProContent({
                         <div className="flex items-center justify-between gap-3 rounded-xl border border-primary/20 bg-surface-subtle px-3.5 py-2.5">
                             <div>
                                 <p className="text-[13px] font-semibold text-primary">
-                                    Pro plan active
+                                    {t("billing.proPlanActiveTitle")}
                                 </p>
                                 <p className="text-xs text-ink-secondary">
                                     {proExpiresLabel
-                                        ? `Valid until ${proExpiresLabel}`
-                                        : "Your Pro subscription is currently active."}
+                                        ? t("billing.activeUntil", { date: proExpiresLabel })
+                                        : t("billing.activeProSub")}
                                 </p>
                             </div>
                             <Badge variant="pro">PRO</Badge>
                         </div>
                     )}
 
-                    {/* Plan toggle */}
                     <div className="grid grid-cols-2 gap-2.5">
                         {PLAN_OPTIONS.map((plan) => {
                             const selected = selectedPlan === plan.code;
@@ -208,43 +223,37 @@ function UpgradeProContent({
                                 >
                                     <div className="flex w-full items-center justify-between gap-1.5">
                                         <span className="text-[13px] font-semibold text-ink">
-                                            {plan.label}
+                                            {t(plan.labelKey)}
                                         </span>
-                                        {plan.badge && (
+                                        {plan.badgeKey && (
                                             <Badge variant="pro" className="px-2 py-0.5 text-[10px]">
-                                                {plan.badge}
+                                                {t(plan.badgeKey)}
                                             </Badge>
                                         )}
                                     </div>
                                     <span className="mt-1.5 font-mono text-[13px] font-bold tabular-nums text-primary">
-                                        {plan.priceDisplay}
+                                        {`${t(plan.priceKey)} ${t(plan.periodKey)}`}
                                     </span>
                                 </button>
                             );
                         })}
                     </div>
 
-                    {/* Free vs Pro comparison */}
                     <div className="rounded-xl border border-border bg-canvas p-3 space-y-2.5">
                         <div className="rounded-lg border border-border bg-surface px-3 py-2.5">
                             <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-                                Free
+                                {t("billing.freePlan")}
                             </p>
                             <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">
-                                20 photos/mo · 5 docs/mo (30p) · 30 AI questions/mo · 5 Studio/mo · 500 MB
+                                {t("billing.freeLimitsSummary")}
                             </p>
                         </div>
                         <div className="rounded-lg border border-primary/30 bg-surface px-3 py-2.5">
-                            <div className="flex items-center justify-between gap-2">
-                                <p className="text-xs font-semibold uppercase tracking-wide text-primary">
-                                    Pro
-                                </p>
-                                <span className="text-[11px] font-semibold text-primary">
-                                    Recommended
-                                </span>
-                            </div>
+                            <p className="text-xs font-semibold uppercase tracking-wide text-primary">
+                                {t("billing.proPlan")}
+                            </p>
                             <p className="mt-1 text-[13px] font-medium leading-relaxed text-ink">
-                                500 photos/mo · 100 docs/mo (200p) · 500 AI questions/mo · 100 Studio/mo · 10 GB
+                                {t("billing.proLimitsSummary")}
                             </p>
                         </div>
                     </div>
@@ -256,7 +265,7 @@ function UpgradeProContent({
                         size="lg"
                         className="w-full font-semibold"
                     >
-                        {isCreating ? "Creating VietQR order…" : "Pay with VietQR"}
+                        {isCreating ? t("billing.creatingVietQr") : t("billing.payWithVietQr")}
                     </Button>
                 </div>
             )}
@@ -274,29 +283,29 @@ function UpgradeProContent({
                                     fgColor="#111c2d"
                                 />
                             ) : (
-                                <div className="flex h-[200px] w-[200px] items-center justify-center text-xs text-ink-muted">
-                                    QR code unavailable — use checkout link below
+                                <div className="flex h-[200px] w-[200px] items-center justify-center px-3 text-xs text-ink-muted">
+                                    {t("billing.qrUnavailable")}
                                 </div>
                             )}
                         </div>
 
                         <p className="mt-4 font-mono text-lg font-bold tabular-nums text-ink">
-                            {formatVnd(order.amountVnd)}
+                            {formatVnd(order.amountVnd, bcp47)}
                         </p>
                         <p className="mt-0.5 text-[13px] text-ink-secondary">
-                            Order code:{" "}
+                            {`${t("billing.orderCodeLabel")}: `}
                             <span className="font-mono font-semibold tabular-nums text-ink">
                                 #{order.orderCode}
                             </span>
                         </p>
                         <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
-                            Scan with any Vietnamese banking app. QR code expires in 15 minutes.
+                            {t("billing.paymentWindowHint")}
                         </p>
 
                         {!isOrderTerminalFailure && (
                             <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-primary/15 bg-primary-soft px-3 py-1 text-xs font-medium text-primary">
                                 <span className="h-2 w-2 animate-pulse rounded-full bg-primary" aria-hidden="true" />
-                                Waiting for payment confirmation…
+                                {t("billing.waitingPayment")}
                             </div>
                         )}
                     </div>
@@ -310,7 +319,7 @@ function UpgradeProContent({
                                 size="lg"
                                 className="w-full font-semibold"
                             >
-                                {isCreating ? "Creating new QR…" : "Generate new VietQR"}
+                                {isCreating ? t("billing.creatingVietQr") : t("billing.generateNewVietQr")}
                             </Button>
                             <Button
                                 type="button"
@@ -319,7 +328,7 @@ function UpgradeProContent({
                                 size="lg"
                                 className="w-full"
                             >
-                                Change plan
+                                {t("billing.changePlan")}
                             </Button>
                         </div>
                     ) : (
@@ -331,7 +340,7 @@ function UpgradeProContent({
                                     rel="noopener noreferrer"
                                     className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-primary bg-surface px-4 text-[13px] font-semibold text-primary transition-colors duration-150 hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
                                 >
-                                    Open PayOS checkout page
+                                    {t("billing.payInBrowser")}
                                     <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                                 </a>
                             )}
@@ -342,7 +351,7 @@ function UpgradeProContent({
                                 size="lg"
                                 className="w-full"
                             >
-                                Back to plans
+                                {t("billing.changePlan")}
                             </Button>
                         </div>
                     )}
@@ -355,10 +364,10 @@ function UpgradeProContent({
                         <Check className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
                     </div>
                     <h3 className="mt-3 text-lg font-bold tracking-tight text-ink">
-                        Pro unlocked!
+                        {t("billing.proUnlockedExclamation")}
                     </h3>
                     <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">
-                        Your account now has 500 photos/mo, 100 docs/mo, 500 AI questions/mo, 100 Studio generations/mo, and 10 GB storage.
+                        {t("billing.proUnlockedBody", { plan: activePlanLabel })}
                     </p>
                     <Button
                         type="button"
@@ -366,7 +375,7 @@ function UpgradeProContent({
                         size="lg"
                         className="mt-5 w-full font-semibold"
                     >
-                        Done
+                        {t("common.done")}
                     </Button>
                 </div>
             )}
@@ -375,6 +384,7 @@ function UpgradeProContent({
 }
 
 export function UpgradeProModal(props: UpgradeProModalProps) {
+    const { t } = useI18n();
     const [sessionKey, setSessionKey] = useState(0);
     const [prevOpen, setPrevOpen] = useState(props.open);
 
@@ -389,7 +399,7 @@ export function UpgradeProModal(props: UpgradeProModalProps) {
         <BottomSheet
             open={props.open}
             onClose={props.onClose}
-            title="Upgrade to Pro"
+            title={t("billing.title")}
         >
             <UpgradeProContent key={sessionKey} {...props} />
         </BottomSheet>

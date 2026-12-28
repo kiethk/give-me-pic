@@ -2,13 +2,20 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { AlertCircle, ArrowLeft, Loader2 } from "lucide-react";
 import { FlashcardItem, FlashcardRating, getDueFlashcards } from "@/lib/api-client";
+import { useI18n } from "@/components/I18nProvider";
 import { FlashcardSessionPlayer } from "@/components/studio/FlashcardSessionPlayer";
 import { Badge } from "@/components/ui/Badge";
 
 function DueReviewContent() {
+    const { t } = useI18n();
+    const tRef = useRef(t);
+    useEffect(() => {
+        tRef.current = t;
+    }, [t]);
+
     const searchParams = useSearchParams();
     const subjectId = searchParams.get("subjectId") ?? undefined;
     const scopeKey = subjectId ?? "__all__";
@@ -36,7 +43,7 @@ function DueReviewContent() {
                 if (!cancelled) {
                     setCards([]);
                     setError(
-                        err instanceof Error ? err.message : "Could not load due flashcards.",
+                        err instanceof Error ? err.message : tRef.current("flashcards.dueLoadFailed"),
                     );
                 }
             })
@@ -66,16 +73,16 @@ function DueReviewContent() {
                                 strokeWidth={1.75}
                                 aria-hidden="true"
                             />
-                            <span>Study Studio</span>
+                            <span>{t("studio.title")}</span>
                         </Link>
                         <span className="hidden sm:inline text-border-strong" aria-hidden="true">
                             /
                         </span>
                         <h1 className="truncate text-sm sm:text-base font-bold tracking-tight text-ink">
-                            Daily Review
+                            {t("flashcards.dailyReview")}
                         </h1>
                         <Badge variant="primary" className="shrink-0">
-                            Today&apos;s review
+                            {t("flashcards.todaysReviewBadge")}
                         </Badge>
                     </div>
 
@@ -89,7 +96,7 @@ function DueReviewContent() {
                 {/* Flush 3px Cobalt Ink Progress Hairline */}
                 <div
                     role="progressbar"
-                    aria-label="Daily review progress"
+                    aria-label={t("flashcards.dailyReviewProgressAria")}
                     aria-valuenow={displayProgress.percent}
                     aria-valuemin={0}
                     aria-valuemax={100}
@@ -124,12 +131,12 @@ function DueReviewContent() {
                             strokeWidth={1.75}
                             aria-hidden="true"
                         />
-                        <span>Loading today&apos;s flashcards…</span>
+                        <span>{t("flashcards.loadingDue")}</span>
                     </div>
                 ) : (
                     <FlashcardSessionPlayer
                         key={`${subjectId ?? "all"}-${loadSeed}`}
-                        title="Today's Review"
+                        title={t("flashcards.reviewTitle")}
                         backHref="/dashboard/studio"
                         cards={cards}
                         mode="due"
@@ -146,24 +153,27 @@ function DueReviewContent() {
     );
 }
 
+function ReviewFallback() {
+    const { t } = useI18n();
+    return (
+        <div className="min-h-full bg-canvas">
+            <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
+                <div className="flex items-center gap-2.5 text-sm text-ink-muted">
+                    <Loader2
+                        className="h-4 w-4 animate-spin text-primary"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                    />
+                    <span>{t("flashcards.loadingDueFallback")}</span>
+                </div>
+            </div>
+        </div>
+    );
+}
+
 export default function StudioReviewPage() {
     return (
-        <Suspense
-            fallback={
-                <div className="min-h-full bg-canvas">
-                    <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
-                        <div className="flex items-center gap-2.5 text-sm text-ink-muted">
-                            <Loader2
-                                className="h-4 w-4 animate-spin text-primary"
-                                strokeWidth={1.75}
-                                aria-hidden="true"
-                            />
-                            <span>Loading due flashcards…</span>
-                        </div>
-                    </div>
-                </div>
-            }
-        >
+        <Suspense fallback={<ReviewFallback />}>
             <DueReviewContent />
         </Suspense>
     );
