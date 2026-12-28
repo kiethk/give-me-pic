@@ -33,6 +33,15 @@ MAX_CROP_DIMENSION_PX = 1200
 FIGURE_FALLBACK_PLACEHOLDER = "[Visual diagram — AI description temporarily unavailable]"
 
 
+def _is_likely_sparse_paddle_miss(ocr_text: str, crop: Image.Image) -> bool:
+    """Detect when Latin/VI PaddleOCR only caught a few stray digits/letters on a large CJK/non-Latin region."""
+    cleaned = ocr_text.strip()
+    if not cleaned:
+        return True
+    crop_area = crop.width * crop.height
+    return crop_area >= 40_000 and len(cleaned) < 8
+
+
 class _VisionBudget:
     """Thread-safe per-document Gemini Vision API call counter."""
 
@@ -244,7 +253,11 @@ class IngestionPipeline(VisualPageRunner):
 
             if region.block_type in ("text", "title", "caption"):
                 ocr_text, ocr_conf = self._ocr_reader.read_text(crop)
-                if ocr_text.strip() and ocr_conf >= PADDLE_CONFIDENCE_THRESHOLD:
+                if (
+                    ocr_text.strip()
+                    and ocr_conf >= PADDLE_CONFIDENCE_THRESHOLD
+                    and not _is_likely_sparse_paddle_miss(ocr_text, crop)
+                ):
                     results[idx] = IngestionBlock(
                         pageNumber=page_number,
                         blockIndex=block_index,

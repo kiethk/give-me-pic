@@ -457,3 +457,56 @@ def test_layout_detector_two_column_reading_order_and_pil_pixel_limit() -> None:
     ordered = sort_reading_order([right_top, left_bot, title, right_bot, left_top])
     assert ordered == [title, left_top, left_bot, right_top, right_bot]
 
+
+def test_gemini_prompts_support_multilingual_scripts_and_empty_text() -> None:
+    from app.vision.gemini_vision import PROMPTS
+
+    assert "Japanese" in PROMPTS["default"]
+    assert "Japanese" in PROMPTS["table"]
+    assert "original language" in PROMPTS["default"]
+    assert "original language" in PROMPTS["table"]
+    assert "original language" in PROMPTS["figure"]
+    assert "empty string" in PROMPTS["default"]
+    assert "Vietnamese and English" not in PROMPTS["default"]
+    assert "Vietnamese/English" not in PROMPTS["table"]
+
+
+def test_visual_pipeline_routes_sparse_paddle_cjk_miss_to_gemini(tmp_path: Path) -> None:
+    img_path = tmp_path / "japanese_slide.png"
+    img_path.write_bytes(_make_png_bytes(800, 600))
+
+    mock_layout = MagicMock()
+    mock_layout.detect.return_value = [
+        DetectedRegion(block_type="text", bbox=[0.05, 0.05, 0.95, 0.85], confidence=0.95),
+    ]
+
+    mock_ocr = MagicMock()
+    # Simulates lang="vi" PaddleOCR catching only stray digits/Latin letters on a Japanese slide
+    mock_ocr.read_text.return_value = ("2 S N", 0.92)
+
+    mock_gemini = MagicMock()
+    mock_gemini.extract_batch.return_value = ["文型2\nS は N じゃありません。"]
+
+    pipeline = IngestionPipeline(
+        settings=Settings(_env_file=None, env="dev", max_vision_calls_per_doc=30),
+        layout_detector=mock_layout,
+        ocr_reader=mock_ocr,
+        gemini_client=mock_gemini,
+        crop_uploader=MagicMock(is_configured=False),
+    )
+
+    result = pipeline.process(
+        file_path=img_path,
+        source_type="image",
+        user_id=uuid4(),
+        media_id=uuid4(),
+        max_pages=30,
+        max_words=15000,
+    )
+
+    assert len(result.blocks) == 1
+    assert result.blocks[0].ocrEngine == "gemini-vision"
+    assert "文型2" in result.blocks[0].contentMarkdown
+    mock_gemini.extract_batch.assert_called_once()
+
+

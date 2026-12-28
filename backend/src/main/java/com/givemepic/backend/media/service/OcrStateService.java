@@ -114,6 +114,14 @@ public class OcrStateService {
         media.setOcrStatus("completed");
         media.setOcrError(null);
 
+        boolean hasChunkableText = entities.isEmpty()
+                ? !result.getRawText().isBlank()
+                : entities.stream().anyMatch(block -> block.getContentMarkdown() != null && !block.getContentMarkdown().isBlank());
+        if (!hasChunkableText) {
+            media.setEmbeddingStatus("completed");
+            media.setEmbeddingError(null);
+        }
+
         classifySubjectIfPending(media, result.getRawText());
         mediaRepository.save(media);
 

@@ -24,18 +24,23 @@ PROMPTS: dict[str, str] = {
     ),
     "table": (
         "Extract this table accurately as clean GitHub-flavored Markdown preserving "
-        "all columns, headers, and Vietnamese/English text. Return only the Markdown table."
+        "all columns, headers, and text in its original language and script "
+        "(including Vietnamese, English, Japanese, Korean, Chinese, and other scripts). "
+        "Do not translate. Return only the Markdown table, or an empty string if no readable text is present."
     ),
     "figure": (
         "Analyze this educational diagram, chart, flowchart, or mind map. "
+        "Preserve all labels and text in their original language and script without omitting non-Latin text. "
         "If it is a flowchart or mind map, provide a concise title and convert its structure "
         "into clean Mermaid (```mermaid) or hierarchical Markdown plus key takeaways. "
         "If it is a chart or graph, extract axes, units, data values, and key trends."
     ),
     "default": (
-        "Extract all text (Vietnamese and English) and any equations from this study image "
+        "Extract all text in its original language and script (including Vietnamese, English, "
+        "Japanese, Korean, Chinese, and any other script) and any equations from this study image "
         "as clean Markdown. Preserve headings, lists, and LaTeX equations ($...$). "
-        "Do not include conversational commentary."
+        "Do not translate, omit non-Latin text, or include conversational commentary. "
+        "If the image contains no readable text, return an empty string."
     ),
 }
 
@@ -201,7 +206,15 @@ class GeminiVisionClient:
                     continue
 
                 if resp.status_code >= 400:
-                    raise VisionApiError(f"Gemini Vision client error {resp.status_code}")
+                    detail = ""
+                    try:
+                        err_obj = resp.json().get("error") or {}
+                        err_msg = str(err_obj.get("message") or "").strip()
+                        if err_msg:
+                            detail = f": {err_msg[:120]}"
+                    except Exception:
+                        pass
+                    raise VisionApiError(f"Gemini Vision client error {resp.status_code}{detail}")
 
                 return _extract_candidate_text(resp.json())
 

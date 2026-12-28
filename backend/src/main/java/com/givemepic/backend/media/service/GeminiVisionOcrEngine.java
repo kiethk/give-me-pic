@@ -22,7 +22,7 @@ import java.util.Map;
 
 /**
  * OCR engine powered by Gemini Vision API (multimodal).
- * Supports Vietnamese and English text on lecture slide photos.
+ * Supports multilingual text (Vietnamese, English, Japanese, Korean, Chinese, and other scripts) on lecture slide photos.
  *
  * <p>Before sending to the API, the image is:
  * <ol>
@@ -42,11 +42,13 @@ public class GeminiVisionOcrEngine implements OcrEngine {
     private static final int MAX_DIMENSION_PX = 1200;
 
     private static final String OCR_PROMPT =
-            "Extract all text from this image. " +
+            "Extract all text from this image in its original language and script " +
+            "(including Vietnamese, English, Japanese, Korean, Chinese, and any other script). " +
             "Format the output as clean Markdown, preserving headers, lists, " +
-            "and tables if present. " +
-            "Do not include any introductory remarks, conversational greetings, or AI commentary; " +
-            "return only the extracted text content.";
+            "tables, and mathematical notation if present. " +
+            "Do not translate, omit non-Latin text, or include any introductory remarks, " +
+            "conversational greetings, or AI commentary; return only the extracted text content. " +
+            "If the image contains no readable text, return an empty string.";
 
     private final GeminiClientSupport clientSupport;
     private final String apiKey;

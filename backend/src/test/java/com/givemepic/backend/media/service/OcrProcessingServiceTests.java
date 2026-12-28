@@ -163,6 +163,150 @@ class OcrProcessingServiceTests {
         assertTrue(errorCaptor.getValue().contains("[redacted]"));
     }
 
+    @Test
+    void marksFailedWhenLocalOcrReturnsBlankText() {
+        UUID mediaId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        Media imageMedia = media(mediaId, userId, "image");
+
+        when(ocrStateService.tryMarkProcessing(mediaId)).thenReturn(true);
+        when(ocrStateService.findMedia(mediaId)).thenReturn(Optional.of(imageMedia));
+        when(ingestionServiceClient.isConfigured()).thenReturn(false);
+        when(objectStorageService.download(imageMedia.getStoragePath())).thenReturn(new byte[]{1, 2});
+        when(ocrEngine.extractText(any(), eq("image/jpeg"), eq("notes.jpg"))).thenReturn("   ");
+        when(ocrEngine.name()).thenReturn("gemini-vision");
+
+        ocrTransactionService.process(mediaId);
+
+        verify(ocrStateService, never()).persistSuccess(any(), any());
+        verify(ocrStateService).persistFailure(
+                eq(mediaId),
+                eq(OcrTransactionService.EMPTY_OCR_ERROR_MESSAGE),
+                eq("gemini-vision")
+        );
+    }
+
+    @Test
+    void marksFailedWhenIngestionReturnsOnlyFallbackPlaceholdersAndNoCrops() {
+        UUID mediaId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        Media imageMedia = media(mediaId, userId, "image");
+
+        when(ocrStateService.tryMarkProcessing(mediaId)).thenReturn(true);
+        when(ocrStateService.findMedia(mediaId)).thenReturn(Optional.of(imageMedia));
+        when(ingestionServiceClient.isConfigured()).thenReturn(true);
+        when(objectStorageService.createDownloadUrl(imageMedia.getStoragePath())).thenReturn("https://s3.example/slide.jpg");
+        when(quotaService.maxDocumentPagesFor(userId)).thenReturn(30);
+        when(quotaService.maxDocxWordsFor(userId)).thenReturn(15_000);
+
+        IngestionServiceClient.IngestionBlockItem placeholderBlock = new IngestionServiceClient.IngestionBlockItem(
+                1, 0, "text", List.of(0.0, 0.0, 1.0, 1.0),
+                "[Region text unavailable]", "fallback", null, null
+        );
+        when(ingestionServiceClient.ingest(any(), any(), eq(30), eq(15_000)))
+                .thenReturn(new IngestionServiceClient.IngestionOutcome(
+                        "hybrid-yolo-v1", 1, 1, false, null, null,
+                        "[Region text unavailable]", List.of(placeholderBlock)));
+
+        ocrTransactionService.process(mediaId);
+
+        verify(ocrStateService, never()).persistSuccess(any(), any());
+        verify(ocrStateService).persistFailure(
+                eq(mediaId),
+                eq(OcrTransactionService.EMPTY_OCR_ERROR_MESSAGE),
+                eq("ingestion-service")
+        );
+    }
+
+    @Test
+    void marksFailedWhenBlocksAreEmptyTextEvenIfFullMarkdownIsNonBlank() {
+        UUID mediaId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        Media pdfMedia = media(mediaId, userId, "pdf");
+
+        when(ocrStateService.tryMarkProcessing(mediaId)).thenReturn(true);
+        when(ocrStateService.findMedia(mediaId)).thenReturn(Optional.of(pdfMedia));
+        when(ingestionServiceClient.isConfigured()).thenReturn(true);
+        when(objectStorageService.createDownloadUrl(pdfMedia.getStoragePath())).thenReturn("https://s3.example/doc.pdf");
+        when(quotaService.maxDocumentPagesFor(userId)).thenReturn(30);
+        when(quotaService.maxDocxWordsFor(userId)).thenReturn(15_000);
+
+        IngestionServiceClient.IngestionBlockItem emptyBlock = new IngestionServiceClient.IngestionBlockItem(
+                1, 0, "text", List.of(0.0, 0.0, 1.0, 1.0), "   ", "fallback", null, null
+        );
+        when(ingestionServiceClient.ingest(any(), any(), eq(30), eq(15_000)))
+                .thenReturn(new IngestionServiceClient.IngestionOutcome(
+                        "hybrid-yolo-v1", 1, 1, false, null, null,
+                        "stale markdown", List.of(emptyBlock)));
+
+        ocrTransactionService.process(mediaId);
+
+        verify(ocrStateService, never()).persistSuccess(any(), any());
+        verify(ocrStateService).persistFailure(
+                eq(mediaId),
+                eq(OcrTransactionService.EMPTY_OCR_ERROR_MESSAGE),
+                eq("ingestion-service")
+        );
+    }
+
+    @Test
+    void allowsFigureCropOnlyBlockWithValidCropPath() {
+        UUID mediaId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        Media pdfMedia = media(mediaId, userId, "pdf");
+
+        when(ocrStateService.tryMarkProcessing(mediaId)).thenReturn(true);
+        when(ocrStateService.findMedia(mediaId)).thenReturn(Optional.of(pdfMedia));
+        when(ingestionServiceClient.isConfigured()).thenReturn(true);
+        when(objectStorageService.createDownloadUrl(pdfMedia.getStoragePath())).thenReturn("https://s3.example/doc.pdf");
+        when(quotaService.maxDocumentPagesFor(userId)).thenReturn(30);
+        when(quotaService.maxDocxWordsFor(userId)).thenReturn(15_000);
+
+        String validCropPath = "users/" + userId + "/crops/" + mediaId + "/1_0.png";
+        IngestionServiceClient.IngestionBlockItem figureBlock = new IngestionServiceClient.IngestionBlockItem(
+                1, 0, "figure", List.of(0.1, 0.2, 0.8, 0.9),
+                "", "crop-only", null, validCropPath
+        );
+        when(ingestionServiceClient.ingest(any(), any(), eq(30), eq(15_000)))
+                .thenReturn(new IngestionServiceClient.IngestionOutcome(
+                        "hybrid-yolo-v1", 1, 1, false, null, null,
+                        "", List.of(figureBlock)));
+
+        ocrTransactionService.process(mediaId);
+
+        verify(ocrStateService, never()).persistFailure(any(), any(), any());
+        verify(ocrStateService).persistSuccess(eq(mediaId), any());
+    }
+
+    @Test
+    void preservesPartialWarningWhenEmptyOutcomeWasCausedByVisionFailure() {
+        UUID mediaId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        Media imageMedia = media(mediaId, userId, "image");
+
+        when(ocrStateService.tryMarkProcessing(mediaId)).thenReturn(true);
+        when(ocrStateService.findMedia(mediaId)).thenReturn(Optional.of(imageMedia));
+        when(ingestionServiceClient.isConfigured()).thenReturn(true);
+        when(objectStorageService.createDownloadUrl(imageMedia.getStoragePath())).thenReturn("https://s3.example/slide.jpg");
+        when(quotaService.maxDocumentPagesFor(userId)).thenReturn(30);
+        when(quotaService.maxDocxWordsFor(userId)).thenReturn(15_000);
+
+        when(ingestionServiceClient.ingest(any(), any(), eq(30), eq(15_000)))
+                .thenReturn(new IngestionServiceClient.IngestionOutcome(
+                        "hybrid-yolo-v1", 1, 1, false,
+                        "Vision extraction failed; fell back to local OCR", null,
+                        "", List.of()));
+
+        ocrTransactionService.process(mediaId);
+
+        verify(ocrStateService, never()).persistSuccess(any(), any());
+        verify(ocrStateService).persistFailure(
+                eq(mediaId),
+                eq("Vision extraction failed; fell back to local OCR"),
+                eq("ingestion-service")
+        );
+    }
+
     private Media media(UUID mediaId, UUID userId, String sourceType) {
         String fileName = "image".equals(sourceType) ? "notes.jpg" : "slides.pdf";
         String contentType = "image".equals(sourceType) ? "image/jpeg" : "application/pdf";

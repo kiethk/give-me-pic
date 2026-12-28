@@ -17,6 +17,46 @@ public class OcrTransactionService {
 
     private static final Logger log = LoggerFactory.getLogger(OcrTransactionService.class);
 
+    static final String EMPTY_OCR_ERROR_MESSAGE =
+            "No readable text was detected in this file. Tap Retry or upload a clearer image.";
+
+    private static final java.util.Set<String> FALLBACK_PLACEHOLDERS = java.util.Set.of(
+            "[region text unavailable]",
+            "[visual diagram — ai description temporarily unavailable]",
+            "[visual diagram - ai description temporarily unavailable]"
+    );
+
+    static boolean isUsableText(String text) {
+        if (text == null) {
+            return false;
+        }
+        String trimmed = text.trim();
+        if (trimmed.isEmpty()) {
+            return false;
+        }
+        return !FALLBACK_PLACEHOLDERS.contains(trimmed.toLowerCase(java.util.Locale.ROOT));
+    }
+
+    static boolean hasUsableContent(IngestionServiceClient.IngestionOutcome outcome) {
+        if (outcome == null) {
+            return false;
+        }
+        List<IngestionServiceClient.IngestionBlockItem> blocks = outcome.blocks();
+        if (blocks != null && !blocks.isEmpty()) {
+            for (IngestionServiceClient.IngestionBlockItem block : blocks) {
+                if (block == null) {
+                    continue;
+                }
+                boolean hasCrop = block.croppedStoragePath() != null && !block.croppedStoragePath().isBlank();
+                if (hasCrop || isUsableText(block.contentMarkdown())) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        return isUsableText(outcome.fullMarkdown());
+    }
+
     private final OcrStateService ocrStateService;
     private final IngestionServiceClient ingestionServiceClient;
     private final ObjectStorageService objectStorageService;
@@ -72,6 +112,15 @@ public class OcrTransactionService {
                         rawText,
                         blocks
                 );
+            }
+
+            if (!hasUsableContent(outcome)) {
+                String failureReason = (outcome != null && outcome.partialWarning() != null && !outcome.partialWarning().isBlank())
+                        ? outcome.partialWarning().trim()
+                        : EMPTY_OCR_ERROR_MESSAGE;
+                log.warn("OCR extracted no usable text for media {} via {}: {}", mediaId, engineLabel, failureReason);
+                ocrStateService.persistFailure(mediaId, failureReason, engineLabel);
+                return;
             }
 
             ocrStateService.persistSuccess(mediaId, outcome);
