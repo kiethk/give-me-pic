@@ -440,7 +440,7 @@ export function UpgradeProModal({
     const activeOrder = order;
     const checkoutUrl = activeOrder?.checkoutUrl?.trim() ?? '';
     if (!activeOrder || !checkoutUrl) return;
-    if (!/^https?:\/\//i.test(checkoutUrl)) {
+    if (!/^https:\/\//i.test(checkoutUrl)) {
       setErrorMessage(tRef.current('billing.invalidCheckoutLink'));
       return;
     }

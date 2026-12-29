@@ -96,3 +96,25 @@ python ingestion-service/scripts/download_yolo_model.py --sha256 <expected-sha25
 
 Large `.onnx` weights are excluded by `ingestion-service/.gitignore` and `.dockerignore` — never commit binary weights to Git.
 
+## 6. Mobile Beta APK (EAS Build)
+
+Build standalone Android `.apk` files for beta testing without Expo Go (requires a free Expo account at `https://expo.dev`). Run all commands from `mobile/`.
+
+1. **One-time setup:**
+   ```bash
+   cd mobile
+   npx eas-cli@latest login
+   npx eas-cli@latest init
+   ```
+2. **Build Beta APK (~10–15 min on Expo cloud free tier):**
+   ```bash
+   cd mobile
+   npm run build:android:preview
+   ```
+3. **Install on Android:** Open the returned EAS build URL or QR code on the phone → download `.apk` → enable **Install unknown apps** → install.
+4. **Versioning & notes:**
+   - Bump `android.versionCode` in [mobile/app.json](../mobile/app.json) before each new release.
+   - `preview` and `production` bake `EXPO_PUBLIC_API_URL=https://give-me-pic.onrender.com` at build time ([mobile/eas.json](../mobile/eas.json)).
+   - Beta APK uses Email/Password sign-in until native Google Sign-In and Android keystore SHA-1 fingerprints are configured.
+
+

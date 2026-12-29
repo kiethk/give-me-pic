@@ -8,7 +8,10 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "doctor": "npx expo-doctor",
+    "build:android:preview": "npx eas-cli@latest build --platform android --profile preview",
+    "build:android:prod": "npx eas-cli@latest build --platform android --profile production"
   },
   "dependencies": {
     "@expo-google-fonts/jetbrains-mono": "^0.4.1",

@@ -123,7 +123,7 @@
     "googleNoToken": "Did not receive an authentication token from Google.",
     "googleFailed": "Google Sign-In failed.",
     "googleLoadFailed": "Could not load Google Identity Services.",
-    "googleNativeBuildRequired": "Native Google Sign-In requires a standalone build (EAS). In Expo Go preview, sign in with email & password (set a password once in Web Profile if you joined with Google).",
+    "googleNativeBuildRequired": "Google Sign-In on native mobile is not enabled in this Beta build yet. Sign in with email and password (or set a password in Web Profile first).",
     "googleWebClientIdMissing": "Set EXPO_PUBLIC_GOOGLE_CLIENT_ID in mobile/.env (and allow http://localhost:8081 in Google Cloud Console) to enable Google Sign-In on Web preview.",
     "googleInitializing": "Google Sign-In is still initializing. Please try again in a moment.",
     "consentPrefix": "I agree to the",

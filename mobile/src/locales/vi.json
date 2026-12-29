@@ -123,7 +123,7 @@
     "googleNoToken": "Không nhận được mã xác thực từ Google.",
     "googleFailed": "Đăng nhập Google thất bại.",
     "googleLoadFailed": "Không thể tải dịch vụ Google Sign-In.",
-    "googleNativeBuildRequired": "Đăng nhập Google gốc cần bản build riêng (EAS). Trên Expo Go, hãy đăng nhập bằng email và mật khẩu (đặt mật khẩu một lần ở Hồ sơ trên Web nếu bạn đăng ký bằng Google).",
+    "googleNativeBuildRequired": "Đăng nhập Google trên app mobile chưa bật trong bản Beta này. Hãy đăng nhập bằng email và mật khẩu (hoặc đặt mật khẩu trong Hồ sơ trên Web trước).",
     "googleWebClientIdMissing": "Cấu hình EXPO_PUBLIC_GOOGLE_CLIENT_ID trong mobile/.env (và cho phép http://localhost:8081 trong Google Cloud Console) để bật Google Sign-In trên bản Web.",
     "googleInitializing": "Google Sign-In đang khởi tạo. Vui lòng thử lại sau giây lát.",
     "consentPrefix": "Tôi đồng ý với",

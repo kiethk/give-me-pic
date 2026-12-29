@@ -41,10 +41,31 @@ export function resolveApiBaseUrl(options: ResolveApiBaseUrlOptions): ApiBaseUrl
   const trimmedEnv = options.envUrl?.trim();
   if (trimmedEnv) {
     const normalized = trimmedEnv.replace(/\/+$/, '');
-    if (!options.isDev && !normalized.startsWith('https://')) {
-      throw new Error(
-        'EXPO_PUBLIC_API_URL must start with https:// in production builds.',
-      );
+    if (!options.isDev) {
+      if (!normalized.startsWith('https://')) {
+        throw new Error(
+          'EXPO_PUBLIC_API_URL must start with https:// in production builds.',
+        );
+      }
+      let parsed: URL;
+      try {
+        parsed = new URL(normalized);
+      } catch {
+        throw new Error(
+          'EXPO_PUBLIC_API_URL is not a valid HTTPS URL for production builds.',
+        );
+      }
+      const host = parsed.hostname.toLowerCase();
+      if (!host || host === 'localhost' || host === '127.0.0.1') {
+        throw new Error(
+          'EXPO_PUBLIC_API_URL must point to a public production host (not localhost).',
+        );
+      }
+      if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+        throw new Error(
+          'EXPO_PUBLIC_API_URL must not contain credentials, query params, or fragments.',
+        );
+      }
     }
     return { url: normalized, warning: null };
   }
