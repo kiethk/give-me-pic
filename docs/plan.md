@@ -6,7 +6,7 @@
 
 ## Current Status
 
-Phase: Phase 6 (Production Hardening & Launch Readiness) — Phase 6A, 6B & 6C complete; Phase 6D (Mobile Beta APK) next
+Phase: Phase 6 (Production Hardening & Launch Readiness) — Phases 6A, 6B, 6C & 6D complete; ready for Public Beta launch on Render resume (01/01)
 Last updated: 2026-12-29
 
 ## Completed
@@ -43,10 +43,11 @@ Last updated: 2026-12-29
 - [x] Phase 6A — Legal & Public Beta Compliance (Flyway `V19` `users.terms_accepted_at`/`terms_version`; `428 CONSENT_REQUIRED` for first-time Google OAuth sign-ins without consent; `DELETE /api/auth/account` with password/Google re-auth, `5/15min` rate limit, immediate JWT revocation, DB cascade, async S3 prefix cleanup & in-flight OCR crop cleanup; static bilingual VI/EN `/terms` & `/privacy` Web pages and offline Mobile `/legal` screen disclosing Google Gemini API cross-border processing; unchecked Register consent checkboxes & Profile Danger Zone account deletion with local upload-queue purge; 182/182 backend + 60/60 web + 154/154 mobile tests, `tsc`, `eslint`, `next build`, and Babel parse verified)
 - [x] Phase 6B — Observability & Production Hardening (Spring Boot Actuator `/actuator/health` + `liveness`/`readiness` with `db` check & `show-details: never`; `RequestIdFilter` + `AsyncConfig` MDC propagation + CORS `X-Request-Id`; `GlobalExceptionHandler` extending `ResponseEntityExceptionHandler` with sanitized 500s; `@Profile({"prod","production"})` `ProductionConfigValidator`; Sentry Spring Boot 4 + `@sentry/nextjs` v11 with strict blank-DSN no-op & PII/query-string scrubbers + Privacy Policy disclosure sync; hardened non-root `backend/Dockerfile` with `-XX:MaxRAMPercentage=60.0` & `PORT` healthcheck; Next.js security headers + `app/error.tsx`/`app/global-error.tsx` + `docs/production-runbook.md`; 193/193 backend + 64/64 web + 154/154 mobile tests, `tsc`, `eslint`, `next build` verified)
 - [x] Phase 6C — Deploy `ingestion-service/` Readiness (split `requirements-base.txt`/`requirements-ml.txt` keeping `pytest` CI-only; `Dockerfile` `ARG INSTALL_LOCAL_ML=false` Slim Cloud-Vision profile for 512MB–1GB hosts + `ENABLE_LOCAL_OCR=false` guarded across all 4 pipeline paths; bounded 4–1024B magic-byte parser reads; prod fail-closed validation for `STORAGE_ALLOWED_HOSTS` & Gemini credentials; end-to-end `X-Request-Id` tracing across Backend `IngestionServiceClient` ↔ FastAPI middleware ↔ worker logs; O(1) `/health` probe; `scripts/download_yolo_model.py`; CI pip cache fix + `deploy-ingestion` job in `deploy.yml` + runbook Section 5; 26/26 pytest + 194/194 backend tests verified)
+- [x] Phase 6D — Mobile Beta APK via EAS Build (`mobile/app.json` package `com.givemepic.mobile`, `allowBackup: false`, least-privilege `blockedPermissions` removing `RECORD_AUDIO`/`READ_MEDIA_IMAGES`/`READ_MEDIA_VIDEO`, `expo-camera`/`expo-image-picker` audio/barcode flags off, linked `extra.eas.projectId`; `mobile/eas.json` `preview` APK + `production` AAB profiles; strict production HTTPS validation in `env.ts` & `UpgradeProModal.tsx`; accurate Beta Google Sign-In locale copy; `docs/production-runbook.md` Section 6; 157/157 mobile tests, `tsc`, Android 4,379-module export, and first live EAS Android Beta APK built & installed on device)
 
 ## In Progress
 
-- [ ] Phase 6D: Build Mobile Beta APK (EAS Build Android preview profile for direct install without Expo Go) + live Render service wiring for `ingestion-service/`
+- [ ] Phase 6E: Public Beta Go-Live (resume/deploy Render Backend on 01/01 via GitHub Actions `Deploy` `workflow_dispatch`, end-to-end smoke test Web + Android Beta APK + Render `ingestion-service`, optional custom domain/DNS & paid Gemini quota)
 
 ## Technical Debt / TODO
 
