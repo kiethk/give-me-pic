@@ -52,7 +52,9 @@ def parse_docx(
     progress_cb: Callable[[int, int], None] | None = None,
 ) -> IngestionResult:
     """Safely validate and parse DOCX up to max_words, computing ceil(words/500) page proxy."""
-    if not file_path.read_bytes()[:4].startswith(ZIP_MAGIC):
+    with file_path.open("rb") as fh:
+        header = fh.read(4)
+    if not header.startswith(ZIP_MAGIC):
         raise ValueError("File is not a valid DOCX archive")
 
     validate_office_archive(file_path)

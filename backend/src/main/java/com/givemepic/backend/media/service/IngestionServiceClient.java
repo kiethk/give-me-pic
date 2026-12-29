@@ -1,6 +1,8 @@
 package com.givemepic.backend.media.service;
 
+import com.givemepic.backend.common.observability.RequestIdFilter;
 import com.givemepic.backend.media.entity.Media;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -133,6 +135,10 @@ public class IngestionServiceClient {
     private void applyHeaders(HttpHeaders headers) {
         if (!secret.isEmpty()) {
             headers.set(INGESTION_SECRET_HEADER, secret);
+        }
+        String requestId = MDC.get(RequestIdFilter.MDC_KEY);
+        if (requestId != null && !requestId.isBlank()) {
+            headers.set(RequestIdFilter.REQUEST_ID_HEADER, requestId);
         }
     }
 

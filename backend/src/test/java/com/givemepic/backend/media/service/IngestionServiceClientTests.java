@@ -1,8 +1,10 @@
 package com.givemepic.backend.media.service;
 
+import com.givemepic.backend.common.observability.RequestIdFilter;
 import com.givemepic.backend.media.entity.Media;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -172,6 +174,64 @@ class IngestionServiceClientTests {
             }
         } finally {
             httpServer.stop(0);
+        }
+    }
+
+    @Test
+    void ingestPropagatesRequestIdFromMdc() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://ingestion.internal");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        RestClient restClient = builder.build();
+
+        server.expect(requestTo("https://ingestion.internal/v1/jobs"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header(RequestIdFilter.REQUEST_ID_HEADER, "req-trace-99"))
+                .andRespond(withStatus(HttpStatus.ACCEPTED)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"jobId\":\"job-trace\"}"));
+
+        server.expect(requestTo("https://ingestion.internal/v1/jobs/job-trace"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header(RequestIdFilter.REQUEST_ID_HEADER, "req-trace-99"))
+                .andRespond(withSuccess("""
+                        {
+                          "jobId": "job-trace",
+                          "status": "completed",
+                          "processedPages": 1,
+                          "totalPages": 1,
+                          "result": {
+                            "engine": "hybrid-yolo-v1",
+                            "totalPageCount": 1,
+                            "processedPageCount": 1,
+                            "truncated": false,
+                            "partialWarning": null,
+                            "averageConfidence": 0.9,
+                            "fullMarkdown": "ok",
+                            "blocks": []
+                          }
+                        }
+                        """, MediaType.APPLICATION_JSON));
+
+        IngestionServiceClient client = new IngestionServiceClient(
+                restClient, "https://ingestion.internal", "secret-xyz", 1L, 5_000L);
+        Media media = Media.builder()
+                .id(UUID.randomUUID())
+                .userId(UUID.randomUUID())
+                .sourceType("image")
+                .fileName("board.jpg")
+                .storedName("board.jpg")
+                .sizeBytes(100L)
+                .storagePath("users/u/board.jpg")
+                .url("users/u/board.jpg")
+                .build();
+
+        MDC.put(RequestIdFilter.MDC_KEY, "req-trace-99");
+        try {
+            IngestionServiceClient.IngestionOutcome outcome = client.ingest(media, "https://s3.example/board.jpg", 10, 5_000);
+            assertEquals("ok", outcome.fullMarkdown());
+            server.verify();
+        } finally {
+            MDC.remove(RequestIdFilter.MDC_KEY);
         }
     }
 }

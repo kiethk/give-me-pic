@@ -68,3 +68,31 @@ Operational reference for deploying, verifying, monitoring, and rolling back Giv
 2. **Backend (Render):** Render Dashboard → Events/Deploys → **Rollback** to previous healthy deploy (< 5 minutes), or `git revert <sha> && git push origin main`.
 3. **Database (Flyway):** Migrations are forward-only. Never edit or delete an already-applied migration (`V1..V19`). If a schema change breaks production, ship a new corrective migration (`V20__...`) or restore from Supabase Point-in-Time / daily backup.
 4. **Incident verification:** Confirm `/actuator/health/readiness` returns `200`, check `X-Request-Id` logs for 5xx spike drop, and verify Sentry error rate returns to baseline.
+
+## 5. `ingestion-service` Deployment Guide
+
+### Deployment Profiles
+
+| Profile | Target RAM | Build Arg | Runtime Env | Trade-off |
+| --- | --- | --- | --- | --- |
+| **A — Slim Cloud-Vision** (recommended for beta) | 512MB–1GB | `INSTALL_LOCAL_ML=false` (default) | `ENABLE_LOCAL_OCR=false`, `INGESTION_MAX_WORKERS=1` | No `paddlepaddle`/`onnxruntime`/`libgl` bloat; native PDF/DOCX/PPTX parsing + Gemini Vision OCR |
+| **B — Full Hybrid ML** | 2GB+ | `INSTALL_LOCAL_ML=true` | `ENABLE_LOCAL_OCR=true`, `YOLO_MODEL_PATH=/app/models/doclayout_yolo_docstructbench_imgsz1024.onnx` | Local `DocLayout-YOLO` + `PaddleOCR` reduces Gemini Vision calls; mount persistent volume or pre-bake `.onnx` & PaddleOCR cache |
+
+### Render Setup (matches `.github/workflows/deploy.yml`)
+
+1. Create a **Docker Web Service** with **Root Directory:** `ingestion-service`, **Auto-Deploy:** `Off`, **Health Check Path:** `/health`.
+2. Add environment variables from [ingestion-service/.env.example](../ingestion-service/.env.example) (`ENV=prod`, `INGESTION_SERVICE_SECRET`, `STORAGE_*`, `GEMINI_*`, `ENABLE_LOCAL_OCR`, `INGESTION_MAX_WORKERS=1`).
+3. Put the Render Deploy Hook URL in GitHub **Environments → `production` → Secrets → `INGESTION_DEPLOY_HOOK_URL`**.
+4. Wire the Spring Boot backend with `INGESTION_SERVICE_URL` (service origin, no trailing slash) and the exact same `INGESTION_SERVICE_SECRET`.
+5. **Cold-start note:** `IngestionServiceClient` uses a `30s` HTTP read timeout. If running on a sleeping free tier, wake the service first or upgrade to an always-on tier. (Cloud Run / Railway can deploy the same Dockerfile with `--build-arg INSTALL_LOCAL_ML=false|true`, using their native deploy triggers instead of the Render hook.)
+
+### Optional `DocLayout-YOLO` Weights (Profile B)
+
+```bash
+python ingestion-service/scripts/download_yolo_model.py
+# Optional checksum verification:
+python ingestion-service/scripts/download_yolo_model.py --sha256 <expected-sha256>
+```
+
+Large `.onnx` weights are excluded by `ingestion-service/.gitignore` and `.dockerignore` — never commit binary weights to Git.
+

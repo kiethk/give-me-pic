@@ -120,11 +120,22 @@ class IngestionPipeline(VisualPageRunner):
         self._layout_detector = layout_detector or DocLayoutDetector(
             model_path=settings.yolo_model_path
         )
-        self._ocr_reader = ocr_reader or PaddleOcrReader(lang="vi")
+        self._local_ocr_enabled = bool(getattr(settings, "enable_local_ocr", True))
+        if ocr_reader is not None:
+            self._ocr_reader: PaddleOcrReader | None = ocr_reader
+        elif self._local_ocr_enabled:
+            self._ocr_reader = PaddleOcrReader(lang="vi")
+        else:
+            self._ocr_reader = None
         self._gemini_client = gemini_client or GeminiVisionClient(settings=settings)
         self._crop_uploader = crop_uploader or CropUploader(settings=settings)
         self._visual_runner = visual_runner or self
         self._budget_local = threading.local()
+
+    def _run_local_ocr(self, image: Image.Image) -> tuple[str, float]:
+        if self._ocr_reader is None:
+            return "", 0.0
+        return self._ocr_reader.read_text(image)
 
     @property
     def models_loaded(self) -> bool:
@@ -252,32 +263,43 @@ class IngestionPipeline(VisualPageRunner):
             projected_bbox = _project_bbox(region.bbox, parent_bbox)
 
             if region.block_type in ("text", "title", "caption"):
-                ocr_text, ocr_conf = self._ocr_reader.read_text(crop)
-                if (
-                    ocr_text.strip()
-                    and ocr_conf >= PADDLE_CONFIDENCE_THRESHOLD
-                    and not _is_likely_sparse_paddle_miss(ocr_text, crop)
-                ):
-                    results[idx] = IngestionBlock(
-                        pageNumber=page_number,
-                        blockIndex=block_index,
-                        blockType=region.block_type,
-                        bbox=projected_bbox,
-                        contentMarkdown=ocr_text,
-                        ocrEngine="paddleocr",
-                        confidence=ocr_conf,
-                        croppedStoragePath=None,
-                    )
-                else:
+                if self._ocr_reader is None:
                     pending_batch.append(
                         _PendingVisionItem(
                             slot_index=idx,
                             region=region,
                             crop=crop,
-                            paddle_fallback_text=ocr_text,
-                            paddle_fallback_conf=ocr_conf,
+                            paddle_fallback_text="",
+                            paddle_fallback_conf=0.0,
                         )
                     )
+                else:
+                    ocr_text, ocr_conf = self._run_local_ocr(crop)
+                    if (
+                        ocr_text.strip()
+                        and ocr_conf >= PADDLE_CONFIDENCE_THRESHOLD
+                        and not _is_likely_sparse_paddle_miss(ocr_text, crop)
+                    ):
+                        results[idx] = IngestionBlock(
+                            pageNumber=page_number,
+                            blockIndex=block_index,
+                            blockType=region.block_type,
+                            bbox=projected_bbox,
+                            contentMarkdown=ocr_text,
+                            ocrEngine="paddleocr",
+                            confidence=ocr_conf,
+                            croppedStoragePath=None,
+                        )
+                    else:
+                        pending_batch.append(
+                            _PendingVisionItem(
+                                slot_index=idx,
+                                region=region,
+                                crop=crop,
+                                paddle_fallback_text=ocr_text,
+                                paddle_fallback_conf=ocr_conf,
+                            )
+                        )
             elif region.block_type in ("equation", "table"):
                 pending_batch.append(
                     _PendingVisionItem(
@@ -337,9 +359,17 @@ class IngestionPipeline(VisualPageRunner):
                     )
                 except (VisionRateLimitError, VisionApiError) as exc:
                     logger.warning("Gemini Vision batch failed: %s", exc)
-                    warnings.append("Some blocks fell back to local OCR due to Vision service limits")
+                    warnings.append(
+                        "Some blocks fell back to local OCR due to Vision service limits"
+                        if self._ocr_reader is not None
+                        else "Vision extraction unavailable for some blocks due to Vision service limits"
+                    )
             else:
-                warnings.append("Vision call budget reached; some blocks fell back to local OCR")
+                warnings.append(
+                    "Vision call budget reached; some blocks fell back to local OCR"
+                    if self._ocr_reader is not None
+                    else "Vision call budget reached; some blocks could not be extracted"
+                )
 
             for pos, item in enumerate(batch):
                 block_index = start_block_index + item.slot_index
@@ -352,7 +382,7 @@ class IngestionPipeline(VisualPageRunner):
                     fallback_text = item.paddle_fallback_text
                     fallback_conf = item.paddle_fallback_conf
                     if not fallback_text.strip():
-                        fallback_text, fallback_conf = self._ocr_reader.read_text(item.crop)
+                        fallback_text, fallback_conf = self._run_local_ocr(item.crop)
                     md = fallback_text.strip() or "[Region text unavailable]"
                     engine = "paddleocr" if fallback_text.strip() else "fallback"
                     conf = fallback_conf if fallback_text.strip() else None
@@ -383,18 +413,22 @@ class IngestionPipeline(VisualPageRunner):
                 return text, "gemini-vision", 0.92, None
             except (VisionRateLimitError, VisionApiError) as exc:
                 logger.warning("Gemini Vision full-image fallback failed: %s", exc)
-                ocr_text, ocr_conf = self._ocr_reader.read_text(image)
+                ocr_text, ocr_conf = self._run_local_ocr(image)
                 return (
                     ocr_text,
                     "paddleocr" if ocr_text.strip() else "fallback",
                     ocr_conf if ocr_text.strip() else None,
-                    "Vision extraction failed; fell back to local OCR",
+                    "Vision extraction failed; fell back to local OCR"
+                    if self._ocr_reader is not None
+                    else "Vision extraction unavailable",
                 )
 
-        ocr_text, ocr_conf = self._ocr_reader.read_text(image)
+        ocr_text, ocr_conf = self._run_local_ocr(image)
         return (
             ocr_text,
             "paddleocr" if ocr_text.strip() else "fallback",
             ocr_conf if ocr_text.strip() else None,
-            "Vision call budget reached; fell back to local OCR",
+            "Vision call budget reached; fell back to local OCR"
+            if self._ocr_reader is not None
+            else "Vision call budget reached",
         )

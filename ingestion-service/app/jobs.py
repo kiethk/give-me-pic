@@ -63,6 +63,7 @@ def sanitize_error_message(exc: Exception) -> str:
 @dataclass
 class _JobRecord:
     job_id: str
+    request_id: str | None = None
     status: JobStatus = "queued"
     processed_pages: int = 0
     total_pages: int = 0
@@ -85,7 +86,7 @@ class JobManager:
         self._lock = threading.Lock()
         self._jobs: dict[str, _JobRecord] = {}
 
-    def submit(self, request: CreateJobRequest) -> str:
+    def submit(self, request: CreateJobRequest, request_id: str | None = None) -> str:
         # Validate SSRF rules synchronously before enqueueing any background work
         validate_download_url(
             request.downloadUrl,
@@ -98,13 +99,13 @@ class JobManager:
                 raise ValueError("cropUploadPrefix does not match userId/mediaId")
 
         job_id = str(uuid4())
-        record = _JobRecord(job_id=job_id)
+        record = _JobRecord(job_id=job_id, request_id=request_id)
 
         with self._lock:
             self._evict_expired_locked()
             self._jobs[job_id] = record
 
-        self._executor.submit(self._run_job, job_id, request)
+        self._executor.submit(self._run_job, job_id, request, request_id)
         return job_id
 
     def get_status(self, job_id: str) -> JobStatusResponse | None:
@@ -149,7 +150,9 @@ class JobManager:
                 rec.processed_pages = processed_pages
                 rec.total_pages = total_pages
 
-    def _run_job(self, job_id: str, request: CreateJobRequest) -> None:
+    def _run_job(self, job_id: str, request: CreateJobRequest, request_id: str | None = None) -> None:
+        req_tag = request_id or "-"
+        logger.info("[req=%s] Ingestion job %s started for media %s (%s)", req_tag, job_id, request.mediaId, request.sourceType)
         with self._lock:
             rec = self._jobs.get(job_id)
             if rec is not None:
@@ -193,8 +196,15 @@ class JobManager:
                     rec.total_pages = result.totalPageCount
                     rec.result = result
                     rec.finished_at = time.monotonic()
+            logger.info(
+                "[req=%s] Ingestion job %s completed (%d/%d pages)",
+                req_tag,
+                job_id,
+                result.processedPageCount,
+                result.totalPageCount,
+            )
         except Exception as exc:
-            logger.exception("Ingestion job %s failed for media %s", job_id, request.mediaId)
+            logger.exception("[req=%s] Ingestion job %s failed for media %s", req_tag, job_id, request.mediaId)
             safe_err = sanitize_error_message(exc)
             with self._lock:
                 rec = self._jobs.get(job_id)

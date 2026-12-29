@@ -53,7 +53,9 @@ def parse_pptx(
     progress_cb: Callable[[int, int], None] | None = None,
 ) -> IngestionResult:
     """Safely validate and parse PPTX slides up to max_pages, routing >=120px images to visual pipeline."""
-    if not file_path.read_bytes()[:4].startswith(ZIP_MAGIC):
+    with file_path.open("rb") as fh:
+        header = fh.read(4)
+    if not header.startswith(ZIP_MAGIC):
         raise ValueError("File is not a valid PPTX archive")
 
     validate_office_archive(file_path)

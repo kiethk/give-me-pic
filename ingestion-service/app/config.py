@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     ocr_model: str = Field(default="gemini-3.1-flash-lite", alias="OCR_MODEL")
     max_vision_calls_per_doc: int = Field(default=30, alias="MAX_VISION_CALLS_PER_DOC")
 
+    enable_local_ocr: bool = Field(default=True, alias="ENABLE_LOCAL_OCR")
     yolo_model_path: str = Field(default="", alias="YOLO_MODEL_PATH")
     job_ttl_seconds: int = Field(default=1800, alias="JOB_TTL_SECONDS")
     job_timeout_seconds: int = Field(default=600, alias="JOB_TIMEOUT_SECONDS")
@@ -49,8 +50,29 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_fail_closed_secret(self) -> Settings:
-        if self.env.strip().lower() != "dev" and not self.ingestion_service_secret.strip():
-            raise ValueError("INGESTION_SERVICE_SECRET must be set when ENV != 'dev'")
+        if self.env.strip().lower() != "dev":
+            if not self.ingestion_service_secret.strip():
+                raise ValueError("INGESTION_SERVICE_SECRET must be set when ENV != 'dev'")
+            for raw_host in self.storage_allowed_hosts.split(","):
+                host = raw_host.strip()
+                if not host or (host.startswith("<") and host.endswith(">")):
+                    continue
+                if "://" in host or "/" in host:
+                    raise ValueError(
+                        f"STORAGE_ALLOWED_HOSTS entries must be hostnames (optionally with :port), not URLs: {host}"
+                    )
+            if not self.allowed_hosts_set:
+                raise ValueError(
+                    "STORAGE_ALLOWED_HOSTS or STORAGE_ENDPOINT/STORAGE_PUBLIC_ENDPOINT must be set when ENV != 'dev'"
+                )
+            if (
+                not self.enable_local_ocr
+                and not self.gemini_api_key.strip()
+                and not self.gemini_proxy_secret.strip()
+            ):
+                raise ValueError(
+                    "GEMINI_API_KEY or GEMINI_PROXY_SECRET must be set when ENABLE_LOCAL_OCR=false in non-dev ENV"
+                )
         return self
 
     @property

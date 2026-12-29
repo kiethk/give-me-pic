@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import logging
+import re
 from contextlib import asynccontextmanager
+from pathlib import Path
+from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 
@@ -15,7 +18,15 @@ from app.models import (
 )
 from app.security import verify_ingestion_secret
 
+if not logging.getLogger().handlers:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+
 logger = logging.getLogger(__name__)
+REQUEST_ID_HEADER = "X-Request-Id"
+_SAFE_REQUEST_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 
 class _LazyPipeline:
@@ -34,10 +45,15 @@ class _LazyPipeline:
 
     @property
     def models_loaded(self) -> bool:
-        try:
-            return self._get_instance().models_loaded
-        except Exception:
-            return False
+        # O(1) readiness signal — never eagerly import heavy ML runtimes during /health
+        if self._instance is not None:
+            return bool(self._instance.models_loaded)
+        yolo_path = self._settings.yolo_model_path.strip()
+        yolo_ready = bool(yolo_path and Path(yolo_path).is_file())
+        gemini_ready = bool(
+            self._settings.gemini_api_key.strip() or self._settings.gemini_proxy_secret.strip()
+        )
+        return yolo_ready or gemini_ready
 
     def process(self, *args, **kwargs):
         return self._get_instance().process(*args, **kwargs)
@@ -69,6 +85,15 @@ def create_app(
     application.state.pipeline = active_pipeline
     application.state.job_manager = job_manager
 
+    @application.middleware("http")
+    async def request_id_middleware(request: Request, call_next):
+        raw_id = request.headers.get(REQUEST_ID_HEADER, "")
+        request_id = raw_id if _SAFE_REQUEST_ID_RE.fullmatch(raw_id) else str(uuid4())
+        request.state.request_id = request_id
+        response = await call_next(request)
+        response.headers[REQUEST_ID_HEADER] = request_id
+        return response
+
     @application.get("/health", response_model=HealthResponse)
     def health(request: Request) -> HealthResponse:
         pipe: PipelineRunner = request.app.state.pipeline
@@ -83,7 +108,7 @@ def create_app(
     def create_job(body: CreateJobRequest, request: Request) -> CreateJobResponse:
         manager: JobManager = request.app.state.job_manager
         try:
-            job_id = manager.submit(body)
+            job_id = manager.submit(body, request_id=getattr(request.state, "request_id", None))
         except ValueError as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,

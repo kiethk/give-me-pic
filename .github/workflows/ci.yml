@@ -112,7 +112,10 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-          cache-dependency-path: ingestion-service/requirements.txt
+          cache-dependency-path: |
+            ingestion-service/requirements.txt
+            ingestion-service/requirements-base.txt
+            ingestion-service/requirements-ml.txt
 
       - name: Install dependencies and pip-audit
         run: |

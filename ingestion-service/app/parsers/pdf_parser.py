@@ -82,7 +82,8 @@ def parse_pdf(
     progress_cb: Callable[[int, int], None] | None = None,
 ) -> IngestionResult:
     """Parse PDF in 5-page batches, routing scanned pages and >=120px images to visual pipeline."""
-    head = file_path.read_bytes()[:1024]
+    with file_path.open("rb") as fh:
+        head = fh.read(1024)
     if b"%PDF-" not in head:
         raise ValueError("File does not have a valid PDF signature")
 
