@@ -1,5 +1,7 @@
 import withPWAInit from "@ducanh2912/next-pwa";
+import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
+import { buildSecurityHeaders } from "./lib/security-headers";
 
 const withPWA = withPWAInit({
   dest: "public",
@@ -13,6 +15,14 @@ const withPWA = withPWAInit({
 });
 
 const nextConfig: NextConfig = {
+  async headers() {
+    return [
+      {
+        source: "/((?!api/|ai-proxy/|sw\\.js).*)",
+        headers: buildSecurityHeaders(process.env.VERCEL_ENV === "production"),
+      },
+    ];
+  },
   async rewrites() {
     return [
       {
@@ -23,4 +33,14 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default withPWA(nextConfig);
+export default withSentryConfig(withPWA(nextConfig), {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  silent: true,
+  telemetry: false,
+  sourcemaps: {
+    disable: !process.env.SENTRY_AUTH_TOKEN,
+    delete: true,
+  },
+});

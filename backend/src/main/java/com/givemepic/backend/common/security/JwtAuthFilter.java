@@ -62,6 +62,14 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     }
 
     @Override
+    protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
+        String path = request.getServletPath();
+        return "/api/health".equals(path)
+                || "/actuator/health".equals(path)
+                || path.startsWith("/actuator/health/");
+    }
+
+    @Override
     protected boolean shouldNotFilterAsyncDispatch() {
         return false;
     }

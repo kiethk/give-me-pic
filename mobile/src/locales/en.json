@@ -1082,6 +1082,6 @@
     "privacySection4Title": "4. Retention & Permanent Deletion",
     "privacySection4Body": "Your data stays in your workspace until you delete an item or your account. Deleting your account in Profile immediately revokes active sessions, cascades deletion of database records, and schedules deletion of your uploaded files and avatars from object storage.",
     "privacySection5Title": "5. Your Rights & Third-Party Services",
-    "privacySection5Body": "You can update your profile, change language preferences, or permanently delete your account inside the app. Other third-party services used only as needed are Google Sign-In (optional authentication), PayOS (optional VietQR payments), and SMTP email for password resets."
+    "privacySection5Body": "You can update your profile, change language preferences, or permanently delete your account inside the app. Other third-party services used only as needed are Google Sign-In (optional authentication), PayOS (optional VietQR payments), SMTP email for password resets, and Sentry for optional anonymized error monitoring."
   }
 }

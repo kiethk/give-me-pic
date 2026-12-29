@@ -47,6 +47,7 @@ const REQUIRED_NAMESPACES = [
   'language',
   'studioOutputLanguage',
   'legal',
+  'errorBoundary',
 ] as const;
 
 const SHARED_CROSS_APP_NAMESPACES = [

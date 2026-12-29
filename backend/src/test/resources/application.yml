@@ -79,3 +79,27 @@ jwt:
   secret: local-development-secret-change-before-production-1234567890
   access-token-expiration-ms: 900000
   refresh-token-expiration-ms: 604800000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+  health:
+    mail:
+      enabled: false
+
+sentry:
+  dsn: ""
+  send-default-pii: false
+  exception-resolver-order: 2147483647
+  logging:
+    enabled: false

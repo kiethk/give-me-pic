@@ -1153,6 +1153,12 @@
     "privacySection4Title": "4. Thời gian lưu trữ & Xóa vĩnh viễn",
     "privacySection4Body": "Dữ liệu được giữ trong tài khoản cho đến khi bạn xóa từng mục hoặc xóa tài khoản. Khi xóa tài khoản trong Hồ sơ, phiên đăng nhập bị vô hiệu hóa ngay lập tức, toàn bộ dữ liệu DB bị xóa theo chuỗi và tệp S3/ảnh đại diện được lên lịch xóa nền.",
     "privacySection5Title": "5. Quyền của bạn & Dịch vụ bên thứ ba",
-    "privacySection5Body": "Bạn có thể sửa hồ sơ, đổi ngôn ngữ hoặc xóa vĩnh viễn tài khoản ngay trong ứng dụng. Các dịch vụ bên thứ ba chỉ dùng khi cần gồm Google Sign-In (đăng nhập tùy chọn), PayOS (thanh toán VietQR tùy chọn) và email SMTP (đặt lại mật khẩu)."
+    "privacySection5Body": "Bạn có thể sửa hồ sơ, đổi ngôn ngữ hoặc xóa vĩnh viễn tài khoản ngay trong ứng dụng. Các dịch vụ bên thứ ba chỉ dùng khi cần gồm Google Sign-In (đăng nhập tùy chọn), PayOS (thanh toán VietQR tùy chọn), email SMTP (đặt lại mật khẩu) và Sentry (theo dõi lỗi kỹ thuật ẩn danh, không gửi nội dung học tập)."
+  },
+  "errorBoundary": {
+    "title": "Đã xảy ra sự cố",
+    "description": "Đã có lỗi ngoài dự kiến khi tải màn hình này. Hãy thử lại hoặc quay về trang chủ.",
+    "tryAgain": "Thử lại",
+    "goHome": "Về trang chủ"
   }
 }
