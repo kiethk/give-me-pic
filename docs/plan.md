@@ -6,8 +6,8 @@
 
 ## Current Status
 
-Phase: Phase 6 (Production Hardening & Launch Readiness) — Phase 6A (Legal & Public Beta Compliance) complete
-Last updated: 2026-12-28
+Phase: Phase 6 (Production Hardening & Launch Readiness) — Phase 6A & 6B complete; Phase 6C (Deploy ingestion-service) in progress
+Last updated: 2026-12-29
 
 ## Completed
 
@@ -41,10 +41,11 @@ Last updated: 2026-12-28
 - [x] Multilingual Phase I2 — Mobile (`mobile/`) Full EN/VI Localization & Study Studio Output Language Selector (`beda4f4`: zero-flash dual-settlement `I18nProvider` hydrated before splash hide, `i18n-sync.ts` race-safe cross-device sync, scalable `<LanguagePickerSheet />` in Profile + registry-driven `<LanguageToggleChip />` on Auth, inline collapsible 9-language Output language selector in `GenerateStudioModal`, localized Subjects/Media/Camera/Upload/Chat/Studio/Guides/Flashcards/Quizzes/Profile/UpgradeProModal + verbatim `billing` sync to `frontend/locales/`; 153/153 mobile + 44/44 frontend tests + `tsc` + 20/20 `expo-doctor` + Android 4,378-module export + `0 Alert.alert` / `0 ·`)
 - [x] Multilingual Phase I3 — Web (`frontend/`) Full EN/VI Localization, Landing Sync & Study Studio Output Language Selector (`568c795`: `useSyncExternalStore` `I18nProvider` with Safari private-mode fallback & zero hydration warnings, shared `LOCALE_SYNC_EVENT` `Landing ↔ App` sync, `role="menuitemradio"` sidebar/mobile & Profile/Auth language switchers, 9-language Study Studio `outputLanguage` selector, TipTap v3 node-view localization, structured upload-queue error localization; 60/60 unit tests + `tsc` + `lint` + `build` + 23/23 Playwright E2E) + Mobile Uploads redesign (`6718723`), multilingual OCR/empty-text failure handling, and Studio source photo thumbnails with tap-to-preview on Mobile & Web
 - [x] Phase 6A — Legal & Public Beta Compliance (Flyway `V19` `users.terms_accepted_at`/`terms_version`; `428 CONSENT_REQUIRED` for first-time Google OAuth sign-ins without consent; `DELETE /api/auth/account` with password/Google re-auth, `5/15min` rate limit, immediate JWT revocation, DB cascade, async S3 prefix cleanup & in-flight OCR crop cleanup; static bilingual VI/EN `/terms` & `/privacy` Web pages and offline Mobile `/legal` screen disclosing Google Gemini API cross-border processing; unchecked Register consent checkboxes & Profile Danger Zone account deletion with local upload-queue purge; 182/182 backend + 60/60 web + 154/154 mobile tests, `tsc`, `eslint`, `next build`, and Babel parse verified)
+- [x] Phase 6B — Observability & Production Hardening (Spring Boot Actuator `/actuator/health` + `liveness`/`readiness` with `db` check & `show-details: never`; `RequestIdFilter` + `AsyncConfig` MDC propagation + CORS `X-Request-Id`; `GlobalExceptionHandler` extending `ResponseEntityExceptionHandler` with sanitized 500s; `@Profile({"prod","production"})` `ProductionConfigValidator`; Sentry Spring Boot 4 + `@sentry/nextjs` v11 with strict blank-DSN no-op & PII/query-string scrubbers + Privacy Policy disclosure sync; hardened non-root `backend/Dockerfile` with `-XX:MaxRAMPercentage=60.0` & `PORT` healthcheck; Next.js security headers + `app/error.tsx`/`app/global-error.tsx` + `docs/production-runbook.md`; 193/193 backend + 64/64 web + 154/154 mobile tests, `tsc`, `eslint`, `next build` verified)
 
 ## In Progress
 
-- [ ] Phase 6: Remaining Production Hardening (deploy `ingestion-service/`, Render backend resume/tier decision, paid Gemini quota, domain/DNS, Sentry/Actuator monitoring)
+- [ ] Phase 6C: Deploy `ingestion-service/` (production container hardening, optional `YOLO_MODEL_PATH` weights script/config, cloud deployment config + CI/CD deploy job, Backend ↔ Ingestion connection & runbook)
 
 ## Technical Debt / TODO
 
