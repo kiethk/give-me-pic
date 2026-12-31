@@ -171,7 +171,7 @@ class DocLayoutDetector:
                 y2 = max(0.0, min(1.0, ((float(row[3]) - pad_y) / scale) / orig_h))
                 if x2 > x1 and y2 > y1:
                     candidates.append(DetectedRegion(block_type=block_type, bbox=[x1, y1, x2, y2], confidence=score))
-            return candidates
+            return _nms(candidates, self._iou_threshold)
 
         if preds.ndim == 2 and preds.shape[0] >= 5 and preds.shape[0] < preds.shape[1]:
             # Transpose [4+C, N] -> [N, 4+C]

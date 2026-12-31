@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="680" viewBox="0 0 1120 680" font-family="Inter, Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#333333" />
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1120" height="680" fill="#ffffff" />
+  <path id="e_in_dn" d="M 220.0 88.0 L 296.0 88.0" fill="none" stroke="#333333" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path id="e_dn_nat" d="M 472.0 88.0 L 560.0 88.0" fill="none" stroke="#333333" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path id="e_dn_pre" d="M 384.0 136.0 L 384.0 216.0" fill="none" stroke="#333333" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path id="e_pre_yolo" d="M 472.0 252.0 L 560.0 252.0" fill="none" stroke="#333333" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path id="e_yolo_dl" d="M 670.0 288.0 L 670.0 360.0" fill="none" stroke="#333333" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path id="e_dl_pad" d="M 582.0 408.0 L 484.0 408.0" fill="none" stroke="#333333" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path id="e_dl_gem" d="M 670.0 456.0 L 670.0 528.0" fill="none" stroke="#333333" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path id="e_nat_out" d="M 780.0 88.0 L 960.0 88.0 Q 968.0 88.0 968.0 96.0 L 968.0 296.0" fill="none" stroke="#333333" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path id="e_gem_out" d="M 788.0 564.0 L 936.0 564.0 Q 944.0 564.0 944.0 556.0 L 944.0 376.0" fill="none" stroke="#333333" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path id="e_pad_out" d="M 384.0 440.0 L 384.0 628.0 Q 384.0 636.0 392.0 636.0 L 984.0 636.0 Q 992.0 636.0 992.0 628.0 L 992.0 376.0" fill="none" stroke="#333333" stroke-width="1.4" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <rect id="n_input" x="40" y="56" width="180" height="64" rx="8" ry="8" fill="#ffffff" stroke="#333333" stroke-width="1.5" />
+  <text x="130.0" y="82.0" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2937">Tệp đầu vào</text>
+  <text x="130.0" y="102.0" text-anchor="middle" font-size="11" font-weight="400" fill="#4b5563">JPG · PNG · PDF · DOCX · PPTX</text>
+  <polygon id="d_native" points="384.0,40 472,88.0 384.0,136 296,88.0" fill="#ffffff" stroke="#333333" stroke-width="1.5" stroke-linejoin="round" />
+  <text x="384.0" y="84.0" text-anchor="middle" font-size="12" font-weight="600" fill="#1f2937">Tài liệu số</text>
+  <text x="384.0" y="101.0" text-anchor="middle" font-size="11" font-weight="400" fill="#4b5563">hóa sạch?</text>
+  <rect id="n_native" x="560" y="56" width="220" height="64" rx="8" ry="8" fill="#ffffff" stroke="#333333" stroke-width="1.5" />
+  <text x="670.0" y="82.0" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2937">Native Parser (0 token)</text>
+  <text x="670.0" y="102.0" text-anchor="middle" font-size="11" font-weight="400" fill="#4b5563">PyMuPDF · docx · pptx</text>
+  <rect id="n_preproc" x="296" y="216" width="176" height="72" rx="8" ry="8" fill="#ffffff" stroke="#333333" stroke-width="1.5" />
+  <text x="384.0" y="246.0" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2937">Tiền xử lý (PIL + NumPy)</text>
+  <text x="384.0" y="266.0" text-anchor="middle" font-size="11" font-weight="400" fill="#4b5563">EXIF · 1600px · Blur/Glare</text>
+  <rect id="n_yolo" x="560" y="216" width="220" height="72" rx="8" ry="8" fill="#ffffff" stroke="#333333" stroke-width="1.5" />
+  <text x="670.0" y="246.0" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2937">DocLayout-YOLO (ONNX)</text>
+  <text x="670.0" y="266.0" text-anchor="middle" font-size="11" font-weight="400" fill="#4b5563">NMS chéo lớp · Lọc nhiễu UI</text>
+  <polygon id="d_local" points="670.0,360 758,408.0 670.0,456 582,408.0" fill="#ffffff" stroke="#333333" stroke-width="1.5" stroke-linejoin="round" />
+  <text x="670.0" y="404.0" text-anchor="middle" font-size="12" font-weight="600" fill="#1f2937">Chữ rõ?</text>
+  <text x="670.0" y="421.0" text-anchor="middle" font-size="11" font-weight="400" fill="#4b5563">Paddle ≥ 0.85</text>
+  <rect id="n_paddle" x="284" y="376" width="200" height="64" rx="8" ry="8" fill="#ffffff" stroke="#333333" stroke-width="1.5" />
+  <text x="384.0" y="402.0" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2937">PaddleOCR Cục bộ</text>
+  <text x="384.0" y="422.0" text-anchor="middle" font-size="11" font-weight="400" fill="#4b5563">0 token · 8px/12px pad</text>
+  <rect id="n_gemini" x="552" y="528" width="236" height="72" rx="8" ry="8" fill="#ffffff" stroke="#333333" stroke-width="1.5" />
+  <text x="670.0" y="558.0" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2937">Gemini Vision LLM</text>
+  <text x="670.0" y="578.0" text-anchor="middle" font-size="11" font-weight="400" fill="#4b5563">Batch ≤4 · Guard 1 ảnh gốc</text>
+  <rect id="n_output" x="868" y="296" width="200" height="80" rx="8" ry="8" fill="#ffffff" stroke="#333333" stroke-width="2.2" />
+  <text x="968.0" y="330.0" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2937">Markdown + BBox + Blocks</text>
+  <text x="968.0" y="350.0" text-anchor="middle" font-size="11" font-weight="400" fill="#4b5563">Chunking → Embedding (RAG)</text>
+  <rect x="502.0" y="67.0" width="28" height="17" rx="2" fill="#ffffff" />
+  <text x="516" y="79" text-anchor="middle" font-size="10.5" font-weight="500" fill="#1f2937">Có</text>
+  <rect x="392.0" y="165.0" width="148" height="17" rx="2" fill="#ffffff" />
+  <text x="396" y="177" text-anchor="start" font-size="10.5" font-weight="500" fill="#1f2937">Ảnh / Scan / Lỗi font</text>
+  <rect x="678.0" y="313.0" width="83" height="17" rx="2" fill="#ffffff" />
+  <text x="682" y="325" text-anchor="start" font-size="10.5" font-weight="500" fill="#1f2937">Vùng hợp lệ</text>
+  <rect x="519.0" y="387.0" width="28" height="17" rx="2" fill="#ffffff" />
+  <text x="533" y="399" text-anchor="middle" font-size="10.5" font-weight="500" fill="#1f2937">Có</text>
+  <rect x="678.0" y="481.0" width="200" height="17" rx="2" fill="#ffffff" />
+  <text x="682" y="493" text-anchor="start" font-size="10.5" font-weight="500" fill="#1f2937">Sơ đồ / Toán / Mờ / Tắt local</text>
+  <rect x="848.5" y="67.0" width="51" height="17" rx="2" fill="#ffffff" />
+  <text x="874" y="79" text-anchor="middle" font-size="10.5" font-weight="500" fill="#1f2937">Native</text>
+  <rect x="831.0" y="543.0" width="70" height="17" rx="2" fill="#ffffff" />
+  <text x="866" y="555" text-anchor="middle" font-size="10.5" font-weight="500" fill="#1f2937">Vision MD</text>
+  <rect x="636.5" y="615.0" width="103" height="17" rx="2" fill="#ffffff" />
+  <text x="688" y="627" text-anchor="middle" font-size="10.5" font-weight="500" fill="#1f2937">Text (0 token)</text>
+</svg>

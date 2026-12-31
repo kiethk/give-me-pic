@@ -7,10 +7,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
@@ -91,6 +94,50 @@ class GeminiEmbeddingProviderTests {
         GeminiEmbeddingProvider provider = new GeminiEmbeddingProvider(restClient, "test-key", "gemini-embedding-001", 768);
 
         assertEquals(768, provider.embed("hello").size());
+        server.verify();
+    }
+
+    @Test
+    void l2NormalizeReturnsUnitVectorAndRejectsInvalidValues() {
+        List<Float> unit = GeminiEmbeddingProvider.l2Normalize(List.of(3.0f, 4.0f));
+        assertEquals(0.6f, unit.get(0), 1e-5f);
+        assertEquals(0.8f, unit.get(1), 1e-5f);
+
+        assertThrows(IllegalStateException.class, () -> GeminiEmbeddingProvider.l2Normalize(List.of(0.0f, 0.0f)));
+        assertThrows(IllegalStateException.class, () -> GeminiEmbeddingProvider.l2Normalize(List.of(Float.NaN, 1.0f)));
+    }
+
+    @Test
+    void embedBatchCallsBatchEmbedContentsWithQualifiedModelAndNormalizes() {
+        RestClient.Builder restClientBuilder = RestClient.builder().baseUrl("https://example.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(restClientBuilder).build();
+        RestClient restClient = restClientBuilder.build();
+
+        String vec = IntStream.range(0, 768)
+                .mapToObj(i -> "1.0")
+                .collect(Collectors.joining(","));
+
+        server.expect(requestTo("https://example.test/models/gemini-embedding-001:batchEmbedContents?key=test-key"))
+                .andExpect(method(POST))
+                .andExpect(content().json("""
+                        {
+                          "requests": [
+                            {"model":"models/gemini-embedding-001","content":{"parts":[{"text":"a"}]},"outputDimensionality":768},
+                            {"model":"models/gemini-embedding-001","content":{"parts":[{"text":"b"}]},"outputDimensionality":768}
+                          ]
+                        }
+                        """))
+                .andRespond(withSuccess(
+                        "{\"embeddings\":[{\"values\":[" + vec + "]},{\"values\":[" + vec + "]}]}",
+                        APPLICATION_JSON));
+
+        GeminiEmbeddingProvider provider = new GeminiEmbeddingProvider(restClient, "test-key", "gemini-embedding-001", 768);
+        List<List<Float>> out = provider.embedBatch(List.of("a", "b"));
+
+        assertEquals(2, out.size());
+        assertEquals(768, out.get(0).size());
+        double normSq = out.get(0).stream().mapToDouble(v -> v * v).sum();
+        assertTrue(Math.abs(Math.sqrt(normSq) - 1.0) < 1e-4);
         server.verify();
     }
 }

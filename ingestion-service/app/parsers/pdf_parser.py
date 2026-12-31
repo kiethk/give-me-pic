@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import logging
+import re
 from pathlib import Path
 from typing import Callable, Protocol
 from uuid import UUID
@@ -10,6 +11,7 @@ import pymupdf as fitz
 from PIL import Image
 
 from app.models import IngestionBlock, IngestionResult
+from app.vision.preprocessor import preprocess_image
 
 logger = logging.getLogger(__name__)
 
@@ -18,6 +20,8 @@ SCANNED_MIN_CHARS = 40
 SCANNED_IMAGE_AREA_THRESHOLD = 0.50
 SCANNED_DRAWING_AREA_THRESHOLD = 0.25
 MIN_EMBEDDED_IMAGE_PX = 120
+MAX_PDF_RENDER_SIDE_PX = 2048
+_CID_TOKEN_RE = re.compile(r"\(cid:\d+\)")
 
 
 class VisualPageRunner(Protocol):
@@ -44,7 +48,25 @@ def _normalize_bbox(rect: fitz.Rect, page_width: float, page_height: float) -> l
     ]
 
 
-def _is_scanned_or_vector_page(page: fitz.Page, char_count: int) -> bool:
+def _has_corrupted_font_encoding(raw_text: str) -> bool:
+    """Detect broken ToUnicode CMaps (replacement chars, Private Use Area, or cid tokens)."""
+    if len(raw_text) < 20:
+        return False
+    total = len(raw_text)
+    replacement_count = raw_text.count("\ufffd")
+    if (replacement_count / total) >= 0.05:
+        return True
+    pua_count = sum(1 for ch in raw_text if 0xE000 <= ord(ch) <= 0xF8FF)
+    if (pua_count / total) >= 0.05:
+        return True
+    if len(_CID_TOKEN_RE.findall(raw_text)) >= 3:
+        return True
+    return False
+
+
+def _is_scanned_or_vector_page(page: fitz.Page, char_count: int, raw_text: str = "") -> bool:
+    if _has_corrupted_font_encoding(raw_text):
+        return True
     if char_count >= SCANNED_MIN_CHARS:
         return False
 
@@ -107,10 +129,12 @@ def parse_pdf(
                 raw_text = page.get_text("text").strip()
                 char_count = len(raw_text)
 
-                if _is_scanned_or_vector_page(page, char_count):
-                    pix = page.get_pixmap(dpi=150)
+                if _is_scanned_or_vector_page(page, char_count, raw_text=raw_text):
+                    longest_pt = max(page_w, page_h, 1.0)
+                    effective_dpi = max(72, min(150, int(MAX_PDF_RENDER_SIDE_PX * 72.0 / longest_pt)))
+                    pix = page.get_pixmap(dpi=effective_dpi)
                     with Image.open(io.BytesIO(pix.tobytes("png"))) as pil_img:
-                        rgb_img = pil_img.convert("RGB")
+                        rgb_img, _ = preprocess_image(pil_img)
                     page_blocks, warn = visual_runner.process_image(
                         image=rgb_img,
                         user_id=user_id,
@@ -174,7 +198,7 @@ def parse_pdf(
 
                     try:
                         with Image.open(io.BytesIO(img_bytes)) as pil_img:
-                            rgb_img = pil_img.convert("RGB")
+                            rgb_img, _ = preprocess_image(pil_img)
                     except Exception:
                         logger.warning("Skipping unreadable embedded PDF image xref=%s", xref)
                         continue

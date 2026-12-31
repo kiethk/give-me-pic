@@ -156,4 +156,41 @@ class ChunkCreationServiceTests {
         assertEquals(figureId, saved.get(2).getBlockId());
         assertEquals("### Raft Diagram", saved.get(2).getContent());
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void addsSamePageOverlapBetweenAdjacentTextChunksWithoutOverflowingLimit() {
+        UUID mediaId = UUID.randomUUID();
+        UUID ocrResultId = UUID.randomUUID();
+        when(ocrResultRepository.findById(ocrResultId)).thenReturn(Optional.of(OcrResult.builder()
+                .id(ocrResultId)
+                .mediaId(mediaId)
+                .rawText("long text")
+                .ocrEngine("hybrid-yolo-v1")
+                .build()));
+
+        String block1Text = "Alpha sentence. ".repeat(45).trim(); // ~719 chars
+        String block2Text = "Beta sentence. ".repeat(45).trim();  // ~674 chars -> forces flush + overlap
+
+        MediaBlock b1 = MediaBlock.builder()
+                .id(UUID.randomUUID()).mediaId(mediaId).ocrResultId(ocrResultId)
+                .pageNumber(1).blockIndex(0).blockType("text").contentMarkdown(block1Text).ocrEngine("native-pdf").build();
+        MediaBlock b2 = MediaBlock.builder()
+                .id(UUID.randomUUID()).mediaId(mediaId).ocrResultId(ocrResultId)
+                .pageNumber(1).blockIndex(1).blockType("text").contentMarkdown(block2Text).ocrEngine("native-pdf").build();
+
+        when(mediaBlockRepository.findByMediaIdOrderByPageNumberAscBlockIndexAsc(mediaId))
+                .thenReturn(List.of(b1, b2));
+
+        chunkCreationService.createChunks(mediaId, ocrResultId);
+
+        ArgumentCaptor<List<DocumentChunk>> captor = ArgumentCaptor.forClass(List.class);
+        verify(documentChunkRepository).saveAll(captor.capture());
+
+        List<DocumentChunk> saved = captor.getValue();
+        assertEquals(2, saved.size());
+        assertTrue(saved.get(1).getContent().startsWith("Alpha sentence."));
+        assertTrue(saved.get(1).getContent().contains("Beta sentence."));
+        assertTrue(saved.get(1).getContent().length() <= 1200);
+    }
 }

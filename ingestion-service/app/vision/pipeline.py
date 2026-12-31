@@ -25,11 +25,14 @@ from app.vision.gemini_vision import (
 )
 from app.vision.layout_detector import DetectedRegion, DocLayoutDetector
 from app.vision.ocr_reader import PaddleOcrReader
+from app.vision.preprocessor import open_and_preprocess_path
 
 logger = logging.getLogger(__name__)
 
 PADDLE_CONFIDENCE_THRESHOLD = 0.85
 MAX_CROP_DIMENSION_PX = 1200
+MIN_YOLO_COVERAGE_RATIO = 0.15
+MAX_FIGURES_BEFORE_FULL_PAGE = 3
 FIGURE_FALLBACK_PLACEHOLDER = "[Visual diagram — AI description temporarily unavailable]"
 
 
@@ -40,6 +43,31 @@ def _is_likely_sparse_paddle_miss(ocr_text: str, crop: Image.Image) -> bool:
         return True
     crop_area = crop.width * crop.height
     return crop_area >= 40_000 and len(cleaned) < 8
+
+
+def _region_area(bbox: list[float]) -> float:
+    return max(0.0, bbox[2] - bbox[0]) * max(0.0, bbox[3] - bbox[1])
+
+
+def _filter_noise_regions(regions: list[DetectedRegion]) -> list[DetectedRegion]:
+    """Drop micro-artifacts and narrow OS toolbar/taskbar strips detected outside a large figure."""
+    if len(regions) < 2:
+        return regions
+
+    has_large_figure = any(
+        r.block_type == "figure" and _region_area(r.bbox) >= 0.25 for r in regions
+    )
+    kept: list[DetectedRegion] = []
+    for reg in regions:
+        area = _region_area(reg.bbox)
+        height = max(0.0, reg.bbox[3] - reg.bbox[1])
+        if area < 0.004:
+            continue
+        if has_large_figure and reg.block_type == "caption" and area < 0.025 and height < 0.06:
+            continue
+        kept.append(reg)
+
+    return kept if kept else regions
 
 
 class _VisionBudget:
@@ -58,12 +86,12 @@ class _VisionBudget:
             return True
 
 
-def _crop_region(image: Image.Image, bbox: list[float]) -> Image.Image:
+def _crop_region(image: Image.Image, bbox: list[float], pad_px: int = 8) -> Image.Image:
     w, h = image.size
-    x1 = max(0, min(w - 1, int(round(bbox[0] * w))))
-    y1 = max(0, min(h - 1, int(round(bbox[1] * h))))
-    x2 = max(x1 + 1, min(w, int(round(bbox[2] * w))))
-    y2 = max(y1 + 1, min(h, int(round(bbox[3] * h))))
+    x1 = max(0, min(w - 1, int(round(bbox[0] * w)) - pad_px))
+    y1 = max(0, min(h - 1, int(round(bbox[1] * h)) - pad_px))
+    x2 = max(x1 + 1, min(w, int(round(bbox[2] * w)) + pad_px))
+    y2 = max(y1 + 1, min(h, int(round(bbox[3] * h)) + pad_px))
     return image.crop((x1, y1, x2, y2))
 
 
@@ -187,14 +215,14 @@ class IngestionPipeline(VisualPageRunner):
                     progress_cb=progress_cb,
                 )
             if source_type == "image":
-                with Image.open(file_path) as pil_img:
-                    rgb_img = pil_img.convert("RGB")
+                rgb_img, _ = open_and_preprocess_path(file_path)
                 blocks, warning = self._visual_runner.process_image(
                     image=rgb_img,
                     user_id=user_id,
                     media_id=media_id,
                     page_number=1,
                     start_block_index=0,
+                    media_resolution="MEDIA_RESOLUTION_HIGH",
                 )
                 if progress_cb is not None:
                     progress_cb(1, 1)
@@ -225,15 +253,43 @@ class IngestionPipeline(VisualPageRunner):
         page_number: int,
         start_block_index: int = 0,
         parent_bbox: list[float] | None = None,
+        media_resolution: str | None = None,
     ) -> tuple[list[IngestionBlock], str | None]:
         budget = self._current_budget()
-        regions = self._layout_detector.detect(image)
+        regions = _filter_noise_regions(self._layout_detector.detect(image))
         warnings: list[str] = []
+
+        # Rule #4 & #5: if YOLO covers <15% of the photo OR fragments it into >=3 figures
+        # (classic handwritten notebook / whiteboard misdetection), fall back to 1 full-image
+        # default Vision call to keep all text between boxes and prevent 3x-5x token waste.
+        if regions:
+            total_coverage = sum(_region_area(r.bbox) for r in regions)
+            figure_count = sum(1 for r in regions if r.block_type == "figure")
+            if figure_count >= MAX_FIGURES_BEFORE_FULL_PAGE:
+                logger.info(
+                    "YOLO detected %d figure regions (>= %d, likely handwritten/fragmented page); "
+                    "falling back to full-image Vision",
+                    figure_count,
+                    MAX_FIGURES_BEFORE_FULL_PAGE,
+                )
+                regions = []
+            elif total_coverage < MIN_YOLO_COVERAGE_RATIO:
+                logger.info(
+                    "YOLO coverage %.3f < %.2f (%d regions); falling back to full-image Vision",
+                    total_coverage,
+                    MIN_YOLO_COVERAGE_RATIO,
+                    len(regions),
+                )
+                regions = []
 
         # Fallback when YOLO detects 0 confident regions (e.g. close-up whiteboard)
         if not regions:
             full_bbox = _project_bbox([0.0, 0.0, 1.0, 1.0], parent_bbox)
-            text, engine, conf, warn = self._extract_full_image_fallback(image, budget)
+            text, engine, conf, warn = self._extract_full_image_fallback(
+                image,
+                budget,
+                media_resolution=media_resolution,
+            )
             if warn:
                 warnings.append(warn)
             if not text.strip():
@@ -327,7 +383,15 @@ class IngestionPipeline(VisualPageRunner):
 
                 if budget.try_consume():
                     try:
-                        md = self._gemini_client.extract_single(crop, "figure")
+                        raw_md = self._gemini_client.extract_single(
+                            crop,
+                            "figure",
+                            **({"media_resolution": media_resolution} if media_resolution else {}),
+                        )
+                        if not raw_md.strip():
+                            # Non-educational photo / empty visual — skip emitting into RAG
+                            continue
+                        md = raw_md.strip()
                         engine = "gemini-vision"
                         conf = 0.95
                     except (VisionRateLimitError, VisionApiError) as exc:
@@ -347,6 +411,51 @@ class IngestionPipeline(VisualPageRunner):
                     croppedStoragePath=cropped_path,
                 )
 
+        # Cost guard: if >= 2 non-figure crops missed local OCR and dominate the page,
+        # send 1 full image to Vision instead of N cropped images (avoids multiplying visual tokens).
+        if (
+            len(pending_batch) >= 2
+            and not any(r.block_type == "figure" for r in regions)
+            and len(pending_batch) >= len(regions) - 1
+        ):
+            full_bbox = _project_bbox([0.0, 0.0, 1.0, 1.0], parent_bbox)
+            text, engine, conf, warn = self._extract_full_image_fallback(
+                image,
+                budget,
+                media_resolution=media_resolution,
+            )
+            if warn:
+                warnings.append(warn)
+            deduped_warning = "; ".join(dict.fromkeys(warnings)) if warnings else None
+            if not text.strip():
+                return [], deduped_warning
+            return (
+                [
+                    IngestionBlock(
+                        pageNumber=page_number,
+                        blockIndex=start_block_index,
+                        blockType="text",
+                        bbox=full_bbox,
+                        contentMarkdown=text,
+                        ocrEngine=engine,
+                        confidence=conf,
+                        croppedStoragePath=None,
+                    )
+                ],
+                deduped_warning,
+            )
+
+        # Single-region Vision guard: when only 1 block goes to Vision, send the full uncropped
+        # image (same 1-call token cost, zero risk of YOLO clipping table columns or headings).
+        if len(regions) == 1 and len(pending_batch) == 1:
+            only_item = pending_batch[0]
+            only_item.crop = image
+            only_item.region = DetectedRegion(
+                block_type=only_item.region.block_type,
+                bbox=[0.0, 0.0, 1.0, 1.0],
+                confidence=only_item.region.confidence,
+            )
+
         # Process batched equation/table/low-conf text regions (up to 4 per Vision call)
         for batch_start in range(0, len(pending_batch), MAX_BATCH_SIZE):
             batch = pending_batch[batch_start : batch_start + MAX_BATCH_SIZE]
@@ -355,7 +464,8 @@ class IngestionPipeline(VisualPageRunner):
             if budget.try_consume():
                 try:
                     batch_outputs = self._gemini_client.extract_batch(
-                        [(item.crop, item.region.block_type) for item in batch]
+                        [(item.crop, item.region.block_type) for item in batch],
+                        **({"media_resolution": media_resolution} if media_resolution else {}),
                     )
                 except (VisionRateLimitError, VisionApiError) as exc:
                     logger.warning("Gemini Vision batch failed: %s", exc)
@@ -383,9 +493,12 @@ class IngestionPipeline(VisualPageRunner):
                     fallback_conf = item.paddle_fallback_conf
                     if not fallback_text.strip():
                         fallback_text, fallback_conf = self._run_local_ocr(item.crop)
-                    md = fallback_text.strip() or "[Region text unavailable]"
-                    engine = "paddleocr" if fallback_text.strip() else "fallback"
-                    conf = fallback_conf if fallback_text.strip() else None
+                    if not fallback_text.strip():
+                        # Omit empty regions instead of injecting placeholder garbage into RAG
+                        continue
+                    md = fallback_text.strip()
+                    engine = "paddleocr"
+                    conf = fallback_conf
 
                 results[item.slot_index] = IngestionBlock(
                     pageNumber=page_number,
@@ -406,10 +519,15 @@ class IngestionPipeline(VisualPageRunner):
         self,
         image: Image.Image,
         budget: _VisionBudget,
+        media_resolution: str | None = None,
     ) -> tuple[str, str, float | None, str | None]:
         if budget.try_consume():
             try:
-                text = self._gemini_client.extract_single(image, "default")
+                text = self._gemini_client.extract_single(
+                    image,
+                    "default",
+                    **({"media_resolution": media_resolution} if media_resolution else {}),
+                )
                 return text, "gemini-vision", 0.92, None
             except (VisionRateLimitError, VisionApiError) as exc:
                 logger.warning("Gemini Vision full-image fallback failed: %s", exc)

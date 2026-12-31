@@ -23,6 +23,7 @@ public class ChunkCreationService {
 
     private static final int DEFAULT_CHUNK_MAX_CHARS = 1200;
     private static final int ATOMIC_BLOCK_MAX_CHARS = 2400;
+    private static final int CHUNK_OVERLAP_CHARS = 150;
     private static final Set<String> ATOMIC_BLOCK_TYPES = Set.of("equation", "table", "figure");
 
     private final OcrResultRepository ocrResultRepository;
@@ -53,6 +54,8 @@ public class ChunkCreationService {
         StringBuilder buffer = new StringBuilder();
         UUID bufferBlockId = null;
         Integer bufferPageNumber = null;
+        String previousTextChunk = null;
+        Integer previousTextPage = null;
 
         for (MediaBlock block : blocks) {
             String text = block.getContentMarkdown() != null ? block.getContentMarkdown().trim() : "";
@@ -67,6 +70,8 @@ public class ChunkCreationService {
                 flushBlockBuffer(chunks, mediaId, ocrResultId, buffer, bufferBlockId, bufferPageNumber);
                 bufferBlockId = null;
                 bufferPageNumber = null;
+                previousTextChunk = null;
+                previousTextPage = null;
 
                 List<String> pieces = text.length() > ATOMIC_BLOCK_MAX_CHARS
                         ? split(text, ATOMIC_BLOCK_MAX_CHARS)
@@ -83,16 +88,25 @@ public class ChunkCreationService {
                 flushBlockBuffer(chunks, mediaId, ocrResultId, buffer, bufferBlockId, bufferPageNumber);
                 bufferBlockId = null;
                 bufferPageNumber = null;
+                previousTextChunk = null;
+                previousTextPage = null;
             }
 
             if (text.length() > DEFAULT_CHUNK_MAX_CHARS) {
-                flushBlockBuffer(chunks, mediaId, ocrResultId, buffer, bufferBlockId, bufferPageNumber);
+                String flushed = flushBlockBuffer(chunks, mediaId, ocrResultId, buffer, bufferBlockId, bufferPageNumber);
                 bufferBlockId = null;
                 bufferPageNumber = null;
+                if (flushed != null) {
+                    previousTextChunk = flushed;
+                    previousTextPage = page;
+                }
 
                 for (String piece : split(text, DEFAULT_CHUNK_MAX_CHARS)) {
                     if (!piece.isBlank()) {
-                        addChunk(chunks, mediaId, ocrResultId, piece, block.getId(), page);
+                        String candidate = withSamePageOverlap(piece, previousTextChunk, previousTextPage, page);
+                        addChunk(chunks, mediaId, ocrResultId, candidate, block.getId(), page);
+                        previousTextChunk = piece;
+                        previousTextPage = page;
                     }
                 }
                 continue;
@@ -100,14 +114,24 @@ public class ChunkCreationService {
 
             int separatorLen = buffer.length() > 0 ? 1 : 0;
             if (buffer.length() + separatorLen + text.length() > DEFAULT_CHUNK_MAX_CHARS) {
-                flushBlockBuffer(chunks, mediaId, ocrResultId, buffer, bufferBlockId, bufferPageNumber);
+                String flushed = flushBlockBuffer(chunks, mediaId, ocrResultId, buffer, bufferBlockId, bufferPageNumber);
                 bufferBlockId = null;
                 bufferPageNumber = null;
+                if (flushed != null) {
+                    previousTextChunk = flushed;
+                    previousTextPage = page;
+                }
             }
 
             if (buffer.length() == 0) {
                 bufferBlockId = block.getId();
                 bufferPageNumber = page;
+                String overlap = (previousTextPage != null && previousTextPage.equals(page))
+                        ? extractOverlapTail(previousTextChunk, CHUNK_OVERLAP_CHARS)
+                        : "";
+                if (!overlap.isEmpty() && overlap.length() + 1 + text.length() <= DEFAULT_CHUNK_MAX_CHARS) {
+                    buffer.append(overlap).append('\n');
+                }
             } else {
                 buffer.append('\n');
             }
@@ -116,6 +140,50 @@ public class ChunkCreationService {
 
         flushBlockBuffer(chunks, mediaId, ocrResultId, buffer, bufferBlockId, bufferPageNumber);
         return chunks;
+    }
+
+    private String withSamePageOverlap(String piece, String previousTextChunk, Integer previousTextPage, int page) {
+        if (previousTextPage == null || !previousTextPage.equals(page) || previousTextChunk == null) {
+            return piece;
+        }
+        String overlap = extractOverlapTail(previousTextChunk, CHUNK_OVERLAP_CHARS);
+        if (!overlap.isEmpty() && overlap.length() + 1 + piece.length() <= DEFAULT_CHUNK_MAX_CHARS) {
+            return overlap + "\n" + piece;
+        }
+        return piece;
+    }
+
+    static String extractOverlapTail(String text, int maxOverlap) {
+        if (text == null || text.isBlank() || maxOverlap <= 0) {
+            return "";
+        }
+        String trimmed = text.trim();
+        int len = trimmed.length();
+        int start = Math.max(0, len - maxOverlap);
+        if (start == 0) {
+            return "";
+        }
+        // Avoid cutting a UTF-16 surrogate pair
+        if (start < len && Character.isLowSurrogate(trimmed.charAt(start))) {
+            start++;
+        }
+        // Prefer breaking on newline, sentence end, or whitespace within the tail window
+        int newlineIdx = trimmed.indexOf('\n', start);
+        if (newlineIdx >= start && newlineIdx + 1 < len) {
+            start = newlineIdx + 1;
+        } else {
+            int spaceIdx = trimmed.indexOf(' ', start);
+            if (spaceIdx >= start && spaceIdx + 1 < len) {
+                start = spaceIdx + 1;
+            }
+        }
+        String tail = trimmed.substring(start).trim();
+        // Avoid orphan half-open inline math delimiters ($...$)
+        long dollarCount = tail.chars().filter(c -> c == '$').count();
+        if (dollarCount % 2 != 0) {
+            return "";
+        }
+        return tail;
     }
 
     private List<DocumentChunk> buildLegacyChunks(UUID mediaId, UUID ocrResultId, String rawText) {
@@ -132,7 +200,7 @@ public class ChunkCreationService {
         return chunks;
     }
 
-    private void flushBlockBuffer(
+    private String flushBlockBuffer(
             List<DocumentChunk> chunks,
             UUID mediaId,
             UUID ocrResultId,
@@ -141,11 +209,13 @@ public class ChunkCreationService {
             Integer pageNumber) {
         if (buffer.length() > 0) {
             String content = buffer.toString().trim();
+            buffer.setLength(0);
             if (!content.isBlank()) {
                 addChunk(chunks, mediaId, ocrResultId, content, blockId, pageNumber);
+                return content;
             }
-            buffer.setLength(0);
         }
+        return null;
     }
 
     private void addChunk(

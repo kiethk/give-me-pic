@@ -4,7 +4,7 @@ import logging
 from typing import Any
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 logger = logging.getLogger(__name__)
 
@@ -21,10 +21,21 @@ class PaddleOcrReader:
             from paddleocr import PaddleOCR
 
             try:
-                self._ocr = PaddleOCR(lang=self._lang, use_angle_cls=True, show_log=False)
-            except TypeError:
-                # PaddleOCR 3.x removed show_log/use_angle_cls keyword args in favor of new config
-                self._ocr = PaddleOCR(lang=self._lang)
+                self._ocr = PaddleOCR(
+                    lang=self._lang,
+                    enable_mkldnn=False,
+                    use_doc_orientation_classify=False,
+                    use_doc_unwarping=False,
+                    use_textline_orientation=False,
+                )
+            except (TypeError, ValueError):
+                try:
+                    self._ocr = PaddleOCR(lang=self._lang, enable_mkldnn=False)
+                except (TypeError, ValueError):
+                    try:
+                        self._ocr = PaddleOCR(lang=self._lang)
+                    except (TypeError, ValueError):
+                        self._ocr = PaddleOCR(lang=self._lang, use_angle_cls=True, show_log=False)
         return self._ocr
 
     def read_text(self, image: Image.Image) -> tuple[str, float]:
@@ -34,7 +45,9 @@ class PaddleOcrReader:
             logger.warning("PaddleOCR unavailable: %s", exc)
             return "", 0.0
 
-        arr = np.asarray(image.convert("RGB"))
+        # Expand white margin so DBNet doesn't clip edge glyphs on tight YOLO crops
+        padded = ImageOps.expand(image.convert("RGB"), border=12, fill=(255, 255, 255))
+        arr = np.asarray(padded)
 
         # Handle PaddleOCR v2 (ocr()) and v3 (predict()) interfaces cleanly
         lines: list[str] = []

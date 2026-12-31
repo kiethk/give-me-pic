@@ -7,7 +7,7 @@
 ## Current Status
 
 Phase: Phase 6 (Production Hardening & Launch Readiness) — Phases 6A, 6B, 6C & 6D complete; ready for Public Beta launch on Render resume (01/01)
-Last updated: 2026-12-29
+Last updated: 2026-12-31
 
 ## Completed
 
@@ -44,6 +44,7 @@ Last updated: 2026-12-29
 - [x] Phase 6B — Observability & Production Hardening (Spring Boot Actuator `/actuator/health` + `liveness`/`readiness` with `db` check & `show-details: never`; `RequestIdFilter` + `AsyncConfig` MDC propagation + CORS `X-Request-Id`; `GlobalExceptionHandler` extending `ResponseEntityExceptionHandler` with sanitized 500s; `@Profile({"prod","production"})` `ProductionConfigValidator`; Sentry Spring Boot 4 + `@sentry/nextjs` v11 with strict blank-DSN no-op & PII/query-string scrubbers + Privacy Policy disclosure sync; hardened non-root `backend/Dockerfile` with `-XX:MaxRAMPercentage=60.0` & `PORT` healthcheck; Next.js security headers + `app/error.tsx`/`app/global-error.tsx` + `docs/production-runbook.md`; 193/193 backend + 64/64 web + 154/154 mobile tests, `tsc`, `eslint`, `next build` verified)
 - [x] Phase 6C — Deploy `ingestion-service/` Readiness (split `requirements-base.txt`/`requirements-ml.txt` keeping `pytest` CI-only; `Dockerfile` `ARG INSTALL_LOCAL_ML=false` Slim Cloud-Vision profile for 512MB–1GB hosts + `ENABLE_LOCAL_OCR=false` guarded across all 4 pipeline paths; bounded 4–1024B magic-byte parser reads; prod fail-closed validation for `STORAGE_ALLOWED_HOSTS` & Gemini credentials; end-to-end `X-Request-Id` tracing across Backend `IngestionServiceClient` ↔ FastAPI middleware ↔ worker logs; O(1) `/health` probe; `scripts/download_yolo_model.py`; CI pip cache fix + `deploy-ingestion` job in `deploy.yml` + runbook Section 5; 26/26 pytest + 194/194 backend tests verified)
 - [x] Phase 6D — Mobile Beta APK via EAS Build (`mobile/app.json` package `com.givemepic.mobile`, `allowBackup: false`, least-privilege `blockedPermissions` removing `RECORD_AUDIO`/`READ_MEDIA_IMAGES`/`READ_MEDIA_VIDEO`, `expo-camera`/`expo-image-picker` audio/barcode flags off, linked `extra.eas.projectId`; `mobile/eas.json` `preview` APK + `production` AAB profiles; strict production HTTPS validation in `env.ts` & `UpgradeProModal.tsx`; accurate Beta Google Sign-In locale copy; `docs/production-runbook.md` Section 6; 157/157 mobile tests, `tsc`, Android 4,379-module export, and first live EAS Android Beta APK built & installed on device)
+- [x] OCR & Embedding Optimization (Batch 1) — PIL+NumPy classroom preprocessing (EXIF-before-RGB, white-bg alpha, <=1600px LANCZOS, blur/glare metrics, conditional UnsharpMask + sharpen_mode), PDF corrupted-font escalation & DPI cap, Hybrid Vision Router with 5 guard rules (cross-class NMS, UI/taskbar noise filter, <15% low-coverage fallback, >=3-figure handwritten guard, single-region full-image preservation, cost ceiling guard, non-educational empty-parts handling), PaddleOCR 3.7.0 Windows fix (enable_mkldnn=False, UVDoc off, 8px/12px crop padding), dev-only POST /v1/dev/inspect with LLM token & trace telemetry (404 in prod), Backend :batchEmbedContents (<=100/call) + 768-dim L2 normalization + ~150-char same-page chunk overlap, dual-language monochrome docs/diagrams/ocr-pipeline/ (vi/ + en/ .drawio/.svg), and local git-ignored Vite ocr-test/ workbench (46/46 pytest + 199/199 backend tests verified)
 
 ## In Progress
 

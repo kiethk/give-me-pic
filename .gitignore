@@ -51,3 +51,12 @@ test-results/
 playwright-report/
 **/test-results/
 **/playwright-report/
+
+# Local helper scripts
+start-dev.bat
+
+# Local OCR & RAG research workbench
+ocr-test/
+
+# Local ML model weights
+ingestion-service/models/*.onnx

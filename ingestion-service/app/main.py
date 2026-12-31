@@ -131,6 +131,36 @@ def create_app(
             )
         return job
 
+    if resolved_settings.is_dev:
+        from app.dev_inspect import DevInspectResponse, inspect_bytes
+
+        @application.post("/v1/dev/inspect", response_model=DevInspectResponse)
+        async def dev_inspect(
+            request: Request,
+            fileName: str = "upload.jpg",
+            maxDimension: int = 1600,
+            sharpenMode: str = "auto",
+            mediaResolution: str = "MEDIA_RESOLUTION_HIGH",
+            maxPages: int = 20,
+        ) -> DevInspectResponse:
+            raw_bytes = await request.body()
+            try:
+                return inspect_bytes(
+                    raw_bytes=raw_bytes,
+                    file_name=fileName,
+                    pipeline=request.app.state.pipeline,
+                    settings=request.app.state.settings,
+                    max_dimension=maxDimension,
+                    sharpen_mode=sharpenMode,
+                    media_resolution=mediaResolution,
+                    max_pages=maxPages,
+                )
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=str(exc),
+                ) from exc
+
     return application
 
 

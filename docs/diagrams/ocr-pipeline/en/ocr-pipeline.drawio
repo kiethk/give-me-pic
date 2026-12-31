@@ -1,0 +1,81 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" type="device">
+  <diagram id="ocr-pipeline-en" name="OCR Pipeline">
+    <mxGraphModel dx="1120" dy="680" grid="1" gridSize="8" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1120" pageHeight="680" background="#ffffff" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="n_input" value="&lt;b&gt;Input File&lt;/b&gt;&lt;br/&gt;&lt;span style='font-size:11px;color:#4b5563'&gt;JPG · PNG · PDF · DOCX · PPTX&lt;/span&gt;" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#333333;strokeWidth=1.5;fontColor=#1f2937;fontFamily=Inter;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="40" y="56" width="180" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="d_native" value="&lt;b&gt;Clean Digital&lt;/b&gt;&lt;br/&gt;&lt;span style='font-size:11px;color:#4b5563'&gt;Document?&lt;/span&gt;" style="rhombus;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#333333;strokeWidth=1.5;fontColor=#1f2937;fontFamily=Inter;fontSize=11;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="296" y="40" width="176" height="96" as="geometry" />
+        </mxCell>
+        <mxCell id="n_native" value="&lt;b&gt;Native Parser (0 tokens)&lt;/b&gt;&lt;br/&gt;&lt;span style='font-size:11px;color:#4b5563'&gt;PyMuPDF · docx · pptx&lt;/span&gt;" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#333333;strokeWidth=1.5;fontColor=#1f2937;fontFamily=Inter;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="560" y="56" width="220" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="n_preproc" value="&lt;b&gt;Preprocess (PIL + NumPy)&lt;/b&gt;&lt;br/&gt;&lt;span style='font-size:11px;color:#4b5563'&gt;EXIF · 1600px · Blur/Glare&lt;/span&gt;" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#333333;strokeWidth=1.5;fontColor=#1f2937;fontFamily=Inter;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="296" y="216" width="176" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="n_yolo" value="&lt;b&gt;DocLayout-YOLO (ONNX)&lt;/b&gt;&lt;br/&gt;&lt;span style='font-size:11px;color:#4b5563'&gt;Cross-class NMS · UI Filter&lt;/span&gt;" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#333333;strokeWidth=1.5;fontColor=#1f2937;fontFamily=Inter;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="560" y="216" width="220" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="d_local" value="&lt;b&gt;Clear Text?&lt;/b&gt;&lt;br/&gt;&lt;span style='font-size:11px;color:#4b5563'&gt;Paddle ≥ 0.85&lt;/span&gt;" style="rhombus;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#333333;strokeWidth=1.5;fontColor=#1f2937;fontFamily=Inter;fontSize=11;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="582" y="360" width="176" height="96" as="geometry" />
+        </mxCell>
+        <mxCell id="n_paddle" value="&lt;b&gt;Local PaddleOCR&lt;/b&gt;&lt;br/&gt;&lt;span style='font-size:11px;color:#4b5563'&gt;0 tokens · 8px/12px pad&lt;/span&gt;" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#333333;strokeWidth=1.5;fontColor=#1f2937;fontFamily=Inter;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="284" y="376" width="200" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="n_gemini" value="&lt;b&gt;Gemini Vision LLM&lt;/b&gt;&lt;br/&gt;&lt;span style='font-size:11px;color:#4b5563'&gt;Batch ≤4 · Full-image Guard&lt;/span&gt;" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#333333;strokeWidth=1.5;fontColor=#1f2937;fontFamily=Inter;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="552" y="528" width="236" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="n_output" value="&lt;b&gt;Markdown + BBox + Blocks&lt;/b&gt;&lt;br/&gt;&lt;span style='font-size:11px;color:#4b5563'&gt;Chunking → Embedding (RAG)&lt;/span&gt;" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#333333;strokeWidth=2.2;fontColor=#1f2937;fontFamily=Inter;fontSize=12;align=center;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="868" y="296" width="200" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="e_in_dn" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.4;endArrow=block;endFill=1;endSize=6;exitX=1.0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.0;entryY=0.5;entryDx=0;entryDy=0;fontColor=#1f2937;fontFamily=Inter;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="n_input" target="d_native">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_dn_nat" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.4;endArrow=block;endFill=1;endSize=6;exitX=1.0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.0;entryY=0.5;entryDx=0;entryDy=0;fontColor=#1f2937;fontFamily=Inter;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="d_native" target="n_native">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_dn_pre" value="Image / Scan / Bad Font" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.4;endArrow=block;endFill=1;endSize=6;exitX=0.5;exitY=1.0;exitDx=0;exitDy=0;entryX=0.5;entryY=0.0;entryDx=0;entryDy=0;fontColor=#1f2937;fontFamily=Inter;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="d_native" target="n_preproc">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_pre_yolo" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.4;endArrow=block;endFill=1;endSize=6;exitX=1.0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.0;entryY=0.5;entryDx=0;entryDy=0;fontColor=#1f2937;fontFamily=Inter;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="n_preproc" target="n_yolo">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_yolo_dl" value="Valid Regions" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.4;endArrow=block;endFill=1;endSize=6;exitX=0.5;exitY=1.0;exitDx=0;exitDy=0;entryX=0.5;entryY=0.0;entryDx=0;entryDy=0;fontColor=#1f2937;fontFamily=Inter;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="n_yolo" target="d_local">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_dl_pad" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.4;endArrow=block;endFill=1;endSize=6;exitX=0.0;exitY=0.5;exitDx=0;exitDy=0;entryX=1.0;entryY=0.5;entryDx=0;entryDy=0;fontColor=#1f2937;fontFamily=Inter;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="d_local" target="n_paddle">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_dl_gem" value="Figure / Math / Low Conf" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.4;endArrow=block;endFill=1;endSize=6;exitX=0.5;exitY=1.0;exitDx=0;exitDy=0;entryX=0.5;entryY=0.0;entryDx=0;entryDy=0;fontColor=#1f2937;fontFamily=Inter;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="d_local" target="n_gemini">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_nat_out" value="Native" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.4;endArrow=block;endFill=1;endSize=6;exitX=1.0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=0.0;entryDx=0;entryDy=0;fontColor=#1f2937;fontFamily=Inter;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="n_native" target="n_output">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="968" y="88" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_gem_out" value="Vision MD" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.4;endArrow=block;endFill=1;endSize=6;exitX=1.0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.38;entryY=1.0;entryDx=0;entryDy=0;fontColor=#1f2937;fontFamily=Inter;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="n_gemini" target="n_output">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="944" y="564" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_pad_out" value="Text (0 tokens)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.4;endArrow=block;endFill=1;endSize=6;exitX=0.5;exitY=1.0;exitDx=0;exitDy=0;entryX=0.62;entryY=1.0;entryDx=0;entryDy=0;fontColor=#1f2937;fontFamily=Inter;fontSize=10;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="n_paddle" target="n_output">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="384" y="636" />
+              <mxPoint x="992" y="636" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

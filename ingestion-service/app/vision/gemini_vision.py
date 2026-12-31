@@ -4,7 +4,11 @@ import base64
 import io
 import logging
 import re
+import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
 
 import httpx
 from PIL import Image
@@ -13,7 +17,43 @@ from app.config import Settings
 
 logger = logging.getLogger(__name__)
 
-MAX_IMAGE_DIMENSION_PX = 1200
+
+@dataclass(frozen=True)
+class LlmCallRecord:
+    model: str
+    status: str  # "ok" | "error" | "rate_limited"
+    http_status: int | None
+    latency_ms: int
+    media_resolution: str | None
+    image_count: int
+    prompt_tokens: int = 0
+    candidates_tokens: int = 0
+    thoughts_tokens: int = 0
+    total_tokens: int = 0
+    error: str | None = None
+
+
+_LLM_TRACE_LOCAL = threading.local()
+
+
+@contextmanager
+def capture_llm_calls() -> Iterator[list[LlmCallRecord]]:
+    """Collect per-call Gemini Vision telemetry on the current thread (dev/diagnostics)."""
+    records: list[LlmCallRecord] = []
+    previous = getattr(_LLM_TRACE_LOCAL, "records", None)
+    _LLM_TRACE_LOCAL.records = records
+    try:
+        yield records
+    finally:
+        _LLM_TRACE_LOCAL.records = previous
+
+
+def _record_llm_call(record: LlmCallRecord) -> None:
+    bucket: list[LlmCallRecord] | None = getattr(_LLM_TRACE_LOCAL, "records", None)
+    if bucket is not None:
+        bucket.append(record)
+
+MAX_IMAGE_DIMENSION_PX = 1600
 MAX_BATCH_SIZE = 4
 
 PROMPTS: dict[str, str] = {
@@ -33,13 +73,17 @@ PROMPTS: dict[str, str] = {
         "Preserve all labels and text in their original language and script without omitting non-Latin text. "
         "If it is a flowchart or mind map, provide a concise title and convert its structure "
         "into clean Mermaid (```mermaid) or hierarchical Markdown plus key takeaways. "
-        "If it is a chart or graph, extract axes, units, data values, and key trends."
+        "If it is a chart or graph, extract axes, units, data values, and key trends. "
+        "Ignore surrounding OS taskbars, window menus, toolbars, keyboards, and background clutter outside the main study content. "
+        "If the image is NOT an educational diagram, chart, flowchart, mind map, or study visual "
+        "(for example, a casual photo, pet, selfie, or scenery), return an empty string with no explanation or commentary."
     ),
     "default": (
         "Extract all text in its original language and script (including Vietnamese, English, "
         "Japanese, Korean, Chinese, and any other script) and any equations from this study image "
         "as clean Markdown. Preserve headings, lists, and LaTeX equations ($...$). "
         "Do not translate, omit non-Latin text, or include conversational commentary. "
+        "Ignore surrounding OS taskbars, window menus, toolbars, keyboards, and background clutter outside the main study content. "
         "If the image contains no readable text, return an empty string."
     ),
 }
@@ -61,7 +105,7 @@ def _encode_image_jpeg_b64(image: Image.Image) -> str:
         scale = MAX_IMAGE_DIMENSION_PX / float(longest)
         img = img.resize(
             (max(1, int(round(w * scale))), max(1, int(round(h * scale)))),
-            Image.Resampling.BICUBIC,
+            Image.Resampling.LANCZOS,
         )
     buf = io.BytesIO()
     img.save(buf, format="JPEG", quality=85)
@@ -74,9 +118,13 @@ def _extract_candidate_text(payload: dict) -> str:
         raise VisionApiError("Gemini Vision returned no candidates")
     content = candidates[0].get("content") or {}
     parts = content.get("parts") or []
-    if not parts or not isinstance(parts[0].get("text"), str):
+    if not parts:
+        # Gemini returns 0 output tokens / empty parts when instructed to emit an empty string
+        return ""
+    text_parts = [p["text"] for p in parts if isinstance(p, dict) and isinstance(p.get("text"), str)]
+    if not text_parts:
         raise VisionApiError("Gemini Vision candidate missing text")
-    return parts[0]["text"].strip()
+    return "\n".join(text_parts).strip()
 
 
 def _parse_batch_response(raw_text: str, count: int) -> list[str]:
@@ -117,38 +165,58 @@ class GeminiVisionClient:
     def is_configured(self) -> bool:
         return bool(self._api_key or self._proxy_secret)
 
-    def extract_single(self, image: Image.Image, block_type: str) -> str:
+    def extract_single(
+        self,
+        image: Image.Image,
+        block_type: str,
+        media_resolution: str | None = None,
+    ) -> str:
         prompt = PROMPTS.get(block_type, PROMPTS["default"])
         parts = [
+            {"text": prompt},
             {
                 "inlineData": {
                     "mimeType": "image/jpeg",
                     "data": _encode_image_jpeg_b64(image),
                 }
             },
-            {"text": prompt},
         ]
-        return self._generate_with_retry(parts)
+        return self._generate_with_retry(parts, media_resolution=media_resolution)
 
-    def extract_batch(self, items: list[tuple[Image.Image, str]]) -> list[str]:
+    def extract_batch(
+        self,
+        items: list[tuple[Image.Image, str]],
+        media_resolution: str | None = None,
+    ) -> list[str]:
         if not items:
             return []
         if len(items) == 1:
-            return [self.extract_single(items[0][0], items[0][1])]
+            return [
+                self.extract_single(
+                    items[0][0],
+                    items[0][1],
+                    media_resolution=media_resolution,
+                )
+            ]
         if len(items) > MAX_BATCH_SIZE:
             results: list[str] = []
             for start in range(0, len(items), MAX_BATCH_SIZE):
-                results.extend(self.extract_batch(items[start : start + MAX_BATCH_SIZE]))
+                results.extend(
+                    self.extract_batch(
+                        items[start : start + MAX_BATCH_SIZE],
+                        media_resolution=media_resolution,
+                    )
+                )
             return results
 
-        parts: list[dict] = []
+        image_parts: list[dict] = []
         instructions: list[str] = [
             f"You are given {len(items)} cropped study regions. "
             "Extract each region accurately and return your response strictly using "
             "markers [BLOCK_0], [BLOCK_1], etc. in order, with no extra commentary."
         ]
         for idx, (img, btype) in enumerate(items):
-            parts.append(
+            image_parts.append(
                 {
                     "inlineData": {
                         "mimeType": "image/jpeg",
@@ -159,13 +227,35 @@ class GeminiVisionClient:
             rule = PROMPTS.get(btype, PROMPTS["default"])
             instructions.append(f"[BLOCK_{idx}] ({btype}): {rule}")
 
-        parts.append({"text": "\n".join(instructions)})
-        raw = self._generate_with_retry(parts)
+        parts: list[dict] = [{"text": "\n".join(instructions)}, *image_parts]
+        raw = self._generate_with_retry(parts, media_resolution=media_resolution)
         return _parse_batch_response(raw, len(items))
 
-    def _generate_with_retry(self, parts: list[dict]) -> str:
+    def _generate_with_retry(
+        self,
+        parts: list[dict],
+        media_resolution: str | None = None,
+    ) -> str:
+        t0 = time.perf_counter()
+        image_count = sum(1 for part in parts if "inlineData" in part)
+
+        def _elapsed_ms() -> int:
+            return int(round((time.perf_counter() - t0) * 1000))
+
         if not self.is_configured:
-            raise VisionApiError("GEMINI_API_KEY is not configured")
+            msg = "GEMINI_API_KEY is not configured"
+            _record_llm_call(
+                LlmCallRecord(
+                    model=self._model,
+                    status="error",
+                    http_status=None,
+                    latency_ms=_elapsed_ms(),
+                    media_resolution=media_resolution,
+                    image_count=image_count,
+                    error=msg,
+                )
+            )
+            raise VisionApiError(msg)
 
         url = f"{self._base_url}/models/{self._model}:generateContent"
         params = {"key": self._api_key} if self._api_key else {}
@@ -174,7 +264,10 @@ class GeminiVisionClient:
             headers["X-Gemini-Proxy-Secret"] = self._proxy_secret
             headers["X-Proxy-Secret"] = self._proxy_secret
 
-        body = {"contents": [{"role": "user", "parts": parts}]}
+        body: dict = {"contents": [{"role": "user", "parts": parts}]}
+        if media_resolution:
+            # Keep Gemini 3 temperature at default 1.0 (0.0 causes repetition loops)
+            body["generationConfig"] = {"mediaResolution": media_resolution}
 
         with httpx.Client(timeout=httpx.Timeout(60.0), transport=self._transport) as client:
             for attempt in range(self._max_retries):
@@ -182,13 +275,37 @@ class GeminiVisionClient:
                     resp = client.post(url, params=params, headers=headers, json=body)
                 except httpx.TimeoutException as exc:
                     if attempt == self._max_retries - 1:
-                        raise VisionApiError("Gemini Vision request timed out") from exc
+                        msg = "Gemini Vision request timed out"
+                        _record_llm_call(
+                            LlmCallRecord(
+                                model=self._model,
+                                status="error",
+                                http_status=None,
+                                latency_ms=_elapsed_ms(),
+                                media_resolution=media_resolution,
+                                image_count=image_count,
+                                error=msg,
+                            )
+                        )
+                        raise VisionApiError(msg) from exc
                     time.sleep(self._base_delay_seconds * (2**attempt))
                     continue
 
                 if resp.status_code == 429:
                     if attempt == self._max_retries - 1:
-                        raise VisionRateLimitError("Gemini Vision returned 429 rate limit")
+                        msg = "Gemini Vision returned 429 rate limit"
+                        _record_llm_call(
+                            LlmCallRecord(
+                                model=self._model,
+                                status="rate_limited",
+                                http_status=429,
+                                latency_ms=_elapsed_ms(),
+                                media_resolution=media_resolution,
+                                image_count=image_count,
+                                error=msg,
+                            )
+                        )
+                        raise VisionRateLimitError(msg)
                     retry_after = resp.headers.get("Retry-After")
                     delay = self._base_delay_seconds * (2**attempt)
                     if retry_after is not None:
@@ -201,7 +318,19 @@ class GeminiVisionClient:
 
                 if resp.status_code >= 500:
                     if attempt == self._max_retries - 1:
-                        raise VisionApiError(f"Gemini Vision server error {resp.status_code}")
+                        msg = f"Gemini Vision server error {resp.status_code}"
+                        _record_llm_call(
+                            LlmCallRecord(
+                                model=self._model,
+                                status="error",
+                                http_status=resp.status_code,
+                                latency_ms=_elapsed_ms(),
+                                media_resolution=media_resolution,
+                                image_count=image_count,
+                                error=msg,
+                            )
+                        )
+                        raise VisionApiError(msg)
                     time.sleep(self._base_delay_seconds * (2**attempt))
                     continue
 
@@ -214,8 +343,63 @@ class GeminiVisionClient:
                             detail = f": {err_msg[:120]}"
                     except Exception:
                         pass
-                    raise VisionApiError(f"Gemini Vision client error {resp.status_code}{detail}")
+                    msg = f"Gemini Vision client error {resp.status_code}{detail}"
+                    _record_llm_call(
+                        LlmCallRecord(
+                            model=self._model,
+                            status="error",
+                            http_status=resp.status_code,
+                            latency_ms=_elapsed_ms(),
+                            media_resolution=media_resolution,
+                            image_count=image_count,
+                            error=msg,
+                        )
+                    )
+                    raise VisionApiError(msg)
 
-                return _extract_candidate_text(resp.json())
+                payload = resp.json()
+                usage = payload.get("usageMetadata") or {}
+                prompt_tokens = int(usage.get("promptTokenCount") or 0)
+                candidates_tokens = int(usage.get("candidatesTokenCount") or 0)
+                thoughts_tokens = int(usage.get("thoughtsTokenCount") or 0)
+                total_tokens = int(
+                    usage.get("totalTokenCount")
+                    or (prompt_tokens + candidates_tokens + thoughts_tokens)
+                )
+                try:
+                    text = _extract_candidate_text(payload)
+                except VisionApiError as exc:
+                    _record_llm_call(
+                        LlmCallRecord(
+                            model=self._model,
+                            status="error",
+                            http_status=resp.status_code,
+                            latency_ms=_elapsed_ms(),
+                            media_resolution=media_resolution,
+                            image_count=image_count,
+                            prompt_tokens=prompt_tokens,
+                            candidates_tokens=candidates_tokens,
+                            thoughts_tokens=thoughts_tokens,
+                            total_tokens=total_tokens,
+                            error=str(exc),
+                        )
+                    )
+                    raise
+
+                _record_llm_call(
+                    LlmCallRecord(
+                        model=self._model,
+                        status="ok",
+                        http_status=resp.status_code,
+                        latency_ms=_elapsed_ms(),
+                        media_resolution=media_resolution,
+                        image_count=image_count,
+                        prompt_tokens=prompt_tokens,
+                        candidates_tokens=candidates_tokens,
+                        thoughts_tokens=thoughts_tokens,
+                        total_tokens=total_tokens,
+                    )
+                )
+                return text
 
         raise VisionRateLimitError("Gemini Vision exhausted retries")
