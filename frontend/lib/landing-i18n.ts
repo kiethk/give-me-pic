@@ -26,6 +26,34 @@ export interface LandingChapterCopy {
     description: string;
 }
 
+export interface LandingBentoItem {
+    id: "capture" | "ocr" | "askAi" | "studio";
+    title: string;
+    description: string;
+}
+
+export interface LandingPlatformsCopy {
+    web: {
+        name: string;
+        description: string;
+        ctaGuest: string;
+        ctaAuth: string;
+    };
+    ios: {
+        name: string;
+        description: string;
+        toggleLabel: string;
+        steps: readonly [string, string, string];
+    };
+    android: {
+        name: string;
+        description: string;
+        downloadLabel: string;
+        comingSoonLabel: string;
+    };
+    privacyBody: string;
+}
+
 export interface LandingFaqItem {
     question: string;
     answer: string;
@@ -50,6 +78,7 @@ export interface LandingCopy {
         brandName: string;
         links: {
             story: string;
+            features: string;
             pricing: string;
             faq: string;
         };
@@ -71,6 +100,8 @@ export interface LandingCopy {
     };
     sections: {
         storyTitle: string;
+        bentoTitle: string;
+        platformsTitle: string;
         faqTitle: string;
     };
     chapters: readonly [
@@ -78,6 +109,13 @@ export interface LandingCopy {
         LandingChapterCopy,
         LandingChapterCopy,
     ];
+    bento: readonly [
+        LandingBentoItem,
+        LandingBentoItem,
+        LandingBentoItem,
+        LandingBentoItem,
+    ];
+    platforms: LandingPlatformsCopy;
     phoneUi: LandingPhoneUiCopy;
     pricing: {
         title: string;
@@ -136,7 +174,8 @@ export const LANDING_COPY: Record<LandingLocale, LandingCopy> = {
         nav: {
             brandName: "Give Me Pic",
             links: {
-                story: "Cách hoạt động",
+                story: "Cách dùng",
+                features: "Tính năng",
                 pricing: "Bảng giá",
                 faq: "FAQ",
             },
@@ -146,9 +185,9 @@ export const LANDING_COPY: Record<LandingLocale, LandingCopy> = {
             openWorkspace: "Mở không gian học",
         },
         hero: {
-            title: "Chụp bảng trắng. Hỏi AI. Ôn thi trong một chạm.",
+            title: "Chụp bài giảng. Hỏi AI. Ôn thi nhẹ tênh.",
             subtitle:
-                "Chụp ảnh bài giảng hoặc tải PDF, slide — hỏi đáp kèm ảnh gốc và tạo thẻ ôn thi ngay.",
+                "Gom hết ảnh bảng trắng, PDF và slide vào đúng từng môn — hỏi bài kèm ảnh gốc, tạo thẻ ôn tập ngay khi rời lớp.",
             primaryCtaGuest: "Bắt đầu miễn phí",
             primaryCtaAuth: "Mở không gian học",
             scrollToCaptureCue: "Cuộn để chụp",
@@ -159,11 +198,13 @@ export const LANDING_COPY: Record<LandingLocale, LandingCopy> = {
                 "JPG · PNG · PDF · DOCX · PPTX",
                 "Công thức Toán rõ nét",
                 "Đính kèm ảnh bảng gốc",
-                "Thanh toán PayOS VietQR",
+                "Lưu tạm khi mạng yếu",
             ],
         },
         sections: {
             storyTitle: "Chỉ 3 bước để biến ảnh chụp thành bài ôn",
+            bentoTitle: "Thiết kế cho nhịp học thật",
+            platformsTitle: "Một tài khoản, mọi thiết bị",
             faqTitle: "Câu hỏi thường gặp",
         },
         chapters: [
@@ -172,23 +213,75 @@ export const LANDING_COPY: Record<LandingLocale, LandingCopy> = {
                 shortLabel: "Chụp & lưu",
                 title: "Chụp bảng, tự xếp đúng môn",
                 description:
-                    "Chụp ảnh bảng trắng hoặc tải PDF, slide — app tự phân loại gọn vào từng môn học.",
+                    "Chụp ảnh bảng trắng, dán màn hình hoặc tải PDF, slide — app tự gom gọn vào từng môn học.",
             },
             {
                 step: "02",
                 shortLabel: "Hỏi AI",
                 title: "Hỏi gì, AI chỉ đúng chỗ trên ảnh",
                 description:
-                    "Giải thích bài học rõ ràng và đính kèm ngay ảnh gốc để bạn đối chiếu tức thì.",
+                    "Giải thích dễ hiểu và đính kèm thẳng ảnh gốc hoặc trang PDF để bạn đối chiếu ngay.",
             },
             {
                 step: "03",
                 shortLabel: "Ôn thi",
                 title: "Tự tạo thẻ nhớ và đề ôn thi",
                 description:
-                    "Biến tài liệu vừa lưu thành đề cương, thẻ lật 3D và bài trắc nghiệm trong một chạm.",
+                    "Chuyển ghi chú vừa lưu thành đề cương, thẻ lật 3D và đề trắc nghiệm để tự kiểm tra.",
             },
         ],
+        bento: [
+            {
+                id: "capture",
+                title: "Chụp nhanh, không sợ mất mạng",
+                description:
+                    "Chụp ảnh bảng, dán Ctrl+V hoặc tải PDF, DOCX, PPTX — tự xếp đúng môn và tự đồng bộ khi có Wi-Fi.",
+            },
+            {
+                id: "ocr",
+                title: "Đọc chữ viết tay & công thức",
+                description:
+                    "Nhận diện rõ tiếng Việt, slide nhiều cột, bảng biểu và hiển thị lại công thức Toán sắc nét.",
+            },
+            {
+                id: "askAi",
+                title: "Hỏi AI, đối chiếu ảnh gốc",
+                description:
+                    "Hội thoại nhiều lượt theo mạch bài học, mỗi câu trả lời đều mở thẳng đúng vùng ảnh hoặc trang PDF gốc.",
+            },
+            {
+                id: "studio",
+                title: "Study Studio 3 trong 1",
+                description:
+                    "Tạo đề cương tự chỉnh sửa, thẻ lật 3D hẹn lịch ôn thông minh (SM-2) và đề trắc nghiệm làm lại câu sai — hỗ trợ 9 ngôn ngữ xuất.",
+            },
+        ],
+        platforms: {
+            web: {
+                name: "Trình duyệt Web",
+                description: "Kéo thả PDF dày và soạn đề cương màn hình rộng.",
+                ctaGuest: "Mở bản Web",
+                ctaAuth: "Mở không gian học",
+            },
+            ios: {
+                name: "iPhone & iPad (PWA)",
+                description: "Cài từ Safari lên màn hình chính, mở toàn màn hình.",
+                toggleLabel: "Xem cách cài trên iOS",
+                steps: [
+                    "Mở trang này bằng trình duyệt Safari trên iPhone/iPad.",
+                    "Chạm biểu tượng Chia sẻ (ô vuông có mũi tên hướng lên).",
+                    "Chọn “Thêm vào MH chính” (Add to Home Screen).",
+                ],
+            },
+            android: {
+                name: "Android APK",
+                description: "Camera chụp bảng mượt, lưu tạm ngoại tuyến và lật thẻ 3D.",
+                downloadLabel: "Tải APK Android",
+                comingSoonLabel: "APK bản mới sắp mở tải",
+            },
+            privacyBody:
+                "Tài liệu chỉ phục vụ tài khoản của bạn, không dùng để huấn luyện AI và có thể xóa bất cứ lúc nào.",
+        },
         phoneUi: {
             stageAriaLabel: "Trải nghiệm chụp bài giảng trên điện thoại theo cuộn trang",
             chapterSelectorLabel: "Chọn bước minh họa",
@@ -204,17 +297,17 @@ export const LANDING_COPY: Record<LandingLocale, LandingCopy> = {
         },
         pricing: {
             title: "Miễn phí để bắt đầu, nâng cấp khi vào mùa thi",
-            subtitle: "Hạn mức rõ ràng từng tháng. Nâng cấp Pro tức thì qua PayOS VietQR.",
+            subtitle: "Hạn mức rõ ràng từng tháng. Chỉ nâng cấp khi bạn thực sự cần thêm dung lượng.",
             monthlyLabel: "Hàng tháng",
             yearlyLabel: "Hàng năm — tiết kiệm 2 tháng",
             perMonthSuffix: "/ tháng",
             perYearSuffix: "/ năm",
-            paymentNote: "Quét mã PayOS VietQR kích hoạt ngay trong vài giây, không tự động gia hạn ẩn.",
+            paymentNote: "Chuyển khoản VietQR kích hoạt tức thì, không tự động gia hạn ẩn.",
             free: {
                 name: "Free",
                 badge: "Miễn phí",
                 priceLabel: "0đ",
-                description: "Đủ dùng để chụp bài giảng, hỏi AI và ôn thi cơ bản.",
+                description: "Vừa vặn để chụp bài giảng, hỏi AI và ôn thi hằng tuần.",
                 items: [
                     `${BILLING_LIMITS.freePhotos} ảnh bài giảng / tháng`,
                     `${BILLING_LIMITS.freeDocs} tài liệu PDF, DOCX, PPTX / tháng (tối đa ${BILLING_LIMITS.freeDocPages} trang PDF)`,
@@ -230,7 +323,7 @@ export const LANDING_COPY: Record<LandingLocale, LandingCopy> = {
                 badge: "PRO",
                 monthlyPriceLabel: "49,000đ",
                 yearlyPriceLabel: "490,000đ",
-                description: "Cho mùa thi cao điểm với giáo trình dày và ôn tập liên tục.",
+                description: "Thoải mái cho mùa thi cao điểm với giáo trình dày và ôn tập mỗi ngày.",
                 items: [
                     `${BILLING_LIMITS.proPhotos} ảnh bài giảng / tháng`,
                     `${BILLING_LIMITS.proDocs} tài liệu PDF, DOCX, PPTX / tháng (tối đa ${BILLING_LIMITS.proDocPages} trang PDF)`,
@@ -238,7 +331,7 @@ export const LANDING_COPY: Record<LandingLocale, LandingCopy> = {
                     `${BILLING_LIMITS.proStudio} lượt tạo Study Studio / tháng`,
                     `${BILLING_LIMITS.proStorageLabel} dung lượng lưu trữ`,
                 ],
-                ctaGuest: "Dùng thử & Nâng cấp Pro",
+                ctaGuest: "Bắt đầu & chọn Pro",
                 ctaAuth: "Quản lý gói Pro",
             },
         },
@@ -266,12 +359,12 @@ export const LANDING_COPY: Record<LandingLocale, LandingCopy> = {
             {
                 question: "Thanh toán gói Pro hoạt động ra sao?",
                 answer:
-                    "Quét mã PayOS VietQR ngay trong trang Hồ sơ, mở khóa hạn mức Pro sau vài giây và không tự trừ tiền chu kỳ sau.",
+                    "Bạn quét mã chuyển khoản VietQR ngay trong trang Hồ sơ. Hạn mức Pro mở khóa sau vài giây và không tự trừ tiền chu kỳ sau.",
             },
         ],
         finalCta: {
             title: "Sẵn sàng học nhàn hơn ngay từ buổi giảng tới?",
-            subtitle: "Tạo tài khoản miễn phí trong 30 giây và tải lên ảnh bảng trắng đầu tiên.",
+            subtitle: "Tạo tài khoản miễn phí trong 30 giây và chụp ngay trang bảng đầu tiên.",
             ctaGuest: "Bắt đầu học miễn phí",
             ctaAuth: "Mở không gian học",
         },
@@ -290,6 +383,7 @@ export const LANDING_COPY: Record<LandingLocale, LandingCopy> = {
             brandName: "Give Me Pic",
             links: {
                 story: "How it works",
+                features: "Features",
                 pricing: "Pricing",
                 faq: "FAQ",
             },
@@ -299,9 +393,9 @@ export const LANDING_COPY: Record<LandingLocale, LandingCopy> = {
             openWorkspace: "Open Workspace",
         },
         hero: {
-            title: "Snap the board. Ask AI. Study in one tap.",
+            title: "Snap your lectures. Ask AI. Ace exams effortlessly.",
             subtitle:
-                "Capture lecture boards or upload PDFs and slides — get answers linked to your notes and instant flashcards.",
+                "Keep whiteboard photos, PDFs, and slides sorted by course — ask questions linked to your original notes and spin up flashcards right after class.",
             primaryCtaGuest: "Start free",
             primaryCtaAuth: "Open Workspace",
             scrollToCaptureCue: "Scroll to capture",
@@ -312,11 +406,13 @@ export const LANDING_COPY: Record<LandingLocale, LandingCopy> = {
                 "JPG · PNG · PDF · DOCX · PPTX",
                 "Crisp Math Formulas",
                 "Linked Source Photos",
-                "PayOS VietQR",
+                "Works on flaky Wi-Fi",
             ],
         },
         sections: {
             storyTitle: "Three simple steps from class to exam day",
+            bentoTitle: "Built for real study sessions",
+            platformsTitle: "One account, every device",
             faqTitle: "Frequently asked questions",
         },
         chapters: [
@@ -325,23 +421,75 @@ export const LANDING_COPY: Record<LandingLocale, LandingCopy> = {
                 shortLabel: "Capture",
                 title: "Snap the board, sorted by subject",
                 description:
-                    "Take a photo or upload PDFs and slides — everything is organized into the right course automatically.",
+                    "Take a photo, paste a screenshot, or drop in PDFs and slides — sorted into the right course automatically.",
             },
             {
                 step: "02",
                 shortLabel: "Ask AI",
                 title: "Ask anything, see the exact source",
                 description:
-                    "Clear explanations with your original lecture photo attached so you can verify every line.",
+                    "Clear explanations linked right back to your original lecture photo or PDF page so you can double-check fast.",
             },
             {
                 step: "03",
                 shortLabel: "Study",
                 title: "Turn notes into flashcards & quizzes",
                 description:
-                    "Generate study guides, 3D flashcards, and practice quizzes straight from your saved notes.",
+                    "Convert saved lectures into editable study guides, 3D flashcards, and practice quizzes whenever exams approach.",
             },
         ],
+        bento: [
+            {
+                id: "capture",
+                title: "Fast capture, even offline",
+                description:
+                    "Snap boards, paste with Ctrl+V, or upload PDF, DOCX, and PPTX — auto-sorted by subject and synced once Wi-Fi returns.",
+            },
+            {
+                id: "ocr",
+                title: "Handwriting & math formulas",
+                description:
+                    "Reads Vietnamese and English handwriting, multi-column slides, and tables into clean, searchable math.",
+            },
+            {
+                id: "askAi",
+                title: "Grounded answers with sources",
+                description:
+                    "Ask multi-turn follow-ups where every reply jumps straight to the matching whiteboard crop or PDF page.",
+            },
+            {
+                id: "studio",
+                title: "3-in-1 Study Studio",
+                description:
+                    "Generate editable study guides, SM-2 scheduled 3D flashcards, and retry-missed practice quizzes — in 9 output languages.",
+            },
+        ],
+        platforms: {
+            web: {
+                name: "Web App",
+                description: "Drop big PDFs and edit study guides on any browser.",
+                ctaGuest: "Open Web app",
+                ctaAuth: "Open Workspace",
+            },
+            ios: {
+                name: "iPhone & iPad (PWA)",
+                description: "Install from Safari to your Home Screen, full-screen.",
+                toggleLabel: "How to install on iOS",
+                steps: [
+                    "Open this site in Safari on your iPhone or iPad.",
+                    "Tap the Share icon (square with the upward arrow).",
+                    "Choose “Add to Home Screen”.",
+                ],
+            },
+            android: {
+                name: "Android APK",
+                description: "Native lecture camera, offline queue, and smooth 3D flashcards.",
+                downloadLabel: "Download Android APK",
+                comingSoonLabel: "New APK release coming soon",
+            },
+            privacyBody:
+                "Your notes stay private, are never used to train public AI, and can be deleted anytime.",
+        },
         phoneUi: {
             stageAriaLabel: "Interactive phone classroom capture walkthrough",
             chapterSelectorLabel: "Select walkthrough step",
@@ -357,17 +505,17 @@ export const LANDING_COPY: Record<LandingLocale, LandingCopy> = {
         },
         pricing: {
             title: "Start free, upgrade when exam season hits",
-            subtitle: "Clear monthly limits with instant Pro activation via PayOS VietQR.",
+            subtitle: "Clear monthly limits. Upgrade only when you need more room to study.",
             monthlyLabel: "Monthly",
             yearlyLabel: "Yearly — save 2 months",
             perMonthSuffix: "/ month",
             perYearSuffix: "/ year",
-            paymentNote: "Pay via PayOS VietQR for instant activation with no silent auto-renewal.",
+            paymentNote: "Instant VietQR transfer with no silent auto-renewal.",
             free: {
                 name: "Free",
                 badge: "Starter",
                 priceLabel: "0đ",
-                description: "Everything you need to capture lectures, ask AI, and start reviewing.",
+                description: "Everything you need to capture lectures, ask AI, and review weekly.",
                 items: [
                     `${BILLING_LIMITS.freePhotos} lecture photos / month`,
                     `${BILLING_LIMITS.freeDocs} PDF, DOCX, PPTX docs / month (up to ${BILLING_LIMITS.freeDocPages} PDF pages)`,
@@ -419,7 +567,7 @@ export const LANDING_COPY: Record<LandingLocale, LandingCopy> = {
             {
                 question: "How does Pro billing work?",
                 answer:
-                    "Scan a PayOS VietQR code right in your Profile page. Pro limits activate in seconds with no automatic recurring charge.",
+                    "Scan a VietQR code right in your Profile page. Pro limits activate in seconds with no automatic recurring charge.",
             },
         ],
         finalCta: {

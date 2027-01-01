@@ -7,16 +7,23 @@ import {
     useEffect,
     useState,
     useSyncExternalStore,
+    type CSSProperties,
     type ReactNode,
 } from "react";
 import {
     ArrowRight,
     Check,
     ChevronDown,
+    Download,
     FileStack,
+    Globe,
+    GraduationCap,
     QrCode,
     ScanSearch,
+    ShieldCheck,
     Sigma,
+    Smartphone,
+    WifiOff,
 } from "lucide-react";
 import { updatePreferredLanguage } from "@/lib/api-client";
 import {
@@ -27,9 +34,14 @@ import {
 } from "@/lib/i18n-sync";
 import {
     LANDING_COPY,
+    type LandingBentoItem,
     type LandingLocale,
 } from "@/lib/landing-i18n";
+import BlurText from "@/components/BlurText";
+import DotGrid from "@/components/DotGrid";
+import SpotlightCard from "@/components/SpotlightCard";
 import { PhoneScrollytellingHero } from "@/components/landing/PhoneScrollytellingHero";
+import { ResonanceBackdrop } from "@/components/landing/ResonanceBackdrop";
 
 export interface LandingPageClientProps {
     isAuthenticated: boolean;
@@ -124,6 +136,19 @@ function getReducedMotionServerSnapshot(): boolean {
     return false;
 }
 
+function getSafeAndroidApkUrl(): string | null {
+    const raw = process.env.NEXT_PUBLIC_ANDROID_APK_URL?.trim();
+    if (!raw || !raw.startsWith("https://")) {
+        return null;
+    }
+    try {
+        const parsed = new URL(raw);
+        return parsed.protocol === "https:" ? parsed.toString() : null;
+    } catch {
+        return null;
+    }
+}
+
 function renderCapabilityIcon(index: number): ReactNode {
     switch (index) {
         case 0:
@@ -152,7 +177,7 @@ function renderCapabilityIcon(index: number): ReactNode {
             );
         default:
             return (
-                <QrCode
+                <WifiOff
                     className="h-3.5 w-3.5 shrink-0 text-ink-secondary"
                     strokeWidth={1.75}
                     aria-hidden="true"
@@ -171,6 +196,39 @@ function renderQuotaText(line: string): ReactNode {
         ) : (
             <span key={idx}>{part}</span>
         )
+    );
+}
+
+const FLAT_CARD_STYLE = {
+    "--spotlight-card-surface": "var(--color-surface)",
+    "--spotlight-card-border": "var(--color-border)",
+    "--spotlight-card-shadow": "none",
+} as CSSProperties;
+
+const PRO_CARD_STYLE = {
+    "--spotlight-card-surface": "color-mix(in srgb, var(--color-primary-soft) 28%, var(--color-surface))",
+    "--spotlight-card-border": "color-mix(in srgb, var(--color-primary) 45%, transparent)",
+    "--spotlight-card-shadow": "none",
+} as CSSProperties;
+
+function renderBentoIcon(id: LandingBentoItem["id"]): ReactNode {
+    switch (id) {
+        case "capture":
+            return <WifiOff className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />;
+        case "ocr":
+            return <Sigma className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />;
+        case "askAi":
+            return <ScanSearch className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />;
+        case "studio":
+            return <GraduationCap className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />;
+    }
+}
+
+function AppleLogoIcon({ className }: { className?: string }) {
+    return (
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
+            <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />
+        </svg>
     );
 }
 
@@ -227,8 +285,10 @@ export function LandingPageClient({ isAuthenticated }: LandingPageClientProps) {
 
     const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly");
     const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
+    const [showIosGuide, setShowIosGuide] = useState(false);
 
     const copy = LANDING_COPY[locale];
+    const androidApkUrl = getSafeAndroidApkUrl();
 
     useEffect(() => {
         document.documentElement.lang = locale;
@@ -265,10 +325,35 @@ export function LandingPageClient({ isAuthenticated }: LandingPageClientProps) {
     return (
         <div
             id="top"
-            className="min-h-full overflow-x-clip bg-canvas text-ink selection:bg-primary-soft selection:text-ink"
+            className="relative min-h-full overflow-x-clip bg-canvas text-ink selection:bg-primary-soft selection:text-ink"
         >
+            {/* ── Full-Page Interactive React Bits DotGrid Backdrop ── */}
+            <div
+                aria-hidden="true"
+                className="pointer-events-none fixed inset-0 z-0"
+            >
+                <DotGrid
+                    dotSize={3}
+                    gap={26}
+                    baseColor="#d3dff3"
+                    activeColor="#0050cb"
+                    proximity={110}
+                    strength={0.6}
+                    shockRadius={180}
+                    shockStrength={2.5}
+                    swell={0.55}
+                    stretch={0.18}
+                    glow={0.3}
+                    opacity={0.78}
+                    intro={false}
+                    mouseInteraction={!reducedMotion}
+                    clickShock={!reducedMotion}
+                    reducedMotion={reducedMotion}
+                />
+            </div>
+
             {/* ── Sticky Navigation Bar ── */}
-            <header className="sticky top-0 z-40 border-b border-border bg-surface/90 backdrop-blur-md">
+            <header className="sticky top-0 z-40 border-b border-border bg-surface/85 backdrop-blur-md">
                 <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
                     <a
                         href="#top"
@@ -287,15 +372,18 @@ export function LandingPageClient({ isAuthenticated }: LandingPageClientProps) {
                         </span>
                     </a>
 
-                    <nav
-                        aria-label="Primary"
-                        className="hidden items-center gap-1 md:flex"
-                    >
+                    <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
                         <a
                             href="#story"
                             className="rounded-lg px-3 py-2 text-[13px] font-medium text-ink-secondary transition-colors duration-150 hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                         >
                             {copy.nav.links.story}
+                        </a>
+                        <a
+                            href="#features"
+                            className="rounded-lg px-3 py-2 text-[13px] font-medium text-ink-secondary transition-colors duration-150 hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                        >
+                            {copy.nav.links.features}
                         </a>
                         <a
                             href="#pricing"
@@ -349,7 +437,7 @@ export function LandingPageClient({ isAuthenticated }: LandingPageClientProps) {
                 </div>
             </header>
 
-            <main>
+            <main className="relative z-10">
                 {/* ── Phone-in-Hand Classroom Scrollytelling Hero & 3-Chapter Story (#story) ── */}
                 <PhoneScrollytellingHero
                     locale={locale}
@@ -358,7 +446,7 @@ export function LandingPageClient({ isAuthenticated }: LandingPageClientProps) {
                 />
 
                 {/* ── Quiet Capability Strip ── */}
-                <div className="border-t border-border bg-surface py-5">
+                <div className="border-t border-border bg-surface/75 py-5 backdrop-blur-[2px]">
                     <ul className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-8 gap-y-2.5 px-4 sm:px-6 lg:px-8">
                         {copy.hero.capabilities.map((capability, idx) => (
                             <li
@@ -372,6 +460,190 @@ export function LandingPageClient({ isAuthenticated }: LandingPageClientProps) {
                     </ul>
                 </div>
 
+                {/* ── Asymmetric 4-Card Bento Features (#features) ── */}
+                <section
+                    id="features"
+                    className="scroll-mt-16 border-t border-border bg-transparent py-16 sm:py-22"
+                >
+                    <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+                        <div className="max-w-xl">
+                            <BlurText
+                                as="h2"
+                                text={copy.sections.bentoTitle}
+                                animateBy="words"
+                                delay={45}
+                                stepDuration={0.32}
+                                blur={6}
+                                distance={14}
+                                reducedMotion={reducedMotion}
+                                className="text-balance text-2xl font-bold leading-[1.18] tracking-[-0.025em] text-ink sm:text-3xl"
+                            />
+                        </div>
+
+                        <div className="mt-8 grid grid-cols-1 gap-4 lg:grid-cols-12">
+                            {copy.bento.map((item, idx) => {
+                                const spanClass =
+                                    idx === 0 || idx === 3 ? "lg:col-span-7" : "lg:col-span-5";
+                                return (
+                                    <SpotlightCard
+                                        key={item.id}
+                                        theme="light"
+                                        reducedMotion={reducedMotion}
+                                        spotlightColor="rgba(0, 80, 203, 0.14)"
+                                        spotlightSize={280}
+                                        intensity={0.32}
+                                        borderGlow={0.75}
+                                        style={FLAT_CARD_STYLE}
+                                        className={`rounded-2xl p-6 sm:p-7 ${spanClass}`}
+                                    >
+                                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-soft text-primary">
+                                            {renderBentoIcon(item.id)}
+                                        </div>
+                                        <h3 className="mt-4 text-lg font-bold tracking-[-0.015em] text-ink">
+                                            {item.title}
+                                        </h3>
+                                        <p className="mt-2 max-w-[58ch] text-sm leading-relaxed text-ink-secondary">
+                                            {item.description}
+                                        </p>
+                                    </SpotlightCard>
+                                );
+                            })}
+                        </div>
+                    </div>
+                </section>
+
+                {/* ── Multi-Platform (Web, iOS PWA, Android APK) & Privacy (#platforms) ── */}
+                <section
+                    id="platforms"
+                    className="scroll-mt-16 border-t border-border bg-surface/65 py-16 sm:py-22"
+                >
+                    <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+                        <div className="mx-auto max-w-xl text-center">
+                            <h2 className="text-balance text-2xl font-bold tracking-[-0.02em] text-ink sm:text-3xl">
+                                {copy.sections.platformsTitle}
+                            </h2>
+                        </div>
+
+                        <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-3">
+                            {/* Web App */}
+                            <div className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-6">
+                                <div>
+                                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-soft text-primary">
+                                        <Globe className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                                    </div>
+                                    <h3 className="mt-4 text-base font-bold text-ink">
+                                        {copy.platforms.web.name}
+                                    </h3>
+                                    <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
+                                        {copy.platforms.web.description}
+                                    </p>
+                                </div>
+                                <div className="mt-5">
+                                    <Link
+                                        href={primaryHref}
+                                        className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-border-strong bg-surface px-4 text-sm font-semibold text-ink transition-colors duration-150 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                                    >
+                                        <span>
+                                            {isAuthenticated
+                                                ? copy.platforms.web.ctaAuth
+                                                : copy.platforms.web.ctaGuest}
+                                        </span>
+                                        <ArrowRight className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                    </Link>
+                                </div>
+                            </div>
+
+                            {/* iOS PWA */}
+                            <div className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-6">
+                                <div>
+                                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-soft text-primary">
+                                        <AppleLogoIcon className="h-5 w-5" />
+                                    </div>
+                                    <h3 className="mt-4 text-base font-bold text-ink">
+                                        {copy.platforms.ios.name}
+                                    </h3>
+                                    <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
+                                        {copy.platforms.ios.description}
+                                    </p>
+
+                                    {showIosGuide && (
+                                        <ol className="mt-4 space-y-2 border-t border-border pt-4 text-xs leading-relaxed text-ink-secondary">
+                                            {copy.platforms.ios.steps.map((step, idx) => (
+                                                <li key={step} className="flex items-start gap-2">
+                                                    <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary-soft font-mono text-[10px] font-semibold text-primary tabular-nums">
+                                                        {idx + 1}
+                                                    </span>
+                                                    <span>{step}</span>
+                                                </li>
+                                            ))}
+                                        </ol>
+                                    )}
+                                </div>
+                                <div className="mt-5">
+                                    <button
+                                        type="button"
+                                        aria-expanded={showIosGuide}
+                                        onClick={() => setShowIosGuide((prev) => !prev)}
+                                        className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-border-strong bg-surface px-4 text-sm font-semibold text-ink transition-colors duration-150 hover:bg-surface-hover cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                                    >
+                                        <span>{copy.platforms.ios.toggleLabel}</span>
+                                        <ChevronDown
+                                            className={`h-4 w-4 shrink-0 text-ink-secondary transition-transform duration-200 ${
+                                                showIosGuide ? "rotate-180 text-primary" : ""
+                                            }`}
+                                            strokeWidth={1.75}
+                                            aria-hidden="true"
+                                        />
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Android APK */}
+                            <div className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-6">
+                                <div>
+                                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-soft text-primary">
+                                        <Smartphone className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                                    </div>
+                                    <h3 className="mt-4 text-base font-bold text-ink">
+                                        {copy.platforms.android.name}
+                                    </h3>
+                                    <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
+                                        {copy.platforms.android.description}
+                                    </p>
+                                </div>
+                                <div className="mt-5">
+                                    {androidApkUrl ? (
+                                        <a
+                                            href={androidApkUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-white transition-colors duration-150 hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                                        >
+                                            <Download className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                            <span>{copy.platforms.android.downloadLabel}</span>
+                                        </a>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            disabled
+                                            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-border bg-surface-subtle px-4 text-sm font-semibold text-ink-muted cursor-not-allowed"
+                                        >
+                                            <Download className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                            <span>{copy.platforms.android.comingSoonLabel}</span>
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Quiet single-line Privacy Pledge */}
+                        <p className="mx-auto mt-7 flex max-w-2xl items-center justify-center gap-2 text-center text-xs leading-relaxed text-ink-secondary sm:text-[13px]">
+                            <ShieldCheck className="h-4 w-4 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />
+                            <span>{copy.platforms.privacyBody}</span>
+                        </p>
+                    </div>
+                </section>
+
                 {/* ── Transparent Freemium Pricing (#pricing) ── */}
                 <section
                     id="pricing"
@@ -379,7 +651,7 @@ export function LandingPageClient({ isAuthenticated }: LandingPageClientProps) {
                 >
                     <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
                         <div className="mx-auto max-w-2xl text-center">
-                            <h2 className="text-2xl font-bold tracking-[-0.02em] text-ink sm:text-3xl">
+                            <h2 className="text-balance text-2xl font-bold tracking-[-0.02em] text-ink sm:text-3xl">
                                 {copy.pricing.title}
                             </h2>
                             <p className="mt-3 text-sm leading-relaxed text-ink-secondary sm:text-base">
@@ -422,7 +694,16 @@ export function LandingPageClient({ isAuthenticated }: LandingPageClientProps) {
 
                         <div className="mx-auto mt-10 grid max-w-4xl grid-cols-1 gap-6 md:grid-cols-2">
                             {/* Free Plan */}
-                            <article className="flex flex-col justify-between rounded-xl border border-border bg-surface p-6 sm:p-7">
+                            <SpotlightCard
+                                theme="light"
+                                reducedMotion={reducedMotion}
+                                spotlightColor="rgba(0, 80, 203, 0.08)"
+                                spotlightSize={260}
+                                intensity={0.22}
+                                borderGlow={0.55}
+                                style={FLAT_CARD_STYLE}
+                                className="flex flex-col justify-between rounded-2xl p-6 sm:p-7"
+                            >
                                 <div>
                                     <div className="flex items-center justify-between gap-3">
                                         <h3 className="text-lg font-bold tracking-tight text-ink">
@@ -473,10 +754,19 @@ export function LandingPageClient({ isAuthenticated }: LandingPageClientProps) {
                                             : copy.pricing.free.ctaGuest}
                                     </Link>
                                 </div>
-                            </article>
+                            </SpotlightCard>
 
                             {/* Pro Plan (Flat-by-default DESIGN.md highlight: full 1px border + soft tint) */}
-                            <article className="flex flex-col justify-between rounded-xl border border-primary/50 bg-primary-soft/25 p-6 sm:p-7">
+                            <SpotlightCard
+                                theme="light"
+                                reducedMotion={reducedMotion}
+                                spotlightColor="rgba(0, 80, 203, 0.16)"
+                                spotlightSize={280}
+                                intensity={0.32}
+                                borderGlow={0.85}
+                                style={PRO_CARD_STYLE}
+                                className="flex flex-col justify-between rounded-2xl p-6 sm:p-7"
+                            >
                                 <div>
                                     <div className="flex items-center justify-between gap-3">
                                         <h3 className="text-lg font-bold tracking-tight text-ink">
@@ -531,7 +821,7 @@ export function LandingPageClient({ isAuthenticated }: LandingPageClientProps) {
                                             : copy.pricing.pro.ctaGuest}
                                     </Link>
                                 </div>
-                            </article>
+                            </SpotlightCard>
                         </div>
 
                         <p className="mx-auto mt-6 flex max-w-2xl items-center justify-center gap-2 text-center text-xs leading-relaxed text-ink-secondary sm:text-[13px]">
@@ -548,7 +838,7 @@ export function LandingPageClient({ isAuthenticated }: LandingPageClientProps) {
                 {/* ── FAQ Accordion (#faq) ── */}
                 <section
                     id="faq"
-                    className="scroll-mt-16 border-t border-border bg-canvas py-16 sm:py-24"
+                    className="scroll-mt-16 border-t border-border bg-transparent py-16 sm:py-24"
                 >
                     <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
                         <div>
@@ -607,11 +897,12 @@ export function LandingPageClient({ isAuthenticated }: LandingPageClientProps) {
                     </div>
                 </section>
 
-                {/* ── Calm Cobalt Wash Final CTA Band ── */}
-                <section className="bg-canvas pb-16 pt-2 sm:pb-24">
+                {/* ── Calm Cobalt Wash Final CTA Band with Resonance Arcs ── */}
+                <section className="bg-transparent pb-16 pt-2 sm:pb-24">
                     <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-                        <div className="rounded-2xl border border-primary/20 bg-primary-soft/60 px-6 py-10 sm:px-10 sm:py-12">
-                            <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+                        <div className="relative overflow-hidden rounded-2xl border border-primary/20 bg-primary-soft/60 px-6 py-10 sm:px-10 sm:py-12">
+                            <ResonanceBackdrop variant="cta" reducedMotion={reducedMotion} />
+                            <div className="relative z-10 flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
                                 <div className="max-w-xl">
                                     <h2 className="text-xl font-bold tracking-[-0.015em] text-ink sm:text-2xl">
                                         {copy.finalCta.title}
@@ -643,7 +934,7 @@ export function LandingPageClient({ isAuthenticated }: LandingPageClientProps) {
             </main>
 
             {/* ── Minimal Footer ── */}
-            <footer className="border-t border-border bg-surface py-8">
+            <footer className="relative z-10 border-t border-border bg-surface/85 py-8 backdrop-blur-[2px]">
                 <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
                     <div className="flex items-center gap-3">
                         <Image

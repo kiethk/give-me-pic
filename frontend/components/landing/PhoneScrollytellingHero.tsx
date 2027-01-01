@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { ArrowDown, ArrowRight, Camera, RotateCcw } from "lucide-react";
 import { LANDING_COPY, type LandingChapterCopy, type LandingLocale } from "@/lib/landing-i18n";
 import { PhoneScreenViews } from "@/components/landing/PhoneScreenViews";
+import { ResonanceBackdrop } from "@/components/landing/ResonanceBackdrop";
 import {
     CAPTURE_SCROLL_TARGET,
     CHAPTER_SCROLL_TARGETS,
@@ -154,6 +155,7 @@ export function PhoneScrollytellingHero({
     const desktopTrackRef = useRef<HTMLDivElement | null>(null);
     const stageRef = useRef<HTMLDivElement | null>(null);
     const backdropRef = useRef<HTMLDivElement | null>(null);
+    const resonanceLayerRef = useRef<HTMLDivElement | null>(null);
     const vignetteRef = useRef<HTMLDivElement | null>(null);
     const heroRef = useRef<HTMLDivElement | null>(null);
     const leftColRef = useRef<HTMLDivElement | null>(null);
@@ -224,6 +226,11 @@ export function PhoneScrollytellingHero({
                     frame.backdropBlurPx > 0.05
                         ? `blur(${frame.backdropBlurPx.toFixed(2)}px)`
                         : "none";
+            }
+
+            if (resonanceLayerRef.current) {
+                const resonanceOpacity = clampUnit(0.15 + (1 - frame.backdropOpacity) * 0.85);
+                resonanceLayerRef.current.style.opacity = resonanceOpacity.toFixed(3);
             }
 
             if (vignetteRef.current) {
@@ -340,6 +347,7 @@ export function PhoneScrollytellingHero({
             }
             const clearNodes = [
                 backdropRef.current,
+                resonanceLayerRef.current,
                 vignetteRef.current,
                 heroRef.current,
                 leftColRef.current,
@@ -509,8 +517,13 @@ export function PhoneScrollytellingHero({
                             />
                         </div>
 
-                        <div className="flex justify-center lg:col-span-6">
-                            <div data-testid="landing-phone-rig">
+                        <div className="relative flex justify-center py-6 lg:col-span-6">
+                            <ResonanceBackdrop
+                                variant="phone"
+                                reducedMotion={reducedMotion}
+                                activeStep={reducedChapter}
+                            />
+                            <div data-testid="landing-phone-rig" className="relative z-10">
                                 <PhoneScreenViews
                                     locale={locale}
                                     activeScreen={CHAPTER_TO_SCREEN[reducedChapter]}
@@ -538,7 +551,7 @@ export function PhoneScrollytellingHero({
                     data-testid="landing-sticky-stage"
                     data-timeline-progress="0.000"
                     style={STAGE_SIZE_VARS}
-                    className="sticky top-16 h-[calc(100svh-64px)] w-full overflow-hidden bg-canvas"
+                    className="sticky top-16 h-[calc(100svh-64px)] w-full overflow-hidden bg-transparent"
                 >
                     {/* Layer 0: Soft Bokeh Daylight Lecture Backdrop */}
                     <div
@@ -554,6 +567,20 @@ export function PhoneScrollytellingHero({
                         />
                         <div className="absolute inset-x-0 top-0 h-[52%] bg-gradient-to-b from-canvas/95 via-canvas/78 to-transparent" />
                         <div className="absolute inset-x-0 bottom-0 h-[18%] bg-gradient-to-t from-canvas/75 to-transparent" />
+                    </div>
+
+                    {/* Layer 0.5: Concentric Logo Resonance + DotGrid Backdrop behind docked phone */}
+                    <div
+                        ref={resonanceLayerRef}
+                        aria-hidden="true"
+                        style={{ opacity: 0.15 }}
+                        className="pointer-events-none absolute inset-0 z-[2] will-change-[opacity]"
+                    >
+                        <ResonanceBackdrop
+                            variant="stage"
+                            reducedMotion={reducedMotion}
+                            activeStep={activeChapter}
+                        />
                     </div>
 
                     {/* Cinema Focus Vignette during Capture */}
@@ -648,7 +675,7 @@ export function PhoneScrollytellingHero({
                             ref={phoneRigRef}
                             data-testid="landing-phone-rig"
                             style={{
-                                transform: "translate3d(0, calc((100svh - 64px) * 0.46), 0)",
+                                transform: "translate3d(0, calc((100svh - 64px) * 0.46), 0) scale(0.84)",
                             }}
                             className="pointer-events-auto relative h-[var(--phone-h,496px)] w-[var(--phone-w,240px)] will-change-transform"
                         >
@@ -798,25 +825,37 @@ export function PhoneScrollytellingHero({
                 </div>
 
                 {/* Mobile Vertical Step Rail + Real Mobile PWA Screenshot Preview */}
-                <div className="mx-auto max-w-lg px-4 py-12">
-                    <h2 className="text-xl font-bold tracking-[-0.02em] text-ink sm:text-2xl">
-                        {copy.sections.storyTitle}
-                    </h2>
+                <div className="overflow-x-clip px-4 py-12">
+                    <div className="mx-auto max-w-lg">
+                        <h2 className="text-xl font-bold tracking-[-0.02em] text-ink sm:text-2xl">
+                            {copy.sections.storyTitle}
+                        </h2>
 
-                    <VerticalStepRail
-                        chapters={copy.chapters}
-                        activeIndex={mobileTourChapter}
-                        ariaLabel={copy.phoneUi.chapterSelectorLabel}
-                        testIdPrefix="mobile-chapter-pill"
-                        onSelect={setMobileTourChapter}
-                    />
-
-                    <div data-testid="mobile-tour-phone" className="mt-7 flex justify-center">
-                        <PhoneScreenViews
-                            locale={locale}
-                            compact
-                            activeScreen={CHAPTER_TO_SCREEN[mobileTourChapter]}
+                        <VerticalStepRail
+                            chapters={copy.chapters}
+                            activeIndex={mobileTourChapter}
+                            ariaLabel={copy.phoneUi.chapterSelectorLabel}
+                            testIdPrefix="mobile-chapter-pill"
+                            onSelect={setMobileTourChapter}
                         />
+
+                        <div
+                            data-testid="mobile-tour-phone"
+                            className="relative mt-7 flex justify-center py-6"
+                        >
+                            <ResonanceBackdrop
+                                variant="phone"
+                                reducedMotion={reducedMotion}
+                                activeStep={mobileTourChapter}
+                            />
+                            <div className="relative z-10">
+                                <PhoneScreenViews
+                                    locale={locale}
+                                    compact
+                                    activeScreen={CHAPTER_TO_SCREEN[mobileTourChapter]}
+                                />
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>

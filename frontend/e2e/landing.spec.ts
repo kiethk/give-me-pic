@@ -80,7 +80,7 @@ test.describe('Landing Page — Desktop (1280x800)', () => {
     await expect(
       page.getByRole('heading', {
         level: 1,
-        name: 'Chụp bảng trắng. Hỏi AI. Ôn thi trong một chạm.',
+        name: 'Chụp bài giảng. Hỏi AI. Ôn thi nhẹ tênh.',
       }),
     ).toBeVisible();
 
@@ -180,7 +180,7 @@ test.describe('Landing Page — Desktop (1280x800)', () => {
     await expect(
       page.getByRole('heading', {
         level: 1,
-        name: 'Snap the board. Ask AI. Study in one tap.',
+        name: 'Snap your lectures. Ask AI. Ace exams effortlessly.',
       }),
     ).toBeVisible();
     await expect(pricingSection.getByRole('link', { name: 'Get started with Pro' })).toBeVisible();
@@ -189,7 +189,7 @@ test.describe('Landing Page — Desktop (1280x800)', () => {
     await expect(
       page.getByRole('heading', {
         level: 1,
-        name: 'Snap the board. Ask AI. Study in one tap.',
+        name: 'Snap your lectures. Ask AI. Ace exams effortlessly.',
       }),
     ).toBeVisible();
     await expect(
@@ -204,7 +204,7 @@ test.describe('Landing Page — Desktop (1280x800)', () => {
     await expect(
       page.getByRole('heading', {
         level: 1,
-        name: 'Chụp bảng trắng. Hỏi AI. Ôn thi trong một chạm.',
+        name: 'Chụp bài giảng. Hỏi AI. Ôn thi nhẹ tênh.',
       }),
     ).toBeVisible();
 
@@ -335,7 +335,7 @@ test.describe('Landing Page — Mobile (375x812)', () => {
     await expect(
       page.getByRole('heading', {
         level: 1,
-        name: 'Chụp bảng trắng. Hỏi AI. Ôn thi trong một chạm.',
+        name: 'Chụp bài giảng. Hỏi AI. Ôn thi nhẹ tênh.',
       }),
     ).toBeVisible();
 

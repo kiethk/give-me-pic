@@ -60,7 +60,13 @@ test("LANDING_COPY has structural parity across vi and en with concise jargon-fr
     for (const locale of ["vi", "en"] as const) {
         const copy = LANDING_COPY[locale];
         assert.equal(copy.chapters.length, 3, `${locale}.chapters must have 3 right-docked items`);
+        assert.equal(copy.bento.length, 4, `${locale}.bento must have 4 feature tiles`);
+        assert.equal(copy.platforms.ios.steps.length, 3, `${locale}.platforms.ios.steps must have 3 steps`);
         assert.equal(copy.faq.length, 5, `${locale}.faq must have 5 items`);
+        assert.ok(
+            !copy.hero.capabilities.some((c) => /payos/i.test(c)),
+            `${locale}.hero.capabilities must not expose payment vendor jargon`,
+        );
         assert.ok(
             copy.phoneUi.ocrScanningBadge.length <= 26,
             `${locale}.phoneUi.ocrScanningBadge too long for phone pill (${copy.phoneUi.ocrScanningBadge.length})`,

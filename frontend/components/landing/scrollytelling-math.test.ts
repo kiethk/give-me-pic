@@ -42,11 +42,15 @@ test("Phase 0 (p = 0) opens with visible Hero, soft bokeh backdrop, and half-ris
     assert.equal(f0.handOpacity, 1);
     assert.equal(f0.leftColumnOpacity, 0);
     assert.equal(f0.activeScreen, "camera");
+    assert.ok(f0.phoneScale < 0.9, `Expected smaller peek scale at p=0, got ${f0.phoneScale}`);
 });
 
 test("Phase 0 end (p = 0.20) raises phone to center, hides Hero, locks focus brackets & pulls bokeh", () => {
+    const f0 = computeScrollytellingFrame(0, false);
     const f = computeScrollytellingFrame(0.2, false);
     assert.equal(f.phoneRaiseProgress, 1);
+    assert.ok(f.phoneScale > f0.phoneScale, `Expected phone to grow from peek to center`);
+    assert.equal(f.phoneScale, 1);
     assert.equal(f.heroOpacity, 0);
     assert.equal(f.focusBracketScale, 1);
     assert.ok(f.backdropBlurPx >= 6.5, `Expected deepened bokeh, got ${f.backdropBlurPx}`);
@@ -93,6 +97,7 @@ test("Phase 4 chapters dock phone right in 3D and switch Upload -> Ask AI -> Stu
         assert.equal(f.handOpacity, 0);
         assert.equal(f.backdropOpacity, 0);
         assert.equal(f.leftColumnOpacity, 1);
+        assert.ok(f.phoneScale > 1.1, `Expected larger phone beside 3-step guide, got ${f.phoneScale}`);
     }
 
     assert.equal(c1.activeScreen, "upload");

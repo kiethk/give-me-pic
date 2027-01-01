@@ -152,8 +152,11 @@ export function computeScrollytellingFrame(
     const phoneGlideX = smoothstep(0.38, 0.52, p);
     const phoneRotateYDeg = reducedMotion || phoneGlideX === 0 ? 0 : -7 * phoneGlideX;
     const phoneRotateXDeg = reducedMotion ? 0 : 1.5 * phoneGlideX;
-    const recoil = !reducedMotion && shutterPressed ? -0.016 : 0;
-    const phoneScale = 1 + recoil;
+    const baseScale = reducedMotion
+        ? 1
+        : 0.84 + 0.16 * phoneRaiseProgress + 0.15 * phoneGlideX;
+    const recoil = !reducedMotion && shutterPressed ? -0.018 : 0;
+    const phoneScale = baseScale + recoil;
 
     // Left narrative column fades in as phone docks right (0.46 -> 0.54)
     const leftColumnOpacity = smoothstep(0.46, 0.54, p);

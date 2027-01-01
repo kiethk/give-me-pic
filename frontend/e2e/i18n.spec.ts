@@ -74,7 +74,7 @@ test.describe('Phase I3 Web i18n & Studio Output Language', () => {
     await expect(
       page.getByRole('heading', {
         level: 1,
-        name: 'Chụp bảng trắng. Hỏi AI. Ôn thi trong một chạm.',
+        name: 'Chụp bài giảng. Hỏi AI. Ôn thi nhẹ tênh.',
       }),
     ).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
