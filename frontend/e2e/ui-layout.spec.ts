@@ -833,15 +833,14 @@ test.describe('Clean Workspace Canvas — Desktop (1280x800)', () => {
     await page.getByRole('button', { name: /toggle sidebar/i }).click();
     await expect.poll(async () => (await sidebar.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(220);
 
-    // Open UpgradeProModal and switch Monthly / Yearly
-    await sidebar.getByRole('button', { name: /upgrade pro/i }).click();
-    const dialog = page.getByRole('dialog');
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByText('Monthly')).toBeVisible();
-    await expect(dialog.getByText('Yearly')).toBeVisible();
+    // Navigate to dedicated /dashboard/billing page and switch Monthly / Yearly
+    await sidebar.getByRole('link', { name: /upgrade pro/i }).click();
+    await page.waitForURL(/\/dashboard\/billing/);
+    await expect(page.getByRole('button', { name: /Monthly/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Yearly/i })).toBeVisible();
 
-    await dialog.getByText('Yearly').click();
-    await expect(dialog.getByText(/490,000/)).toBeVisible();
+    await page.getByRole('button', { name: /Yearly/i }).click();
+    await expect(page.getByText(/490,000/)).toBeVisible();
 
     // Review Focus 2: Zero console/hydration errors
     expect(errors).toEqual([]);
@@ -868,17 +867,19 @@ test.describe('Clean Workspace Canvas — Desktop (1280x800)', () => {
     await expect(page.getByText('Calculus 1')).toBeVisible();
     await expect(page.getByText('Macroeconomics')).toHaveCount(0);
 
-    // Navigate to Subject Detail
+    // Navigate to Subject Detail (pure square photo gallery matching mobile)
     await page.getByText('Calculus 1').click();
     await page.waitForURL(/\/dashboard\/subjects\/sub-1/);
-    await expect(page.getByText('Derivative Rules')).toBeVisible();
+    await expect(page.getByRole('img', { name: 'Derivative Rules' })).toBeVisible();
 
-    // Task 3.2: No "Completed" badge text on completed photo cards; Processing & Failed + Retry visible
+    // No "Completed" badge text on photo tiles; Processing & Failed filter chips visible
     await expect(page.getByText('Completed', { exact: true })).toHaveCount(0);
-    const completedCard = page.locator('div', { hasText: 'Derivative Rules' }).filter({ has: page.locator('img') }).last();
-    await expect(completedCard).not.toContainText(/completed/i);
-    await expect(page.getByText('Processing', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('Failed', { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Processing', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Failed', exact: true })).toBeVisible();
+
+    // Filter to Failed and open the failed photo to verify Retry OCR button inside modal
+    await page.getByRole('button', { name: 'Failed', exact: true }).click();
+    await page.locator('section[aria-label="Photos"] button[aria-label]').first().click();
     await expect(page.getByRole('button', { name: /retry/i })).toBeVisible();
 
     expect(errors).toEqual([]);

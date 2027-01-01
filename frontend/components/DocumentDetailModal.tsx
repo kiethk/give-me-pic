@@ -11,10 +11,13 @@ import {
     Download,
     ExternalLink,
     FileText,
+    FolderInput,
     Image as ImageIcon,
     Loader2,
     Presentation,
+    RotateCw,
     Sparkles,
+    Trash2,
     X,
 } from "lucide-react";
 import {
@@ -38,6 +41,10 @@ export interface DocumentDetailModalProps {
     media?: MediaItem | null;
     localFile?: File | null;
     onClose: () => void;
+    onRetry?: (mediaId: string) => Promise<void> | void;
+    isRetrying?: boolean;
+    onMove?: (media: MediaItem) => void;
+    onDelete?: (media: MediaItem) => void;
 }
 
 type DetailTab = "preview" | "markdown" | "figures";
@@ -70,10 +77,18 @@ function DocumentDetailContent({
     media,
     localFile,
     onClose,
+    onRetry,
+    isRetrying = false,
+    onMove,
+    onDelete,
 }: {
     media?: MediaItem | null;
     localFile?: File | null;
     onClose: () => void;
+    onRetry?: (mediaId: string) => Promise<void> | void;
+    isRetrying?: boolean;
+    onMove?: (media: MediaItem) => void;
+    onDelete?: (media: MediaItem) => void;
 }) {
     const { t } = useI18n();
     const sourceType: MediaSourceType = media
@@ -183,6 +198,9 @@ function DocumentDetailContent({
     }, [blocks, t]);
 
     const displayTitle = getDisplayTitle(media, localFile, sourceType, t);
+    const visibleTitle = isDocument
+        ? (media ? (media.caption?.trim() || media.fileName) : (localFile?.name ?? null))
+        : (media?.caption?.trim() || null);
     const totalPages = media?.totalPageCount ?? 1;
     const processedPages = media?.processedPageCount ?? totalPages;
     const fileSizeBytes = media?.sizeBytes ?? localFile?.size ?? 0;
@@ -211,10 +229,12 @@ function DocumentDetailContent({
                             <HeaderIcon className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
                         </div>
                         <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-semibold text-ink">
-                                {displayTitle}
-                            </p>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                            {visibleTitle && (
+                                <p className="truncate text-sm font-semibold text-ink">
+                                    {visibleTitle}
+                                </p>
+                            )}
+                            <div className={`${visibleTitle ? "mt-0.5 " : ""}flex flex-wrap items-center gap-1.5`}>
                                 <Badge variant="primary" className="uppercase">
                                     {sourceType}
                                 </Badge>
@@ -235,6 +255,39 @@ function DocumentDetailContent({
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
+                        {media && !isLocal && onMove && (
+                            <button
+                                type="button"
+                                onClick={() => onMove(media)}
+                                title={t("subjects.moveToSubject")}
+                                aria-label={t("subjects.moveToSubject")}
+                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
+                            >
+                                <FolderInput className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                            </button>
+                        )}
+                        {media && !isLocal && !isDocument && downloadUrl && (
+                            <a
+                                href={downloadUrl}
+                                download={media.fileName}
+                                title={t("media.downloadImage")}
+                                aria-label={t("media.downloadImage")}
+                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                            >
+                                <Download className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                            </a>
+                        )}
+                        {media && !isLocal && onDelete && (
+                            <button
+                                type="button"
+                                onClick={() => onDelete(media)}
+                                title={isDocument ? t("media.deleteFile") : t("media.deletePhoto")}
+                                aria-label={isDocument ? t("media.deleteFile") : t("media.deletePhoto")}
+                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-danger transition-colors hover:bg-danger-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/30 cursor-pointer"
+                            >
+                                <Trash2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                            </button>
+                        )}
                         {media && openUrl && downloadUrl && isDocument && (
                             <>
                                 <a
@@ -300,10 +353,57 @@ function DocumentDetailContent({
                     </div>
                 )}
 
+                {media && (media.ocrStatus === "failed" || media.embeddingStatus === "failed") && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-danger/25 bg-danger-soft px-5 py-2.5 text-xs text-danger-ink">
+                        <div className="flex min-w-0 flex-1 items-center gap-2">
+                            <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                            <span className="truncate" title={media.ocrError || media.embeddingError || t("media.ocrFailedBody")}>
+                                {media.ocrError || media.embeddingError || t("media.ocrFailedBody")}
+                            </span>
+                        </div>
+                        {onRetry && (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={isRetrying}
+                                onClick={() => void onRetry(media.id)}
+                                className="shrink-0 border-danger/30 bg-surface text-danger hover:bg-surface/80"
+                            >
+                                <RotateCw
+                                    className={`h-3.5 w-3.5 ${isRetrying ? "animate-spin" : ""}`}
+                                    strokeWidth={1.75}
+                                    aria-hidden="true"
+                                />
+                                {isRetrying ? t("media.retryingOcr") : t("media.retryOcr")}
+                            </Button>
+                        )}
+                    </div>
+                )}
+
                 {media?.ocrWarning && (
-                    <div className="flex items-center gap-2 border-b border-warning/20 bg-warning-soft/60 px-5 py-2 text-xs text-warning">
-                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                        <span>{media.ocrWarning}</span>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warning/20 bg-warning-soft/60 px-5 py-2 text-xs text-warning">
+                        <div className="flex min-w-0 flex-1 items-center gap-2">
+                            <AlertTriangle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                            <span>{media.ocrWarning}</span>
+                        </div>
+                        {onRetry && media.ocrStatus !== "failed" && media.embeddingStatus !== "failed" && (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={isRetrying}
+                                onClick={() => void onRetry(media.id)}
+                                className="shrink-0"
+                            >
+                                <RotateCw
+                                    className={`h-3.5 w-3.5 ${isRetrying ? "animate-spin" : ""}`}
+                                    strokeWidth={1.75}
+                                    aria-hidden="true"
+                                />
+                                {isRetrying ? t("media.retryingOcr") : t("media.retryOcr")}
+                            </Button>
+                        )}
                     </div>
                 )}
 
@@ -469,10 +569,10 @@ function DocumentDetailContent({
     );
 }
 
-export function DocumentDetailModal({ media, localFile, onClose }: DocumentDetailModalProps) {
+export function DocumentDetailModal({ media, localFile, onClose, onRetry, isRetrying, onMove, onDelete }: DocumentDetailModalProps) {
     if (!media && !localFile) return null;
     const modalKey = media
-        ? `media-${media.id}`
+        ? `media-${media.id}-${media.ocrStatus}-${media.embeddingStatus}-${media.ocrWarning ?? ""}`
         : `local-${localFile!.name}-${localFile!.size}-${localFile!.lastModified}`;
     return (
         <DocumentDetailContent
@@ -480,6 +580,10 @@ export function DocumentDetailModal({ media, localFile, onClose }: DocumentDetai
             media={media}
             localFile={localFile}
             onClose={onClose}
+            onRetry={onRetry}
+            isRetrying={isRetrying}
+            onMove={onMove}
+            onDelete={onDelete}
         />
     );
 }

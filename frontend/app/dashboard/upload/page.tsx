@@ -32,6 +32,7 @@ import {
     MediaItem,
     MediaSourceType,
     QuotaExceededError,
+    retryProcessing,
     Subject,
     updateMediaSubject,
     uploadMedia,
@@ -185,6 +186,7 @@ export default function UploadPage() {
     const [captureFeedback, setCaptureFeedback] = useState("");
     const [recentUploads, setRecentUploads] = useState<MediaItem[]>([]);
     const [movingMediaId, setMovingMediaId] = useState<string | null>(null);
+    const [retryingRecentId, setRetryingRecentId] = useState<string | null>(null);
     const [previewMedia, setPreviewMedia] = useState<MediaItem | null>(null);
     const [previewLocalFile, setPreviewLocalFile] = useState<File | null>(null);
 
@@ -232,8 +234,15 @@ export default function UploadPage() {
         Promise.all([getSubjects(), getMedia()])
             .then(([subjectList, mediaList]) => {
                 if (!active) return;
-                setSubjects(subjectList.filter((s) => !s.archived));
+                const activeSubjects = subjectList.filter((s) => !s.archived);
+                setSubjects(activeSubjects);
                 setRecentUploads(mediaList.slice(0, 8));
+                if (typeof window !== "undefined") {
+                    const requestedSubjectId = new URLSearchParams(window.location.search).get("subjectId");
+                    if (requestedSubjectId && activeSubjects.some((s) => s.id === requestedSubjectId)) {
+                        setSelectedSubjectId(requestedSubjectId);
+                    }
+                }
             })
             .catch(() => {});
         return () => {
@@ -248,7 +257,9 @@ export default function UploadPage() {
                 (item) =>
                     item.classificationStatus === "pending" ||
                     item.ocrStatus === "pending" ||
-                    item.ocrStatus === "processing"
+                    item.ocrStatus === "processing" ||
+                    item.embeddingStatus === "pending" ||
+                    item.embeddingStatus === "processing"
             ),
         [recentUploads]
     );
@@ -715,6 +726,30 @@ export default function UploadPage() {
             setUploadError(err instanceof Error ? err.message : tRef.current("subjects.couldNotAssignSubject"));
         } finally {
             setMovingMediaId(null);
+        }
+    }
+
+    async function handleRetryRecent(mediaId: string) {
+        setRetryingRecentId(mediaId);
+        try {
+            await retryProcessing(mediaId);
+            const resetPatch = {
+                ocrStatus: "pending" as const,
+                ocrError: null,
+                ocrWarning: null,
+                embeddingStatus: "pending" as const,
+                embeddingError: null,
+            };
+            setRecentUploads((prev) =>
+                prev.map((m) => (m.id === mediaId ? { ...m, ...resetPatch } : m))
+            );
+            setPreviewMedia((prev) =>
+                prev && prev.id === mediaId ? { ...prev, ...resetPatch } : prev
+            );
+        } catch (err) {
+            setUploadError(err instanceof Error ? err.message : tRef.current("media.processingFailed"));
+        } finally {
+            setRetryingRecentId(null);
         }
     }
 
@@ -1317,15 +1352,26 @@ export default function UploadPage() {
                                         />
                                     </div>
                                     <div className="min-w-0 flex-1">
-                                        <p className="truncate text-sm font-medium text-ink">
-                                            {item.caption?.trim() || t("media.lecturePhoto")}
-                                        </p>
-                                        <p className="text-xs text-ink-muted">
-                                            {item.status === "uploading" ? t("upload.uploading") : t("upload.queuedStatus")} —{" "}
-                                            {item.subjectId
-                                                ? subjectMap.get(item.subjectId)?.name || t("upload.pinnedSubject")
-                                                : t("upload.aiAutoSortLabel")}
-                                        </p>
+                                        {item.caption?.trim() ? (
+                                            <>
+                                                <p className="truncate text-sm font-medium text-ink">
+                                                    {item.caption.trim()}
+                                                </p>
+                                                <p className="text-xs text-ink-muted">
+                                                    {item.status === "uploading" ? t("upload.uploading") : t("upload.queuedStatus")} —{" "}
+                                                    {item.subjectId
+                                                        ? subjectMap.get(item.subjectId)?.name || t("upload.pinnedSubject")
+                                                        : t("upload.aiAutoSortLabel")}
+                                                </p>
+                                            </>
+                                        ) : (
+                                            <p className="text-xs font-medium text-ink-secondary">
+                                                {item.status === "uploading" ? t("upload.uploading") : t("upload.queuedStatus")} —{" "}
+                                                {item.subjectId
+                                                    ? subjectMap.get(item.subjectId)?.name || t("upload.pinnedSubject")
+                                                    : t("upload.aiAutoSortLabel")}
+                                            </p>
+                                        )}
                                     </div>
                                 </div>
                             ))}
@@ -1366,12 +1412,20 @@ export default function UploadPage() {
                                         aria-hidden="true"
                                     />
                                     <div className="min-w-0 flex-1">
-                                        <p className="truncate text-sm font-medium text-danger-ink">
-                                            {item.caption?.trim() || t("media.lecturePhoto")}
-                                        </p>
-                                        {errLabel && (
-                                            <p className="truncate text-xs text-ink-muted">
-                                                {errLabel}
+                                        {item.caption?.trim() ? (
+                                            <>
+                                                <p className="truncate text-sm font-medium text-danger-ink">
+                                                    {item.caption.trim()}
+                                                </p>
+                                                {errLabel && (
+                                                    <p className="truncate text-xs text-ink-muted">
+                                                        {errLabel}
+                                                    </p>
+                                                )}
+                                            </>
+                                        ) : (
+                                            <p className="truncate text-sm font-medium text-danger-ink">
+                                                {errLabel || t("upload.failed")}
                                             </p>
                                         )}
                                     </div>
@@ -1411,6 +1465,9 @@ export default function UploadPage() {
                                 const isDocument = sourceType !== "image";
                                 const DocIcon = sourceType === "pptx" ? Presentation : FileText;
                                 const friendlyTitle = getFriendlyMediaTitle(item, sourceType, t);
+                                const visibleTitle = isDocument
+                                    ? (item.caption?.trim() || item.fileName)
+                                    : (item.caption?.trim() || null);
                                 const totalPages = item.totalPageCount ?? 1;
 
                                     return (
@@ -1444,10 +1501,12 @@ export default function UploadPage() {
                                                 )}
                                             </div>
                                             <div className="min-w-0 flex-1">
-                                                <p className="truncate text-sm font-medium text-ink">
-                                                    {friendlyTitle}
-                                                </p>
-                                                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
+                                                {visibleTitle && (
+                                                    <p className="truncate text-sm font-medium text-ink">
+                                                        {visibleTitle}
+                                                    </p>
+                                                )}
+                                                <div className={`${visibleTitle ? "mt-0.5 " : ""}flex flex-wrap items-center gap-1.5 text-xs text-ink-muted`}>
                                                     {isDocument && (
                                                         <>
                                                             <Badge variant="primary" className="px-1.5 py-0 text-[10px] uppercase">
@@ -1513,12 +1572,14 @@ export default function UploadPage() {
             </div>
 
             <DocumentDetailModal
-                media={previewMedia}
+                media={previewMedia ? (recentUploads.find((m) => m.id === previewMedia.id) ?? previewMedia) : null}
                 localFile={previewLocalFile}
                 onClose={() => {
                     setPreviewMedia(null);
                     setPreviewLocalFile(null);
                 }}
+                onRetry={handleRetryRecent}
+                isRetrying={previewMedia ? retryingRecentId === previewMedia.id : false}
             />
         </div>
     );

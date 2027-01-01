@@ -10,6 +10,7 @@ import {
     Loader2,
     Plus,
     Presentation,
+    RotateCw,
     Trash2,
     Upload,
 } from "lucide-react";
@@ -22,6 +23,7 @@ import {
     inferSourceType,
     MediaItem,
     MediaSourceType,
+    retryProcessing,
     Subject,
     updateMediaSubject,
 } from "@/lib/api-client";
@@ -58,6 +60,7 @@ export default function UnsortedMediaPage() {
     const [isLoading, setIsLoading] = useState(true);
     const [typeFilter, setTypeFilter] = useState<UnsortedTypeFilter>("all");
     const [busyIds, setBusyIds] = useState<Record<string, boolean>>({});
+    const [isRetrying, setIsRetrying] = useState<Record<string, boolean>>({});
     const [newSubjectName, setNewSubjectName] = useState("");
     const [isCreatingSubject, setIsCreatingSubject] = useState(false);
     const [previewMedia, setPreviewMedia] = useState<MediaItem | null>(null);
@@ -79,15 +82,46 @@ export default function UnsortedMediaPage() {
         void load();
     }, [load]);
 
-    // Auto-poll while any photo is still being AI-sorted in background
+    // Auto-poll while any item is still being AI-sorted, OCR'd, or indexed in background
     useEffect(() => {
-        const hasPending = items.some((m) => m.classificationStatus === "pending");
+        const hasPending = items.some(
+            (m) =>
+                m.classificationStatus === "pending" ||
+                m.ocrStatus === "pending" ||
+                m.ocrStatus === "processing" ||
+                m.embeddingStatus === "pending" ||
+                m.embeddingStatus === "processing",
+        );
         if (!hasPending) return;
         const timer = setInterval(() => {
             void load();
         }, 3500);
         return () => clearInterval(timer);
     }, [items, load]);
+
+    async function handleRetry(mediaId: string) {
+        setIsRetrying((p) => ({ ...p, [mediaId]: true }));
+        try {
+            await retryProcessing(mediaId);
+            const resetPatch = {
+                ocrStatus: "pending" as const,
+                ocrError: null,
+                ocrWarning: null,
+                embeddingStatus: "pending" as const,
+                embeddingError: null,
+            };
+            setItems((prev) =>
+                prev.map((m) => (m.id === mediaId ? { ...m, ...resetPatch } : m)),
+            );
+            setPreviewMedia((prev) =>
+                prev && prev.id === mediaId ? { ...prev, ...resetPatch } : prev,
+            );
+        } catch (err) {
+            alert(err instanceof Error ? err.message : tRef.current("media.processingFailed"));
+        } finally {
+            setIsRetrying((p) => ({ ...p, [mediaId]: false }));
+        }
+    }
 
     async function handleAssign(mediaId: string, subjectId: string) {
         if (!subjectId) return;
@@ -393,18 +427,29 @@ export default function UnsortedMediaPage() {
 
                                 <div className="flex flex-1 flex-col justify-between gap-3 p-4">
                                     <div className="min-w-0">
-                                        <p className="truncate text-sm font-semibold text-ink">
-                                            {friendlyTitle}
-                                        </p>
-                                        <p className="mt-0.5 text-xs text-ink-muted">
-                                            {isSorting
-                                                ? t("subjects.aiSortingHint")
-                                                : item.ocrError
-                                                ? t("subjects.ocrErrorPickSubject")
-                                                : isDocument
-                                                ? t("subjects.pickToFileDoc")
-                                                : t("subjects.pickToFilePhoto")}
-                                        </p>
+                                        {(() => {
+                                            const visibleTitle = isDocument
+                                                ? (item.caption?.trim() || item.fileName)
+                                                : (item.caption?.trim() || null);
+                                            return (
+                                                <>
+                                                    {visibleTitle && (
+                                                        <p className="truncate text-sm font-semibold text-ink">
+                                                            {visibleTitle}
+                                                        </p>
+                                                    )}
+                                                    <p className={`${visibleTitle ? "mt-0.5 " : ""}text-xs text-ink-muted`}>
+                                                        {isSorting
+                                                            ? t("subjects.aiSortingHint")
+                                                            : item.ocrError
+                                                            ? t("subjects.ocrErrorPickSubject")
+                                                            : isDocument
+                                                            ? t("subjects.pickToFileDoc")
+                                                            : t("subjects.pickToFilePhoto")}
+                                                    </p>
+                                                </>
+                                            );
+                                        })()}
                                     </div>
 
                                     <div className="flex min-w-0 items-center gap-2">
@@ -436,6 +481,26 @@ export default function UnsortedMediaPage() {
                                             </div>
                                         </div>
 
+                                        {(item.ocrStatus === "failed" || item.embeddingStatus === "failed") && (
+                                            <button
+                                                type="button"
+                                                disabled={isBusy || isRetrying[item.id]}
+                                                onClick={() => void handleRetry(item.id)}
+                                                aria-label={t("media.retryOcr")}
+                                                title={t("media.retryOcr")}
+                                                className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-danger/30 bg-danger-soft px-3 text-xs font-semibold text-danger transition-colors hover:bg-danger-soft/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/30 disabled:opacity-50 cursor-pointer"
+                                            >
+                                                <RotateCw
+                                                    className={`h-3.5 w-3.5 ${isRetrying[item.id] ? "animate-spin" : ""}`}
+                                                    strokeWidth={1.75}
+                                                    aria-hidden="true"
+                                                />
+                                                <span className="hidden sm:inline">
+                                                    {isRetrying[item.id] ? t("media.retryingOcr") : t("media.retryOcr")}
+                                                </span>
+                                            </button>
+                                        )}
+
                                         <button
                                             type="button"
                                             disabled={isBusy}
@@ -454,8 +519,10 @@ export default function UnsortedMediaPage() {
             )}
 
             <DocumentDetailModal
-                media={previewMedia}
+                media={previewMedia ? (items.find((m) => m.id === previewMedia.id) ?? previewMedia) : null}
                 onClose={() => setPreviewMedia(null)}
+                onRetry={handleRetry}
+                isRetrying={previewMedia ? Boolean(isRetrying[previewMedia.id]) : false}
             />
         </div>
     );
