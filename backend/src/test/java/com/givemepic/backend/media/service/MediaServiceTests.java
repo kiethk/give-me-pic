@@ -3,6 +3,8 @@ package com.givemepic.backend.media.service;
 import com.givemepic.backend.billing.service.QuotaService;
 import com.givemepic.backend.media.dto.MediaResponse;
 import com.givemepic.backend.media.entity.Media;
+import com.givemepic.backend.media.event.EmbeddingRetryRequestedEvent;
+import com.givemepic.backend.media.event.MediaUploadedEvent;
 import com.givemepic.backend.media.repository.MediaBlockRepository;
 import com.givemepic.backend.media.repository.MediaRepository;
 import com.givemepic.backend.media.storage.ObjectStorageService;
@@ -15,13 +17,16 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -135,6 +140,80 @@ class MediaServiceTests {
 
         assertThat(response.url()).isEqualTo("/api/media/" + mediaId + "/image");
         verify(objectStorageService, never()).createDownloadUrl(any());
+    }
+
+    @Test
+    void retryProcessing_RejectsHealthyCompletedMediaWith409() {
+        UUID userId = UUID.randomUUID();
+        UUID mediaId = UUID.randomUUID();
+        Media media = sampleMedia(userId, mediaId, null);
+        media.setOcrStatus("completed");
+        media.setEmbeddingStatus("completed");
+        media.setOcrWarning(null);
+        when(mediaRepository.findById(mediaId)).thenReturn(Optional.of(media));
+
+        assertThatThrownBy(() -> mediaService.retryProcessing(userId, mediaId))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+                .isEqualTo(HttpStatus.CONFLICT);
+
+        verify(mediaRepository, never()).save(any());
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    @Test
+    void retryProcessing_AllowsFailedOcrAndWarningAndResetsCounts() {
+        UUID userId = UUID.randomUUID();
+        UUID mediaId = UUID.randomUUID();
+        Media failedMedia = sampleMedia(userId, mediaId, null);
+        failedMedia.setOcrStatus("failed");
+        failedMedia.setOcrError("timeout");
+        failedMedia.setOcrRetryCount(2);
+        failedMedia.setEmbeddingStatus("failed");
+        failedMedia.setEmbeddingRetryCount(1);
+        when(mediaRepository.findById(mediaId)).thenReturn(Optional.of(failedMedia));
+
+        mediaService.retryProcessing(userId, mediaId);
+
+        assertThat(failedMedia.getOcrStatus()).isEqualTo("pending");
+        assertThat(failedMedia.getOcrError()).isNull();
+        assertThat(failedMedia.getOcrRetryCount()).isZero();
+        assertThat(failedMedia.getEmbeddingStatus()).isEqualTo("pending");
+        assertThat(failedMedia.getEmbeddingRetryCount()).isZero();
+        verify(eventPublisher).publishEvent(new MediaUploadedEvent(mediaId));
+
+        Media warningMedia = sampleMedia(userId, mediaId, null);
+        warningMedia.setOcrStatus("completed");
+        warningMedia.setOcrWarning("Vision extraction failed; fell back to local OCR");
+        warningMedia.setEmbeddingStatus("completed");
+        when(mediaRepository.findById(mediaId)).thenReturn(Optional.of(warningMedia));
+
+        mediaService.retryProcessing(userId, mediaId);
+
+        assertThat(warningMedia.getOcrStatus()).isEqualTo("pending");
+        assertThat(warningMedia.getOcrWarning()).isNull();
+    }
+
+    @Test
+    void retryProcessing_OnlyFailedEmbeddingPublishesEmbeddingEventWithoutRerunningOcr() {
+        UUID userId = UUID.randomUUID();
+        UUID mediaId = UUID.randomUUID();
+        Media media = sampleMedia(userId, mediaId, null);
+        media.setOcrStatus("completed");
+        media.setOcrWarning(null);
+        media.setEmbeddingStatus("failed");
+        media.setEmbeddingError("429");
+        media.setEmbeddingRetryCount(2);
+        when(mediaRepository.findById(mediaId)).thenReturn(Optional.of(media));
+
+        mediaService.retryProcessing(userId, mediaId);
+
+        assertThat(media.getOcrStatus()).isEqualTo("completed");
+        assertThat(media.getEmbeddingStatus()).isEqualTo("pending");
+        assertThat(media.getEmbeddingError()).isNull();
+        assertThat(media.getEmbeddingRetryCount()).isZero();
+        verify(eventPublisher).publishEvent(new EmbeddingRetryRequestedEvent(mediaId));
+        verify(eventPublisher, never()).publishEvent(new MediaUploadedEvent(mediaId));
     }
 
     private Media sampleMedia(UUID userId, UUID mediaId, UUID clientUploadId) {

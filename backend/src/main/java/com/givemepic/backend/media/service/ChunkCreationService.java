@@ -6,6 +6,7 @@ import com.givemepic.backend.media.entity.OcrResult;
 import com.givemepic.backend.media.event.ChunksCreatedEvent;
 import com.givemepic.backend.media.repository.DocumentChunkRepository;
 import com.givemepic.backend.media.repository.MediaBlockRepository;
+import com.givemepic.backend.media.repository.MediaRepository;
 import com.givemepic.backend.media.repository.OcrResultRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -29,6 +30,7 @@ public class ChunkCreationService {
     private final OcrResultRepository ocrResultRepository;
     private final MediaBlockRepository mediaBlockRepository;
     private final DocumentChunkRepository documentChunkRepository;
+    private final MediaRepository mediaRepository;
     private final ApplicationEventPublisher eventPublisher;
 
     public record RawBlockInput(String blockType, Integer pageNumber, String contentMarkdown) {
@@ -91,6 +93,8 @@ public class ChunkCreationService {
         if (!chunks.isEmpty()) {
             documentChunkRepository.saveAll(chunks);
             eventPublisher.publishEvent(new ChunksCreatedEvent(mediaId));
+        } else {
+            mediaRepository.markEmbeddingCompleted(mediaId);
         }
     }
 

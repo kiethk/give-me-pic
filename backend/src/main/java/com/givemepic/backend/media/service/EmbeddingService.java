@@ -137,8 +137,15 @@ public class EmbeddingService {
 
     private void setMediaEmbeddingStatus(UUID mediaId, String status, String errorMsg) {
         jdbcTemplate.update(
-                "UPDATE media_files SET embedding_status = ?, embedding_error = ? WHERE id = ?",
-                status, errorMsg, mediaId);
+                """
+                UPDATE media_files
+                SET embedding_status = ?,
+                    embedding_error = ?,
+                    embedding_retry_count = CASE WHEN ? = 'completed' THEN 0 ELSE embedding_retry_count END,
+                    updated_at = NOW()
+                WHERE id = ?
+                """,
+                status, errorMsg, status, mediaId);
     }
 
     private String toVectorLiteral(List<Float> vector) {

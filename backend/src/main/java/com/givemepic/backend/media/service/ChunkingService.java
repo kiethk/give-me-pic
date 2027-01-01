@@ -29,7 +29,12 @@ public class ChunkingService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void handleOcrCompleted(OcrCompletedEvent event) {
-        documentChunkRepository.deleteByMediaId(event.mediaId());
-        chunkCreationService.createChunks(event.mediaId(), event.ocrResultId());
+        rechunkSync(event.mediaId(), event.ocrResultId());
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void rechunkSync(UUID mediaId, UUID ocrResultId) {
+        documentChunkRepository.deleteByMediaId(mediaId);
+        chunkCreationService.createChunks(mediaId, ocrResultId);
     }
 }

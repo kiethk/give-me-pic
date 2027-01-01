@@ -122,9 +122,14 @@ public class OcrStateService {
         media.setTotalPageCount(totalPages);
         media.setProcessedPageCount(processedPages);
         media.setTruncated(outcome.truncated());
-        media.setOcrWarning(sanitizeOptionalWarning(outcome.partialWarning()));
+        String warning = sanitizeOptionalWarning(outcome.partialWarning());
+        media.setOcrWarning(warning);
         media.setOcrStatus("completed");
         media.setOcrError(null);
+        if (warning == null || !warning.startsWith("Vision extraction failed")) {
+            media.setOcrRetryCount(0);
+        }
+        media.setEmbeddingRetryCount(0);
 
         boolean hasChunkableText = entities.isEmpty()
                 ? !result.getRawText().isBlank()

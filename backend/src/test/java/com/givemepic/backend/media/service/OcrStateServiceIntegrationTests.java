@@ -133,4 +133,59 @@ class OcrStateServiceIntegrationTests {
         verify(objectStorageService).delete(oldCrop);
         verify(chunkingService, timeout(2_000).times(2)).handleOcrCompleted(any());
     }
+
+    @Test
+    void persistSuccessPreservesOcrRetryCountOnVisionFallbackWarningAndResetsWhenClean() {
+        User user = userRepository.save(User.builder()
+                .email("ocr-warning-retry-" + UUID.randomUUID() + "@example.com")
+                .passwordHash("hashed")
+                .displayName("OCR Warning Test")
+                .build());
+        createdUserIds.add(user.getId());
+
+        Media media = mediaRepository.save(Media.builder()
+                .userId(user.getId())
+                .sourceType("image")
+                .fileName("board.jpg")
+                .storedName("board.jpg")
+                .contentType("image/jpeg")
+                .sizeBytes(512L)
+                .storagePath("users/" + user.getId() + "/unsorted/board.jpg")
+                .url("users/" + user.getId() + "/unsorted/board.jpg")
+                .ocrStatus("processing")
+                .ocrRetryCount(2)
+                .build());
+
+        IngestionServiceClient.IngestionOutcome fallbackOutcome = new IngestionServiceClient.IngestionOutcome(
+                "local-ocr",
+                1,
+                1,
+                false,
+                "Vision extraction failed; fell back to local OCR",
+                0.7f,
+                "Fallback text",
+                List.of()
+        );
+        ocrStateService.persistSuccess(media.getId(), fallbackOutcome);
+
+        Media afterFallback = mediaRepository.findById(media.getId()).orElseThrow();
+        assertThat(afterFallback.getOcrRetryCount()).isEqualTo(2);
+        assertThat(afterFallback.getOcrWarning()).startsWith("Vision extraction failed");
+
+        IngestionServiceClient.IngestionOutcome cleanOutcome = new IngestionServiceClient.IngestionOutcome(
+                "gemini-vision",
+                1,
+                1,
+                false,
+                null,
+                0.98f,
+                "Clean vision text",
+                List.of()
+        );
+        ocrStateService.persistSuccess(media.getId(), cleanOutcome);
+
+        Media afterClean = mediaRepository.findById(media.getId()).orElseThrow();
+        assertThat(afterClean.getOcrRetryCount()).isZero();
+        assertThat(afterClean.getOcrWarning()).isNull();
+    }
 }

@@ -20,6 +20,15 @@ app:
   media:
     max-file-size-bytes: ${MEDIA_MAX_FILE_SIZE_BYTES:20971520}
     max-document-size-bytes: ${MEDIA_MAX_DOCUMENT_SIZE_BYTES:26214400}
+    recovery:
+      enabled: ${MEDIA_RECOVERY_ENABLED:true}
+      interval-ms: ${MEDIA_RECOVERY_INTERVAL_MS:120000}
+      initial-delay-ms: ${MEDIA_RECOVERY_INITIAL_DELAY_MS:30000}
+      max-retries: ${MEDIA_RECOVERY_MAX_RETRIES:3}
+      stale-pending-seconds: ${MEDIA_RECOVERY_STALE_PENDING_SECONDS:120}
+      stale-processing-seconds: ${MEDIA_RECOVERY_STALE_PROCESSING_SECONDS:600}
+      failed-backoff-seconds: ${MEDIA_RECOVERY_FAILED_BACKOFF_SECONDS:120}
+      batch-size: ${MEDIA_RECOVERY_BATCH_SIZE:10}
   ingestion:
     base-url: ${INGESTION_SERVICE_URL:}
     secret: ${INGESTION_SERVICE_SECRET:}

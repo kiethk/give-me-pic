@@ -6,6 +6,7 @@ import com.givemepic.backend.media.dto.MediaBlockResponse;
 import com.givemepic.backend.media.dto.MediaResponse;
 import com.givemepic.backend.media.entity.Media;
 import com.givemepic.backend.media.entity.MediaBlock;
+import com.givemepic.backend.media.event.EmbeddingRetryRequestedEvent;
 import com.givemepic.backend.media.event.MediaUploadedEvent;
 import com.givemepic.backend.media.repository.MediaBlockRepository;
 import com.givemepic.backend.media.repository.MediaRepository;
@@ -444,16 +445,36 @@ public class MediaService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You do not have permission to process this file");
         }
 
-        media.setOcrStatus("pending");
-        media.setOcrError(null);
-        media.setOcrWarning(null);
-        media.setEmbeddingStatus("pending");
-        media.setEmbeddingError(null);
-        if (media.getSubjectId() == null) {
-            media.setClassificationStatus("pending");
+        boolean hasOcrError = "failed".equals(media.getOcrStatus())
+                || (media.getOcrWarning() != null && !media.getOcrWarning().isBlank());
+        boolean hasEmbeddingError = "failed".equals(media.getEmbeddingStatus());
+
+        if (!hasOcrError && !hasEmbeddingError) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "This file does not have a processing error to retry");
         }
-        mediaRepository.save(media);
-        eventPublisher.publishEvent(new MediaUploadedEvent(media.getId()));
+
+        if (hasOcrError) {
+            media.setOcrStatus("pending");
+            media.setOcrError(null);
+            media.setOcrWarning(null);
+            media.setOcrRetryCount(0);
+            media.setEmbeddingStatus("pending");
+            media.setEmbeddingError(null);
+            media.setEmbeddingRetryCount(0);
+            if (media.getSubjectId() == null) {
+                media.setClassificationStatus("pending");
+            }
+            mediaRepository.save(media);
+            eventPublisher.publishEvent(new MediaUploadedEvent(media.getId()));
+        } else {
+            media.setEmbeddingStatus("pending");
+            media.setEmbeddingError(null);
+            media.setEmbeddingRetryCount(0);
+            mediaRepository.save(media);
+            eventPublisher.publishEvent(new EmbeddingRetryRequestedEvent(media.getId()));
+        }
     }
 
     private Subject validateSubjectOwnership(UUID userId, UUID subjectId) {

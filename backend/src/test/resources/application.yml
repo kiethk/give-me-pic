@@ -19,6 +19,8 @@ app:
   media:
     max-file-size-bytes: 20971520
     max-document-size-bytes: 26214400
+    recovery:
+      enabled: false
   ingestion:
     base-url: ""
     secret: ""

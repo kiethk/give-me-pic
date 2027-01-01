@@ -5,6 +5,7 @@ import com.givemepic.backend.media.entity.MediaBlock;
 import com.givemepic.backend.media.entity.OcrResult;
 import com.givemepic.backend.media.repository.DocumentChunkRepository;
 import com.givemepic.backend.media.repository.MediaBlockRepository;
+import com.givemepic.backend.media.repository.MediaRepository;
 import com.givemepic.backend.media.repository.OcrResultRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,6 +37,9 @@ class ChunkCreationServiceTests {
 
     @Mock
     private DocumentChunkRepository documentChunkRepository;
+
+    @Mock
+    private MediaRepository mediaRepository;
 
     @Mock
     private ApplicationEventPublisher eventPublisher;
@@ -192,5 +196,24 @@ class ChunkCreationServiceTests {
         assertTrue(saved.get(1).getContent().startsWith("Alpha sentence."));
         assertTrue(saved.get(1).getContent().contains("Beta sentence."));
         assertTrue(saved.get(1).getContent().length() <= 1200);
+    }
+
+    @Test
+    void marksEmbeddingCompletedWhenOcrProducesNoChunkableText() {
+        UUID mediaId = UUID.randomUUID();
+        UUID ocrResultId = UUID.randomUUID();
+        when(ocrResultRepository.findById(ocrResultId)).thenReturn(Optional.of(OcrResult.builder()
+                .id(ocrResultId)
+                .mediaId(mediaId)
+                .rawText("   ")
+                .ocrEngine("hybrid-yolo-v1")
+                .build()));
+        when(mediaBlockRepository.findByMediaIdOrderByPageNumberAscBlockIndexAsc(mediaId))
+                .thenReturn(List.of());
+
+        chunkCreationService.createChunks(mediaId, ocrResultId);
+
+        verify(documentChunkRepository, never()).saveAll(anyList());
+        verify(mediaRepository).markEmbeddingCompleted(mediaId);
     }
 }
