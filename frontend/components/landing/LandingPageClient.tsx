@@ -18,7 +18,6 @@ import {
     FileStack,
     Globe,
     GraduationCap,
-    QrCode,
     ScanSearch,
     ShieldCheck,
     Sigma,
@@ -813,7 +812,7 @@ export function LandingPageClient({ isAuthenticated }: LandingPageClientProps) {
 
                                 <div className="mt-8">
                                     <Link
-                                        href={isAuthenticated ? "/dashboard/profile" : "/register"}
+                                        href={isAuthenticated ? "/dashboard/billing" : "/register"}
                                         className="flex min-h-[44px] w-full items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-white transition-colors duration-150 hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                                     >
                                         {isAuthenticated
@@ -823,15 +822,6 @@ export function LandingPageClient({ isAuthenticated }: LandingPageClientProps) {
                                 </div>
                             </SpotlightCard>
                         </div>
-
-                        <p className="mx-auto mt-6 flex max-w-2xl items-center justify-center gap-2 text-center text-xs leading-relaxed text-ink-secondary sm:text-[13px]">
-                            <QrCode
-                                className="h-4 w-4 shrink-0 text-primary"
-                                strokeWidth={1.75}
-                                aria-hidden="true"
-                            />
-                            <span>{copy.pricing.paymentNote}</span>
-                        </p>
                     </div>
                 </section>
 

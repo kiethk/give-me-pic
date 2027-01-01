@@ -124,7 +124,6 @@ export interface LandingCopy {
         yearlyLabel: string;
         perMonthSuffix: string;
         perYearSuffix: string;
-        paymentNote: string;
         free: {
             name: string;
             badge: string;
@@ -302,7 +301,6 @@ export const LANDING_COPY: Record<LandingLocale, LandingCopy> = {
             yearlyLabel: "Hàng năm — tiết kiệm 2 tháng",
             perMonthSuffix: "/ tháng",
             perYearSuffix: "/ năm",
-            paymentNote: "Chuyển khoản VietQR kích hoạt tức thì, không tự động gia hạn ẩn.",
             free: {
                 name: "Free",
                 badge: "Miễn phí",
@@ -359,7 +357,7 @@ export const LANDING_COPY: Record<LandingLocale, LandingCopy> = {
             {
                 question: "Thanh toán gói Pro hoạt động ra sao?",
                 answer:
-                    "Bạn quét mã chuyển khoản VietQR ngay trong trang Hồ sơ. Hạn mức Pro mở khóa sau vài giây và không tự trừ tiền chu kỳ sau.",
+                    "Bạn quét mã QR chuyển khoản ngay trong trang Gói & Thanh toán. Hạn mức Pro mở khóa sau vài giây và không tự trừ tiền chu kỳ sau.",
             },
         ],
         finalCta: {
@@ -510,7 +508,6 @@ export const LANDING_COPY: Record<LandingLocale, LandingCopy> = {
             yearlyLabel: "Yearly — save 2 months",
             perMonthSuffix: "/ month",
             perYearSuffix: "/ year",
-            paymentNote: "Instant VietQR transfer with no silent auto-renewal.",
             free: {
                 name: "Free",
                 badge: "Starter",
@@ -567,7 +564,7 @@ export const LANDING_COPY: Record<LandingLocale, LandingCopy> = {
             {
                 question: "How does Pro billing work?",
                 answer:
-                    "Scan a VietQR code right in your Profile page. Pro limits activate in seconds with no automatic recurring charge.",
+                    "Scan a QR code right in the Plans & Billing page. Pro limits activate in seconds with no automatic recurring charge.",
             },
         ],
         finalCta: {

@@ -725,9 +725,7 @@ export default function ProfilePage() {
                                 type="button"
                                 variant="primary"
                                 size="sm"
-                                onClick={() =>
-                                    window.dispatchEvent(new CustomEvent("open-upgrade-modal"))
-                                }
+                                onClick={() => router.push("/dashboard/billing")}
                             >
                                 <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                                 {billingSummary?.tier === "pro"
