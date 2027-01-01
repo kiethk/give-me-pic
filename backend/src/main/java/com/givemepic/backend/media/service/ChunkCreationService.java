@@ -31,6 +31,51 @@ public class ChunkCreationService {
     private final DocumentChunkRepository documentChunkRepository;
     private final ApplicationEventPublisher eventPublisher;
 
+    public record RawBlockInput(String blockType, Integer pageNumber, String contentMarkdown) {
+    }
+
+    public record ChunkPiece(String content, Integer pageNumber, String blockType) {
+    }
+
+    /**
+     * Stateless helper reusing production block-chunking rules (atomic equation/table/figure blocks
+     * up to 2400 chars, text up to 1200 chars with 150-char same-page overlap) for Dev RAG Lab.
+     */
+    public List<ChunkPiece> chunkRawBlocks(List<RawBlockInput> rawBlocks) {
+        if (rawBlocks == null || rawBlocks.isEmpty()) {
+            return List.of();
+        }
+        List<MediaBlock> synthetic = new ArrayList<>(rawBlocks.size());
+        for (int i = 0; i < rawBlocks.size(); i++) {
+            RawBlockInput in = rawBlocks.get(i);
+            synthetic.add(MediaBlock.builder()
+                    .id(UUID.randomUUID())
+                    .blockType(in.blockType())
+                    .pageNumber(in.pageNumber() != null ? in.pageNumber() : 1)
+                    .blockIndex(i)
+                    .contentMarkdown(in.contentMarkdown())
+                    .build());
+        }
+        List<DocumentChunk> chunks = buildChunksFromBlocks(UUID.randomUUID(), UUID.randomUUID(), synthetic);
+        return chunks.stream()
+                .map(c -> new ChunkPiece(c.getContent(), c.getPageNumber(), "block"))
+                .toList();
+    }
+
+    public List<ChunkPiece> chunkPlainText(String rawText) {
+        if (rawText == null || rawText.isBlank()) {
+            return List.of();
+        }
+        List<String> pieces = split(rawText, DEFAULT_CHUNK_MAX_CHARS);
+        List<ChunkPiece> out = new ArrayList<>(pieces.size());
+        for (String piece : pieces) {
+            if (!piece.isBlank()) {
+                out.add(new ChunkPiece(piece, 1, "text"));
+            }
+        }
+        return out;
+    }
+
     @Transactional
     public void createChunks(UUID mediaId, UUID ocrResultId) {
         OcrResult ocrResult = ocrResultRepository.findById(ocrResultId).orElse(null);

@@ -5,6 +5,8 @@ import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -26,12 +28,17 @@ import java.util.List;
 public class SecurityConfig {
 
     private final JwtAuthFilter jwtAuthFilter;
+    private final Environment environment;
 
     @Value("${app.frontend-origin:http://localhost:3000}")
     private String frontendOrigin;
 
-    public SecurityConfig(JwtAuthFilter jwtAuthFilter) {
+    @Value("${app.dev-rag-lab.enabled:false}")
+    private boolean devRagLabEnabled;
+
+    public SecurityConfig(JwtAuthFilter jwtAuthFilter, Environment environment) {
         this.jwtAuthFilter = jwtAuthFilter;
+        this.environment = environment;
     }
 
     @Bean
@@ -47,8 +54,8 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(exception -> exception
                         .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
-                .authorizeHttpRequests(auth -> auth
-                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
+                .authorizeHttpRequests(auth -> {
+                        auth.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers(
                                 "/api/auth/register",
                                 "/api/auth/login",
@@ -63,9 +70,13 @@ public class SecurityConfig {
                                 "/actuator/health/readiness",
                                 "/api/billing/webhook/payos",
                                 "/error"
-                        ).permitAll()
-                        .requestMatchers(HttpMethod.DELETE, "/api/auth/account").authenticated()
-                        .anyRequest().authenticated())
+                        ).permitAll();
+                        if (devRagLabEnabled && environment.acceptsProfiles(Profiles.of("dev & !prod & !production"))) {
+                            auth.requestMatchers("/api/dev/rag/**").permitAll();
+                        }
+                        auth.requestMatchers(HttpMethod.DELETE, "/api/auth/account").authenticated()
+                        .anyRequest().authenticated();
+                })
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

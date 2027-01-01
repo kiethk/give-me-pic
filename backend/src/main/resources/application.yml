@@ -49,6 +49,8 @@ app:
     cancel-url: ${PAYOS_CANCEL_URL:http://localhost:3000/dashboard/profile?payment=cancelled}
   mail:
     from-name: ${MAIL_FROM_NAME:Give Me Pic}
+  dev-rag-lab:
+    enabled: ${DEV_RAG_LAB_ENABLED:false}
 
 spring:
   servlet:
