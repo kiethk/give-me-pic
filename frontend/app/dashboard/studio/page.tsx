@@ -7,12 +7,16 @@ import {
     AlertCircle,
     ArrowRight,
     BookOpen,
+    ChevronDown,
     Folder,
     FolderOpen,
     GraduationCap,
     HelpCircle,
+    Inbox,
     Layers,
     Loader2,
+    MoreVertical,
+    Pencil,
     Plus,
     Trash2,
 } from "lucide-react";
@@ -27,6 +31,9 @@ import {
     StudioOverview,
     StudyGuideSummary,
     Subject,
+    updateFlashcardDeck,
+    updateQuiz,
+    updateStudyGuide,
 } from "@/lib/api-client";
 import { useI18n } from "@/components/I18nProvider";
 import { BottomSheet } from "@/components/BottomSheet";
@@ -202,6 +209,24 @@ export default function StudyStudioPage() {
     const [showGenerateModal, setShowGenerateModal] = useState(false);
     const [showMobileFilterSheet, setShowMobileFilterSheet] = useState(false);
     const [deletingId, setDeletingId] = useState<string | null>(null);
+    const [actionTarget, setActionTarget] = useState<{
+        type: StudioArtifactType;
+        id: string;
+        title: string;
+    } | null>(null);
+    const [renameTarget, setRenameTarget] = useState<{
+        type: StudioArtifactType;
+        id: string;
+        title: string;
+    } | null>(null);
+    const [renameDraft, setRenameDraft] = useState("");
+    const [renameError, setRenameError] = useState("");
+    const [isRenaming, setIsRenaming] = useState(false);
+    const [deleteTarget, setDeleteTarget] = useState<{
+        type: StudioArtifactType;
+        id: string;
+        title: string;
+    } | null>(null);
 
     const prevGeneratingCountRef = useRef<number>(0);
 
@@ -356,8 +381,45 @@ export default function StudyStudioPage() {
         return t("studio.unassigned");
     }
 
-    async function handleDelete(type: StudioArtifactType, id: string, title: string) {
-        if (!confirm(tRef.current("studio.deleteItemConfirm", { title }))) return;
+    function closeRenameSheet() {
+        if (isRenaming) return;
+        setRenameTarget(null);
+        setRenameDraft("");
+        setRenameError("");
+    }
+
+    async function handleRenameSubmit(e: React.FormEvent<HTMLFormElement>) {
+        e.preventDefault();
+        if (!renameTarget || isRenaming) return;
+        const trimmed = renameDraft.trim();
+        if (!trimmed) return;
+        if (trimmed === renameTarget.title) {
+            closeRenameSheet();
+            return;
+        }
+        setIsRenaming(true);
+        setRenameError("");
+        try {
+            if (renameTarget.type === "guide") {
+                await updateStudyGuide(renameTarget.id, { title: trimmed });
+            } else if (renameTarget.type === "deck") {
+                await updateFlashcardDeck(renameTarget.id, { title: trimmed });
+            } else {
+                await updateQuiz(renameTarget.id, { title: trimmed });
+            }
+            const refreshed = await getStudioOverview();
+            setOverview(refreshed);
+            setRenameTarget(null);
+            setRenameDraft("");
+            setRenameError("");
+        } catch (err) {
+            setRenameError(err instanceof Error ? err.message : t("studio.renameFailed"));
+        } finally {
+            setIsRenaming(false);
+        }
+    }
+
+    async function executeDelete(type: StudioArtifactType, id: string) {
         setDeletingId(id);
         setError("");
         try {
@@ -370,11 +432,18 @@ export default function StudyStudioPage() {
             }
             const refreshed = await getStudioOverview();
             setOverview(refreshed);
+            setDeleteTarget(null);
         } catch (err) {
-            setError(err instanceof Error ? err.message : tRef.current("studio.deleteFailed"));
+            setError(err instanceof Error ? err.message : t("studio.deleteFailed"));
+            setDeleteTarget(null);
         } finally {
             setDeletingId(null);
         }
+    }
+
+    async function handleDelete(type: StudioArtifactType, id: string, title: string) {
+        if (!confirm(t("studio.deleteItemConfirm", { title }))) return;
+        await executeDelete(type, id);
     }
 
     function handleGenerated(type: StudioArtifactType) {
@@ -407,9 +476,40 @@ export default function StudyStudioPage() {
         <>
             {sidebarSlotEl && createPortal(sidebarTree, sidebarSlotEl)}
 
-            <div className="mx-auto w-full min-w-0 max-w-5xl px-4 py-6 md:px-8 md:py-8 space-y-6">
-                {/* Header */}
-                <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="mx-auto w-full min-w-0 max-w-5xl px-4 py-4 md:px-8 md:py-8 space-y-4 md:space-y-6">
+                {/* Mobile Top Action Bar (subject filter + Generate) */}
+                <div className="flex md:hidden items-center gap-2.5">
+                    <button
+                        type="button"
+                        onClick={() => setShowMobileFilterSheet(true)}
+                        aria-label={t("studio.filterBySubject")}
+                        className="inline-flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-border bg-surface px-3 text-left text-sm font-medium text-ink transition-colors active:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
+                    >
+                        {selectedFilter === "unassigned" ? (
+                            <Inbox className="h-4 w-4 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />
+                        ) : (
+                            <FolderOpen className="h-4 w-4 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />
+                        )}
+                        <span className="min-w-0 flex-1 truncate">{activeFilterLabel}</span>
+                        <ChevronDown className="h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                    </button>
+
+                    <div className="shrink-0">
+                        <Button
+                            type="button"
+                            variant="primary"
+                            size="sm"
+                            onClick={() => setShowGenerateModal(true)}
+                            className="h-10 px-3.5"
+                        >
+                            <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                            {t("studio.generateButton")}
+                        </Button>
+                    </div>
+                </div>
+
+                {/* Desktop Header */}
+                <div className="hidden md:flex flex-wrap items-start justify-between gap-4">
                     <div className="min-w-0">
                         <h1 className="text-2xl font-bold tracking-tight text-ink">{t("studio.title")}</h1>
                         <p className="mt-1 text-sm text-ink-secondary">
@@ -419,29 +519,18 @@ export default function StudyStudioPage() {
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                         {isSidebarCollapsed && (
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={expandSidebar}
-                                className="hidden md:inline-flex"
-                            >
-                                <Folder className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                                {t("studio.showSubjects")}
-                            </Button>
+                            <div className="hidden md:block">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={expandSidebar}
+                                >
+                                    <Folder className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                                    {t("studio.showSubjects")}
+                                </Button>
+                            </div>
                         )}
-
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setShowMobileFilterSheet(true)}
-                            aria-label={t("studio.filterBySubject")}
-                            className="md:hidden"
-                        >
-                            <Folder className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                            <span className="max-w-[140px] truncate">{activeFilterLabel}</span>
-                        </Button>
 
                         <Button
                             type="button"
@@ -467,26 +556,33 @@ export default function StudyStudioPage() {
 
                 {/* Today's Review Banner */}
                 {dueCountForFilter > 0 && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary-soft/50 px-4 py-3.5">
-                        <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-3 rounded-2xl md:rounded-xl border border-primary/25 bg-primary-soft/50 px-3.5 py-3 md:px-4 md:py-3.5">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
                             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary text-white">
                                 <GraduationCap className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                             </div>
                             <div className="min-w-0">
-                                <p className="text-sm font-semibold text-ink">
+                                <p className="md:hidden text-sm font-semibold text-ink">
+                                    {t("studio.todayReviewTitle")}
+                                </p>
+                                <p className="md:hidden text-xs text-ink-secondary font-mono tabular-nums">
+                                    {t("studio.dueCount", { count: dueCountForFilter })}
+                                </p>
+                                <p className="hidden md:block text-sm font-semibold text-ink">
                                     {t("studio.todayReviewCount", { count: dueCountForFilter })}
                                 </p>
-                                <p className="mt-0.5 text-xs text-ink-secondary">
+                                <p className="hidden md:block mt-0.5 text-xs text-ink-secondary">
                                     {t("studio.todayReviewHint")}
                                 </p>
                             </div>
                         </div>
                         <Link
                             href={reviewHref}
-                            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-medium text-white transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3.5 md:px-4 text-xs md:text-sm font-medium text-white transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                         >
-                            <span>{t("studio.reviewToday")}</span>
-                            <ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                            <span className="md:hidden">{t("studio.startReview")}</span>
+                            <span className="hidden md:inline">{t("studio.reviewToday")}</span>
+                            <ArrowRight className="hidden md:block h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                         </Link>
                     </div>
                 )}
@@ -495,7 +591,7 @@ export default function StudyStudioPage() {
                 <div
                     role="tablist"
                     aria-label={t("studio.tabsAria")}
-                    className="flex items-center gap-1 sm:gap-2 border-b border-border pb-3 overflow-x-auto"
+                    className="grid grid-cols-3 gap-1 rounded-xl bg-surface-subtle p-1 md:flex md:items-center md:gap-2 md:rounded-none md:bg-transparent md:p-0 md:border-b md:border-border md:pb-3"
                 >
                     {[
                         {
@@ -525,19 +621,19 @@ export default function StudyStudioPage() {
                                 role="tab"
                                 aria-selected={selected}
                                 onClick={() => setActiveTab(key)}
-                                className={`inline-flex h-9 shrink-0 items-center gap-1.5 sm:gap-2 rounded-lg px-2.5 sm:px-3.5 text-xs sm:text-sm font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
+                                className={`inline-flex min-w-0 h-9 items-center justify-center md:justify-start gap-1 md:gap-2 rounded-lg px-1 md:px-3.5 text-[11.5px] sm:text-xs md:text-sm font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
                                     selected
-                                        ? "bg-primary-soft font-semibold text-primary"
+                                        ? "bg-surface text-primary font-semibold shadow-xs md:bg-primary-soft md:shadow-none"
                                         : "text-ink-secondary hover:bg-surface-hover hover:text-ink"
                                 }`}
                             >
-                                <Icon className="hidden sm:block h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                                <span>{label}</span>
+                                <Icon className="hidden md:block h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                <span className="truncate">{label}</span>
                                 <span
-                                    className={`rounded-full px-1.5 py-0.5 font-mono text-[11px] tabular-nums ${
+                                    className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10.5px] md:text-[11px] tabular-nums ${
                                         selected
-                                            ? "bg-surface text-primary"
-                                            : "bg-surface-subtle text-ink-muted"
+                                            ? "bg-primary-soft text-primary md:bg-surface"
+                                            : "bg-transparent text-ink-muted md:bg-surface-subtle"
                                     }`}
                                 >
                                     {count}
@@ -568,73 +664,138 @@ export default function StudyStudioPage() {
                             <Card
                                 key={guide.id}
                                 data-testid="studio-artifact-card"
-                                className="min-w-0 flex flex-col justify-between gap-4 p-5 transition-colors hover:border-border-strong"
+                                className="min-w-0 overflow-hidden transition-colors hover:border-border-strong"
                             >
-                                <div className="space-y-2.5">
-                                    <div className="flex items-start justify-between gap-3">
-                                        <div className="min-w-0 flex-1">
-                                            {guide.status === "ready" ? (
-                                                <Link
-                                                    href={`/dashboard/studio/guides/${guide.id}`}
-                                                    className="block truncate text-[15px] font-semibold text-ink hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 rounded"
-                                                >
-                                                    {guide.title}
-                                                </Link>
-                                            ) : (
-                                                <p className="truncate text-[15px] font-semibold text-ink">
-                                                    {guide.title}
-                                                </p>
-                                            )}
-                                        </div>
-                                        <StatusPill status={guide.status} />
-                                    </div>
-
-                                    <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-                                        <Badge variant="neutral">
-                                            {getSubjectBadgeText(guide.subjectId)}
-                                        </Badge>
-                                        <span className="font-mono tabular-nums">
-                                            {formatCompactDate(guide.updatedAt || guide.createdAt || "", bcp47)}
-                                        </span>
-                                    </div>
-
-                                    {guide.status === "failed" && (
-                                        <p className="text-xs text-danger-ink">
-                                            {guide.errorMessage || t("studio.generationFailedDeleteRetry")}
-                                        </p>
-                                    )}
-                                </div>
-
-                                <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+                                {/* Mobile 3-row card layout */}
+                                <div className="flex md:hidden items-stretch">
                                     {guide.status === "ready" ? (
                                         <Link
                                             href={`/dashboard/studio/guides/${guide.id}`}
-                                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                                            className="flex-1 min-w-0 p-3.5 text-left active:bg-surface-hover transition-colors"
                                         >
-                                            {t("studio.openGuide")}
-                                            <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                            <p className="truncate text-xs font-medium text-ink-muted">
+                                                {getSubjectBadgeText(guide.subjectId)}
+                                            </p>
+                                            <p className="mt-0.5 line-clamp-2 text-[15px] font-semibold leading-snug text-ink">
+                                                {guide.title}
+                                            </p>
+                                            <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-ink-muted">
+                                                <span className="font-mono tabular-nums">
+                                                    {formatCompactDate(guide.updatedAt || guide.createdAt || "", bcp47)}
+                                                </span>
+                                            </div>
                                         </Link>
                                     ) : (
-                                        <span className="text-xs text-ink-muted">
-                                            {guide.status === "generating"
-                                                ? t("studio.preparingGuide")
-                                                : t("studio.unavailable")}
-                                        </span>
+                                        <div className="flex-1 min-w-0 p-3.5 text-left">
+                                            <p className="truncate text-xs font-medium text-ink-muted">
+                                                {getSubjectBadgeText(guide.subjectId)}
+                                            </p>
+                                            <p className="mt-0.5 line-clamp-2 text-[15px] font-semibold leading-snug text-ink">
+                                                {guide.title}
+                                            </p>
+                                            {guide.status === "failed" && (
+                                                <p className="mt-1 line-clamp-2 text-xs text-danger-ink">
+                                                    {guide.errorMessage || t("studio.generationFailedDeleteRetry")}
+                                                </p>
+                                            )}
+                                            <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-ink-muted">
+                                                <StatusPill status={guide.status} />
+                                                <span className="font-mono tabular-nums">
+                                                    {formatCompactDate(guide.updatedAt || guide.createdAt || "", bcp47)}
+                                                </span>
+                                            </div>
+                                        </div>
                                     )}
 
-                                    <Button
+                                    <button
                                         type="button"
-                                        variant="ghost"
-                                        size="sm"
                                         disabled={guide.status === "generating" || deletingId === guide.id}
-                                        loading={deletingId === guide.id}
-                                        aria-label={t("studio.deleteItemAria", { title: guide.title })}
-                                        onClick={() => handleDelete("guide", guide.id, guide.title)}
-                                        className="text-ink-muted hover:text-danger"
+                                        aria-label={t("studio.moreActionsAria")}
+                                        onClick={() =>
+                                            setActionTarget({
+                                                type: "guide",
+                                                id: guide.id,
+                                                title: guide.title,
+                                            })
+                                        }
+                                        className="flex w-11 shrink-0 items-center justify-center border-l border-border text-ink-muted transition-colors active:bg-surface-hover hover:text-ink disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                                     >
-                                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                                        {t("studio.deleteArtifact")}
-                                    </Button>
+                                        {deletingId === guide.id ? (
+                                            <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+                                        ) : (
+                                            <MoreVertical className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                                        )}
+                                    </button>
+                                </div>
+
+                                {/* Desktop card layout (unchanged) */}
+                                <div className="hidden md:flex md:h-full md:flex-col md:justify-between md:gap-4 md:p-5">
+                                    <div className="space-y-2.5">
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="min-w-0 flex-1">
+                                                {guide.status === "ready" ? (
+                                                    <Link
+                                                        href={`/dashboard/studio/guides/${guide.id}`}
+                                                        className="block truncate text-[15px] font-semibold text-ink hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 rounded"
+                                                    >
+                                                        {guide.title}
+                                                    </Link>
+                                                ) : (
+                                                    <p className="truncate text-[15px] font-semibold text-ink">
+                                                        {guide.title}
+                                                    </p>
+                                                )}
+                                            </div>
+                                            <StatusPill status={guide.status} />
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                                            <Badge variant="neutral">
+                                                {getSubjectBadgeText(guide.subjectId)}
+                                            </Badge>
+                                            <span className="font-mono tabular-nums">
+                                                {formatCompactDate(guide.updatedAt || guide.createdAt || "", bcp47)}
+                                            </span>
+                                        </div>
+
+                                        {guide.status === "failed" && (
+                                            <p className="text-xs text-danger-ink">
+                                                {guide.errorMessage || t("studio.generationFailedDeleteRetry")}
+                                            </p>
+                                        )}
+                                    </div>
+
+                                    <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+                                        {guide.status === "ready" ? (
+                                            <Link
+                                                href={`/dashboard/studio/guides/${guide.id}`}
+                                                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                                            >
+                                                {t("studio.openGuide")}
+                                                <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                            </Link>
+                                        ) : (
+                                            <span className="text-xs text-ink-muted">
+                                                {guide.status === "generating"
+                                                    ? t("studio.preparingGuide")
+                                                    : t("studio.unavailable")}
+                                            </span>
+                                        )}
+
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            disabled={guide.status === "generating" || deletingId === guide.id}
+                                            loading={deletingId === guide.id}
+                                            aria-label={t("studio.deleteItemAria", { title: guide.title })}
+                                            onClick={() => handleDelete("guide", guide.id, guide.title)}
+                                            className="text-ink-muted hover:text-danger"
+                                        >
+                                            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                            {t("studio.deleteArtifact")}
+                                        </Button>
+                                    </div>
                                 </div>
                             </Card>
                         )}
@@ -649,80 +810,155 @@ export default function StudyStudioPage() {
                             <Card
                                 key={deck.id}
                                 data-testid="studio-artifact-card"
-                                className="min-w-0 flex flex-col justify-between gap-4 p-5 transition-colors hover:border-border-strong"
+                                className="min-w-0 overflow-hidden transition-colors hover:border-border-strong"
                             >
-                                <div className="space-y-2.5">
-                                    <div className="flex items-start justify-between gap-3">
-                                        <div className="min-w-0 flex-1">
-                                            {deck.status === "ready" ? (
-                                                <Link
-                                                    href={`/dashboard/studio/decks/${deck.id}`}
-                                                    className="block truncate text-[15px] font-semibold text-ink hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 rounded"
-                                                >
-                                                    {deck.title}
-                                                </Link>
-                                            ) : (
-                                                <p className="truncate text-[15px] font-semibold text-ink">
-                                                    {deck.title}
-                                                </p>
-                                            )}
-                                        </div>
-                                        <StatusPill status={deck.status} />
-                                    </div>
-
-                                    <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-                                        <Badge variant="neutral">
-                                            {getSubjectBadgeText(deck.subjectId)}
-                                        </Badge>
-                                        {deck.status === "ready" && (
-                                            <span className="font-mono tabular-nums">
-                                                {t("flashcards.cardCount", { count: deck.cardCount })}
-                                            </span>
-                                        )}
-                                        {deck.status === "ready" && deck.dueCount > 0 && (
-                                            <Badge variant="primary" className="font-mono tabular-nums">
-                                                {t("studio.dueBadge", { count: deck.dueCount })}
-                                            </Badge>
-                                        )}
-                                    </div>
-
-                                    {deck.status === "failed" && (
-                                        <p className="text-xs text-danger-ink">
-                                            {deck.errorMessage || t("studio.generationFailedDeleteRetry")}
-                                        </p>
-                                    )}
-                                </div>
-
-                                <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+                                {/* Mobile 3-row card layout */}
+                                <div className="flex md:hidden items-stretch">
                                     {deck.status === "ready" ? (
                                         <Link
                                             href={`/dashboard/studio/decks/${deck.id}`}
-                                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                                            className="flex-1 min-w-0 p-3.5 text-left active:bg-surface-hover transition-colors"
                                         >
-                                            {t("studio.openDeck")}
-                                            <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                            <p className="truncate text-xs font-medium text-ink-muted">
+                                                {getSubjectBadgeText(deck.subjectId)}
+                                            </p>
+                                            <p className="mt-0.5 line-clamp-2 text-[15px] font-semibold leading-snug text-ink">
+                                                {deck.title}
+                                            </p>
+                                            <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-ink-muted">
+                                                <div className="flex items-center gap-2 min-w-0">
+                                                    <span className="font-mono tabular-nums truncate">
+                                                        {t("flashcards.cardCount", { count: deck.cardCount })}
+                                                    </span>
+                                                    {deck.dueCount > 0 && (
+                                                        <Badge variant="primary" className="shrink-0 font-mono tabular-nums">
+                                                            {t("studio.dueBadge", { count: deck.dueCount })}
+                                                        </Badge>
+                                                    )}
+                                                </div>
+                                                <span className="shrink-0 font-mono tabular-nums">
+                                                    {formatCompactDate(deck.updatedAt || deck.createdAt || "", bcp47)}
+                                                </span>
+                                            </div>
                                         </Link>
                                     ) : (
-                                        <span className="text-xs text-ink-muted">
-                                            {deck.status === "generating"
-                                                ? t("studio.preparingCards")
-                                                : t("studio.unavailable")}
-                                        </span>
+                                        <div className="flex-1 min-w-0 p-3.5 text-left">
+                                            <p className="truncate text-xs font-medium text-ink-muted">
+                                                {getSubjectBadgeText(deck.subjectId)}
+                                            </p>
+                                            <p className="mt-0.5 line-clamp-2 text-[15px] font-semibold leading-snug text-ink">
+                                                {deck.title}
+                                            </p>
+                                            {deck.status === "failed" && (
+                                                <p className="mt-1 line-clamp-2 text-xs text-danger-ink">
+                                                    {deck.errorMessage || t("studio.generationFailedDeleteRetry")}
+                                                </p>
+                                            )}
+                                            <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-ink-muted">
+                                                <StatusPill status={deck.status} />
+                                                <span className="font-mono tabular-nums">
+                                                    {formatCompactDate(deck.updatedAt || deck.createdAt || "", bcp47)}
+                                                </span>
+                                            </div>
+                                        </div>
                                     )}
 
-                                    <Button
+                                    <button
                                         type="button"
-                                        variant="ghost"
-                                        size="sm"
                                         disabled={deck.status === "generating" || deletingId === deck.id}
-                                        loading={deletingId === deck.id}
-                                        aria-label={t("studio.deleteItemAria", { title: deck.title })}
-                                        onClick={() => handleDelete("deck", deck.id, deck.title)}
-                                        className="text-ink-muted hover:text-danger"
+                                        aria-label={t("studio.moreActionsAria")}
+                                        onClick={() =>
+                                            setActionTarget({
+                                                type: "deck",
+                                                id: deck.id,
+                                                title: deck.title,
+                                            })
+                                        }
+                                        className="flex w-11 shrink-0 items-center justify-center border-l border-border text-ink-muted transition-colors active:bg-surface-hover hover:text-ink disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                                     >
-                                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                                        {t("studio.deleteArtifact")}
-                                    </Button>
+                                        {deletingId === deck.id ? (
+                                            <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+                                        ) : (
+                                            <MoreVertical className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                                        )}
+                                    </button>
+                                </div>
+
+                                {/* Desktop card layout (unchanged) */}
+                                <div className="hidden md:flex md:h-full md:flex-col md:justify-between md:gap-4 md:p-5">
+                                    <div className="space-y-2.5">
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="min-w-0 flex-1">
+                                                {deck.status === "ready" ? (
+                                                    <Link
+                                                        href={`/dashboard/studio/decks/${deck.id}`}
+                                                        className="block truncate text-[15px] font-semibold text-ink hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 rounded"
+                                                    >
+                                                        {deck.title}
+                                                    </Link>
+                                                ) : (
+                                                    <p className="truncate text-[15px] font-semibold text-ink">
+                                                        {deck.title}
+                                                    </p>
+                                                )}
+                                            </div>
+                                            <StatusPill status={deck.status} />
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                                            <Badge variant="neutral">
+                                                {getSubjectBadgeText(deck.subjectId)}
+                                            </Badge>
+                                            {deck.status === "ready" && (
+                                                <span className="font-mono tabular-nums">
+                                                    {t("flashcards.cardCount", { count: deck.cardCount })}
+                                                </span>
+                                            )}
+                                            {deck.status === "ready" && deck.dueCount > 0 && (
+                                                <Badge variant="primary" className="font-mono tabular-nums">
+                                                    {t("studio.dueBadge", { count: deck.dueCount })}
+                                                </Badge>
+                                            )}
+                                        </div>
+
+                                        {deck.status === "failed" && (
+                                            <p className="text-xs text-danger-ink">
+                                                {deck.errorMessage || t("studio.generationFailedDeleteRetry")}
+                                            </p>
+                                        )}
+                                    </div>
+
+                                    <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+                                        {deck.status === "ready" ? (
+                                            <Link
+                                                href={`/dashboard/studio/decks/${deck.id}`}
+                                                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                                            >
+                                                {t("studio.openDeck")}
+                                                <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                            </Link>
+                                        ) : (
+                                            <span className="text-xs text-ink-muted">
+                                                {deck.status === "generating"
+                                                    ? t("studio.preparingCards")
+                                                    : t("studio.unavailable")}
+                                            </span>
+                                        )}
+
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            disabled={deck.status === "generating" || deletingId === deck.id}
+                                            loading={deletingId === deck.id}
+                                            aria-label={t("studio.deleteItemAria", { title: deck.title })}
+                                            onClick={() => handleDelete("deck", deck.id, deck.title)}
+                                            className="text-ink-muted hover:text-danger"
+                                        >
+                                            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                            {t("studio.deleteArtifact")}
+                                        </Button>
+                                    </div>
                                 </div>
                             </Card>
                         )}
@@ -733,92 +969,177 @@ export default function StudyStudioPage() {
                         emptyTitle={t("studio.emptyQuizzesTitle")}
                         emptyDescription={t("studio.emptyQuizzesBody")}
                         onGenerate={() => setShowGenerateModal(true)}
-                        renderCard={(quiz) => (
+                        renderCard={(quiz) => {
+                            const quizScoreVariant =
+                                quiz.lastScore !== null && quiz.lastTotal !== null && quiz.lastTotal > 0
+                                    ? quiz.lastScore / quiz.lastTotal >= 0.8
+                                        ? "success"
+                                        : quiz.lastScore / quiz.lastTotal >= 0.5
+                                          ? "warning"
+                                          : "danger"
+                                    : "neutral";
+                            return (
                             <Card
                                 key={quiz.id}
                                 data-testid="studio-artifact-card"
-                                className="min-w-0 flex flex-col justify-between gap-4 p-5 transition-colors hover:border-border-strong"
+                                className="min-w-0 overflow-hidden transition-colors hover:border-border-strong"
                             >
-                                <div className="space-y-2.5">
-                                    <div className="flex items-start justify-between gap-3">
-                                        <div className="min-w-0 flex-1">
-                                            {quiz.status === "ready" ? (
-                                                <Link
-                                                    href={`/dashboard/studio/quizzes/${quiz.id}`}
-                                                    className="block truncate text-[15px] font-semibold text-ink hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 rounded"
-                                                >
-                                                    {quiz.title}
-                                                </Link>
-                                            ) : (
-                                                <p className="truncate text-[15px] font-semibold text-ink">
-                                                    {quiz.title}
-                                                </p>
-                                            )}
-                                        </div>
-                                        <StatusPill status={quiz.status} />
-                                    </div>
-
-                                    <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-                                        <Badge variant="neutral">
-                                            {getSubjectBadgeText(quiz.subjectId)}
-                                        </Badge>
-                                        {quiz.status === "ready" && (
-                                            <span className="font-mono tabular-nums">
-                                                {t("quiz.questionCount", { count: quiz.questionCount })}
-                                            </span>
-                                        )}
-                                        {quiz.status === "ready" &&
-                                            quiz.lastScore !== null &&
-                                            quiz.lastTotal !== null && (
-                                                <Badge variant="neutral" className="font-mono tabular-nums">
-                                                    {t("studio.lastScore", {
-                                                        score: quiz.lastScore,
-                                                        total: quiz.lastTotal,
-                                                    })}
-                                                </Badge>
-                                            )}
-                                    </div>
-
-                                    {quiz.status === "failed" && (
-                                        <p className="text-xs text-danger-ink">
-                                            {quiz.errorMessage || t("studio.generationFailedDeleteRetry")}
-                                        </p>
-                                    )}
-                                </div>
-
-                                <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+                                {/* Mobile 3-row card layout */}
+                                <div className="flex md:hidden items-stretch">
                                     {quiz.status === "ready" ? (
                                         <Link
                                             href={`/dashboard/studio/quizzes/${quiz.id}`}
-                                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                                            className="flex-1 min-w-0 p-3.5 text-left active:bg-surface-hover transition-colors"
                                         >
-                                            {t("studio.practiceQuiz")}
-                                            <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                            <p className="truncate text-xs font-medium text-ink-muted">
+                                                {getSubjectBadgeText(quiz.subjectId)}
+                                            </p>
+                                            <p className="mt-0.5 line-clamp-2 text-[15px] font-semibold leading-snug text-ink">
+                                                {quiz.title}
+                                            </p>
+                                            <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-ink-muted">
+                                                <div className="flex items-center gap-2 min-w-0">
+                                                    <span className="font-mono tabular-nums truncate">
+                                                        {t("quiz.questionCount", { count: quiz.questionCount })}
+                                                    </span>
+                                                    {quiz.lastScore !== null && quiz.lastTotal !== null && (
+                                                        <Badge variant={quizScoreVariant} className="shrink-0 font-mono tabular-nums">
+                                                            {`${quiz.lastScore}/${quiz.lastTotal}`}
+                                                        </Badge>
+                                                    )}
+                                                </div>
+                                                <span className="shrink-0 font-mono tabular-nums">
+                                                    {formatCompactDate(quiz.updatedAt || quiz.createdAt || "", bcp47)}
+                                                </span>
+                                            </div>
                                         </Link>
                                     ) : (
-                                        <span className="text-xs text-ink-muted">
-                                            {quiz.status === "generating"
-                                                ? t("studio.preparingQuiz")
-                                                : t("studio.unavailable")}
-                                        </span>
+                                        <div className="flex-1 min-w-0 p-3.5 text-left">
+                                            <p className="truncate text-xs font-medium text-ink-muted">
+                                                {getSubjectBadgeText(quiz.subjectId)}
+                                            </p>
+                                            <p className="mt-0.5 line-clamp-2 text-[15px] font-semibold leading-snug text-ink">
+                                                {quiz.title}
+                                            </p>
+                                            {quiz.status === "failed" && (
+                                                <p className="mt-1 line-clamp-2 text-xs text-danger-ink">
+                                                    {quiz.errorMessage || t("studio.generationFailedDeleteRetry")}
+                                                </p>
+                                            )}
+                                            <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-ink-muted">
+                                                <StatusPill status={quiz.status} />
+                                                <span className="font-mono tabular-nums">
+                                                    {formatCompactDate(quiz.updatedAt || quiz.createdAt || "", bcp47)}
+                                                </span>
+                                            </div>
+                                        </div>
                                     )}
 
-                                    <Button
+                                    <button
                                         type="button"
-                                        variant="ghost"
-                                        size="sm"
                                         disabled={quiz.status === "generating" || deletingId === quiz.id}
-                                        loading={deletingId === quiz.id}
-                                        aria-label={t("studio.deleteItemAria", { title: quiz.title })}
-                                        onClick={() => handleDelete("quiz", quiz.id, quiz.title)}
-                                        className="text-ink-muted hover:text-danger"
+                                        aria-label={t("studio.moreActionsAria")}
+                                        onClick={() =>
+                                            setActionTarget({
+                                                type: "quiz",
+                                                id: quiz.id,
+                                                title: quiz.title,
+                                            })
+                                        }
+                                        className="flex w-11 shrink-0 items-center justify-center border-l border-border text-ink-muted transition-colors active:bg-surface-hover hover:text-ink disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                                     >
-                                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                                        {t("studio.deleteArtifact")}
-                                    </Button>
+                                        {deletingId === quiz.id ? (
+                                            <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
+                                        ) : (
+                                            <MoreVertical className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                                        )}
+                                    </button>
+                                </div>
+
+                                {/* Desktop card layout (unchanged) */}
+                                <div className="hidden md:flex md:h-full md:flex-col md:justify-between md:gap-4 md:p-5">
+                                    <div className="space-y-2.5">
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="min-w-0 flex-1">
+                                                {quiz.status === "ready" ? (
+                                                    <Link
+                                                        href={`/dashboard/studio/quizzes/${quiz.id}`}
+                                                        className="block truncate text-[15px] font-semibold text-ink hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 rounded"
+                                                    >
+                                                        {quiz.title}
+                                                    </Link>
+                                                ) : (
+                                                    <p className="truncate text-[15px] font-semibold text-ink">
+                                                        {quiz.title}
+                                                    </p>
+                                                )}
+                                            </div>
+                                            <StatusPill status={quiz.status} />
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                                            <Badge variant="neutral">
+                                                {getSubjectBadgeText(quiz.subjectId)}
+                                            </Badge>
+                                            {quiz.status === "ready" && (
+                                                <span className="font-mono tabular-nums">
+                                                    {t("quiz.questionCount", { count: quiz.questionCount })}
+                                                </span>
+                                            )}
+                                            {quiz.status === "ready" &&
+                                                quiz.lastScore !== null &&
+                                                quiz.lastTotal !== null && (
+                                                    <Badge variant="neutral" className="font-mono tabular-nums">
+                                                        {t("studio.lastScore", {
+                                                            score: quiz.lastScore,
+                                                            total: quiz.lastTotal,
+                                                        })}
+                                                    </Badge>
+                                                )}
+                                        </div>
+
+                                        {quiz.status === "failed" && (
+                                            <p className="text-xs text-danger-ink">
+                                                {quiz.errorMessage || t("studio.generationFailedDeleteRetry")}
+                                            </p>
+                                        )}
+                                    </div>
+
+                                    <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+                                        {quiz.status === "ready" ? (
+                                            <Link
+                                                href={`/dashboard/studio/quizzes/${quiz.id}`}
+                                                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                                            >
+                                                {t("studio.practiceQuiz")}
+                                                <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                            </Link>
+                                        ) : (
+                                            <span className="text-xs text-ink-muted">
+                                                {quiz.status === "generating"
+                                                    ? t("studio.preparingQuiz")
+                                                    : t("studio.unavailable")}
+                                            </span>
+                                        )}
+
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            disabled={quiz.status === "generating" || deletingId === quiz.id}
+                                            loading={deletingId === quiz.id}
+                                            aria-label={t("studio.deleteItemAria", { title: quiz.title })}
+                                            onClick={() => handleDelete("quiz", quiz.id, quiz.title)}
+                                            className="text-ink-muted hover:text-danger"
+                                        >
+                                            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                            {t("studio.deleteArtifact")}
+                                        </Button>
+                                    </div>
                                 </div>
                             </Card>
-                        )}
+                            );
+                        }}
                     />
                 )}
             </div>
@@ -853,6 +1174,134 @@ export default function StudyStudioPage() {
                         setShowMobileFilterSheet(false);
                     }}
                 />
+            </BottomSheet>
+
+            {/* Mobile Card Actions Sheet (Rename / Delete) */}
+            <BottomSheet
+                open={actionTarget !== null}
+                onClose={() => setActionTarget(null)}
+                title={actionTarget?.title}
+            >
+                <div className="px-4 pb-6 pt-1 space-y-1">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            if (!actionTarget) return;
+                            const target = actionTarget;
+                            setActionTarget(null);
+                            setRenameDraft(target.title);
+                            setRenameError("");
+                            setRenameTarget(target);
+                        }}
+                        className="flex w-full min-h-[48px] items-center gap-3 rounded-xl px-3.5 text-left text-sm font-medium text-ink transition-colors hover:bg-surface-hover active:bg-surface-subtle cursor-pointer"
+                    >
+                        <Pencil className="h-4 w-4 shrink-0 text-ink-secondary" strokeWidth={1.75} aria-hidden="true" />
+                        <span>{t("studio.renameArtifact")}</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            if (!actionTarget) return;
+                            const target = actionTarget;
+                            setActionTarget(null);
+                            setDeleteTarget(target);
+                        }}
+                        className="flex w-full min-h-[48px] items-center gap-3 rounded-xl px-3.5 text-left text-sm font-medium text-danger transition-colors hover:bg-danger-soft/50 active:bg-danger-soft cursor-pointer"
+                    >
+                        <Trash2 className="h-4 w-4 shrink-0 text-danger" strokeWidth={1.75} aria-hidden="true" />
+                        <span>{t("studio.deleteArtifact")}</span>
+                    </button>
+                </div>
+            </BottomSheet>
+
+            {/* Rename Artifact Sheet */}
+            <BottomSheet
+                open={renameTarget !== null}
+                onClose={closeRenameSheet}
+                title={t("studio.renameTitle")}
+            >
+                <form onSubmit={handleRenameSubmit} className="px-4 pb-6 pt-2 space-y-4">
+                    <div className="space-y-1.5">
+                        <input
+                            type="text"
+                            value={renameDraft}
+                            onChange={(e) => setRenameDraft(e.target.value)}
+                            placeholder={t("studio.renamePlaceholder")}
+                            aria-label={t("studio.renamePlaceholder")}
+                            disabled={isRenaming}
+                            maxLength={255}
+                            autoFocus
+                            className="h-11 w-full rounded-xl border border-border bg-canvas px-3.5 text-base text-ink placeholder:text-ink-muted outline-none focus:border-primary focus:bg-surface focus:ring-2 focus:ring-primary/20 disabled:opacity-60"
+                        />
+                        {renameError && (
+                            <p role="alert" className="text-xs text-danger-ink">
+                                {renameError}
+                            </p>
+                        )}
+                    </div>
+                    <div className="flex items-center justify-end gap-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isRenaming}
+                            onClick={closeRenameSheet}
+                        >
+                            {t("common.cancel")}
+                        </Button>
+                        <Button
+                            type="submit"
+                            variant="primary"
+                            size="sm"
+                            loading={isRenaming}
+                            disabled={isRenaming || !renameDraft.trim()}
+                        >
+                            {t("common.save")}
+                        </Button>
+                    </div>
+                </form>
+            </BottomSheet>
+
+            {/* Confirm Delete Artifact Sheet */}
+            <BottomSheet
+                open={deleteTarget !== null}
+                onClose={() => {
+                    if (!deletingId) setDeleteTarget(null);
+                }}
+                title={t("studio.deleteConfirmTitle")}
+            >
+                <div className="px-4 pb-6 pt-1 space-y-4">
+                    <p className="text-sm text-ink-secondary">
+                        {deleteTarget
+                            ? t("studio.deleteItemConfirm", { title: deleteTarget.title })
+                            : ""}
+                    </p>
+                    <div className="flex items-center justify-end gap-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={Boolean(deletingId)}
+                            onClick={() => setDeleteTarget(null)}
+                        >
+                            {t("common.cancel")}
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="danger"
+                            size="sm"
+                            loading={Boolean(deleteTarget && deletingId === deleteTarget.id)}
+                            disabled={Boolean(deletingId)}
+                            onClick={() => {
+                                if (deleteTarget) {
+                                    void executeDelete(deleteTarget.type, deleteTarget.id);
+                                }
+                            }}
+                        >
+                            {t("studio.deleteConfirmAction")}
+                        </Button>
+                    </div>
+                </div>
             </BottomSheet>
         </>
     );

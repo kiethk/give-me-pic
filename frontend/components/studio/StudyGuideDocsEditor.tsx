@@ -60,6 +60,7 @@ import {
 export interface StudyGuideDocsEditorProps {
     initialMarkdown: string;
     readOnly?: boolean;
+    hideToolbarOnMobile?: boolean;
     paperWidth: "standard" | "wide";
     onTogglePaperWidth: () => void;
     outlineOpen: boolean;
@@ -575,6 +576,7 @@ function DocsFormattingToolbar({
 export function StudyGuideDocsEditor({
     initialMarkdown,
     readOnly = false,
+    hideToolbarOnMobile = false,
     paperWidth,
     onTogglePaperWidth,
     outlineOpen,
@@ -854,17 +856,19 @@ export function StudyGuideDocsEditor({
 
     return (
         <div className="flex flex-1 min-h-0 flex-col bg-canvas">
-            <DocsFormattingToolbar
-                editor={editor}
-                readOnly={readOnly}
-                outlineOpen={outlineOpen}
-                onToggleOutline={onToggleOutline}
-                paperWidth={paperWidth}
-                onTogglePaperWidth={onTogglePaperWidth}
-                isDirty={isDirty}
-                isSaving={isSaving}
-                onRequestSave={onRequestSave}
-            />
+            <div className={hideToolbarOnMobile ? "hidden md:block" : undefined}>
+                <DocsFormattingToolbar
+                    editor={editor}
+                    readOnly={readOnly}
+                    outlineOpen={outlineOpen}
+                    onToggleOutline={onToggleOutline}
+                    paperWidth={paperWidth}
+                    onTogglePaperWidth={onTogglePaperWidth}
+                    isDirty={isDirty}
+                    isSaving={isSaving}
+                    onRequestSave={onRequestSave}
+                />
+            </div>
 
             <div className="docs-workspace relative flex flex-1 min-h-0 overflow-hidden">
                 {/* Desktop Left Document Outline Rail */}
@@ -887,7 +891,7 @@ export function StudyGuideDocsEditor({
                         />
                         <aside
                             aria-label={t("guide.documentOutlineDrawerAria")}
-                            className="fixed inset-y-0 left-0 z-40 flex w-[264px] max-w-[85vw] flex-col border-r border-border bg-surface shadow-xl"
+                            className="fixed inset-y-0 left-0 z-40 flex w-[264px] max-w-[85vw] flex-col border-r border-border bg-surface shadow-xl pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
                         >
                             <div className="flex h-12 shrink-0 items-center justify-between border-b border-border px-4">
                                 <span className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
@@ -911,10 +915,10 @@ export function StudyGuideDocsEditor({
                 <div
                     ref={scrollContainerRef}
                     onScroll={updateActiveHeadingFromScroll}
-                    className="docs-scroll-canvas flex-1 min-w-0 overflow-y-auto px-3 py-5 sm:px-6 md:py-8"
+                    className="docs-scroll-canvas flex-1 min-w-0 overflow-y-auto px-3 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6 md:py-8"
                 >
                     <article
-                        className={`docs-paper-sheet mx-auto w-full bg-surface border border-border rounded-sm sm:rounded-md px-5 py-7 sm:px-12 sm:py-12 min-h-[calc(100%-16px)] transition-[max-width] duration-200 ${
+                        className={`docs-paper-sheet mx-auto w-full bg-surface border-0 sm:border sm:border-border rounded-none sm:rounded-md px-4 py-5 sm:px-12 sm:py-12 min-h-[calc(100%-16px)] transition-[max-width] duration-200 ${
                             paperWidth === "wide" ? "max-w-[1024px]" : "max-w-[816px]"
                         }`}
                     >
@@ -951,7 +955,7 @@ export function StudyGuideDocsEditor({
                         />
                         <aside
                             aria-label={t("guide.sourcesDrawerAria")}
-                            className="fixed inset-y-0 right-0 z-40 flex w-[300px] max-w-[88vw] flex-col border-l border-border bg-surface shadow-xl"
+                            className="fixed inset-y-0 right-0 z-40 flex w-[300px] max-w-[88vw] flex-col border-l border-border bg-surface shadow-xl pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
                         >
                             {renderSourcesList()}
                         </aside>

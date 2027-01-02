@@ -61,7 +61,7 @@ function DueReviewContent() {
     return (
         <div className="min-h-full bg-canvas">
             {/* Sticky Focus Topbar */}
-            <header className="sticky top-0 z-20 border-b border-border bg-surface">
+            <header className="sticky top-0 z-20 border-b border-border bg-surface pt-[env(safe-area-inset-top)]">
                 <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-1.5 sm:min-h-[56px] sm:flex-nowrap sm:px-5 sm:py-2">
                     <div className="flex min-w-0 items-center gap-2">
                         <Link
@@ -109,7 +109,7 @@ function DueReviewContent() {
                 </div>
             </header>
 
-            <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6 md:py-10 space-y-5">
+            <div className="mx-auto w-full max-w-3xl px-4 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 md:py-10 space-y-5">
                 {error && (
                     <div
                         role="alert"

@@ -971,6 +971,17 @@ export async function reviewFlashcard(
     return normalizeFlashcardItem(card);
 }
 
+export async function updateFlashcardDeck(
+    id: string,
+    payload: { title: string },
+): Promise<FlashcardDeckDetail> {
+    const deck = await request<FlashcardDeckDetail>(`/api/studio/decks/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: payload,
+    });
+    return normalizeFlashcardDeckDetail(deck);
+}
+
 export async function deleteFlashcardDeck(id: string): Promise<void> {
     return request<void>(`/api/studio/decks/${encodeURIComponent(id)}`, {
         method: "DELETE",
@@ -1007,6 +1018,17 @@ export async function submitQuizAttempt(
         method: "POST",
         body: { answers },
     });
+}
+
+export async function updateQuiz(
+    id: string,
+    payload: { title: string },
+): Promise<QuizDetail> {
+    const quiz = await request<QuizDetail>(`/api/studio/quizzes/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: payload,
+    });
+    return normalizeQuizDetail(quiz);
 }
 
 export async function deleteQuiz(id: string): Promise<void> {

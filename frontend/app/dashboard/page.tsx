@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
     ArrowRight,
+    ChevronRight,
     Folder,
     FolderOpen,
     Inbox,
@@ -26,8 +27,8 @@ import {
     createSubject,
     CreateSubjectInput,
     deleteSubject,
+    getMedia,
     getSubjects,
-    getUnassignedMedia,
     MediaItem,
     Subject,
     updateSubject,
@@ -178,28 +179,40 @@ export default function SubjectsPage() {
     const router = useRouter();
     const { t, bcp47 } = useI18n();
     const [subjects, setSubjects] = useState<Subject[]>([]);
+    const [subjectCounts, setSubjectCounts] = useState<Record<string, number>>({});
     const [searchQuery, setSearchQuery] = useState("");
     const [unassignedMedia, setUnassignedMedia] = useState<MediaItem[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [showSubjectModal, setShowSubjectModal] = useState(false);
     const [editingSubject, setEditingSubject] = useState<Subject | null>(null);
+    const [actionSubject, setActionSubject] = useState<Subject | null>(null);
     const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
     useEffect(() => {
         let active = true;
         async function load() {
             try {
-                const [data, unassigned] = await Promise.all([
+                const [data, allMedia] = await Promise.all([
                     getSubjects(),
-                    getUnassignedMedia().catch(() => [] as MediaItem[]),
+                    getMedia().catch(() => [] as MediaItem[]),
                 ]);
                 if (active) {
+                    const counts: Record<string, number> = {};
+                    const unassigned: MediaItem[] = [];
+                    for (const item of allMedia) {
+                        if (item.subjectId) {
+                            counts[item.subjectId] = (counts[item.subjectId] ?? 0) + 1;
+                        } else {
+                            unassigned.push(item);
+                        }
+                    }
                     setSubjects((prev) => {
                         const fetched = data.filter((s) => !s.archived);
                         const fetchedIds = new Set(fetched.map((s) => s.id));
                         const newlyCreated = prev.filter((p) => !fetchedIds.has(p.id));
                         return [...newlyCreated, ...fetched];
                     });
+                    setSubjectCounts(counts);
                     setUnassignedMedia(unassigned);
                 }
             } catch {
@@ -210,7 +223,7 @@ export default function SubjectsPage() {
                 }
             }
         }
-        load();
+        void load();
         return () => {
             active = false;
         };
@@ -248,9 +261,9 @@ export default function SubjectsPage() {
     }
 
     return (
-        <div className="mx-auto max-w-5xl px-4 py-6 md:px-8 md:py-8">
-            {/* Header */}
-            <div className="flex items-start justify-between gap-4">
+        <div className="mx-auto max-w-5xl px-4 py-4 md:px-8 md:py-8">
+            {/* Desktop Header (mobile title lives in HeaderBar) */}
+            <div className="hidden md:flex items-start justify-between gap-4">
                 <div className="min-w-0">
                     <h1 className="text-2xl font-bold tracking-tight text-ink">{t("subjects.title")}</h1>
                     <p className="mt-1 text-sm text-ink-secondary">
@@ -278,19 +291,112 @@ export default function SubjectsPage() {
                     <Button
                         onClick={() => { setEditingSubject(null); setShowSubjectModal(true); }}
                         aria-label={t("subjects.newSubject")}
-                        className="h-9 w-9 shrink-0 rounded-full p-0 md:w-auto md:rounded-lg md:px-4"
+                        className="h-9 shrink-0 rounded-lg px-4"
                     >
                         <Plus className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                        <span className="hidden md:inline">{t("subjects.newSubject")}</span>
+                        <span>{t("subjects.newSubject")}</span>
                     </Button>
                 </div>
             </div>
 
-            {/* Unsorted inbox banner */}
+            {/* Mobile search bar + always-visible Unsorted row + section header */}
+            <div className="space-y-3 md:hidden">
+                <div className="relative">
+                    <Search
+                        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                    />
+                    <Input
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder={t("subjects.searchPlaceholder")}
+                        aria-label={t("subjects.searchAria")}
+                        className="h-11 bg-surface pl-9 pr-9 [&::-webkit-search-cancel-button]:appearance-none"
+                    />
+                    {searchQuery && (
+                        <button
+                            type="button"
+                            onClick={() => setSearchQuery("")}
+                            aria-label={t("subjects.clearSearchAria")}
+                            className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink cursor-pointer"
+                        >
+                            <X className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                        </button>
+                    )}
+                </div>
+
+                {!isLoading && (
+                    <Link
+                        href="/dashboard/unsorted"
+                        className={`flex items-center justify-between gap-3 rounded-xl border transition-colors ${
+                            unassignedMedia.length === 0
+                                ? "border-border bg-surface px-3.5 py-2.5 hover:bg-surface-hover"
+                                : "border-primary/25 bg-primary-soft/60 px-3.5 py-3 hover:bg-primary-soft"
+                        }`}
+                    >
+                        <div className="flex min-w-0 items-center gap-3">
+                            <div
+                                className={`flex shrink-0 items-center justify-center rounded-lg ${
+                                    unassignedMedia.length === 0
+                                        ? "h-8 w-8 bg-primary-soft text-primary"
+                                        : "h-10 w-10 border border-primary/20 bg-surface text-primary"
+                                }`}
+                            >
+                                <Inbox className={unassignedMedia.length === 0 ? "h-4 w-4" : "h-5 w-5"} strokeWidth={1.75} aria-hidden="true" />
+                            </div>
+                            <div className="min-w-0">
+                                <p className={unassignedMedia.length === 0 ? "text-sm font-medium text-ink" : "text-sm font-semibold text-ink"}>
+                                    {t("subjects.unsortedTitle")}
+                                </p>
+                                {unassignedMedia.length > 0 && (
+                                    <p className="mt-0.5 truncate text-xs text-ink-secondary">
+                                        {unassignedMedia.some((m) => m.classificationStatus === "pending")
+                                            ? t("subjects.unsortedSortingHint")
+                                            : t("subjects.unsortedWaitingHint")}
+                                    </p>
+                                )}
+                            </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                            {unassignedMedia.length > 0 ? (
+                                <Badge variant="primary" className="font-mono tabular-nums">
+                                    {unassignedMedia.length}
+                                </Badge>
+                            ) : (
+                                <span className="text-xs font-medium text-ink-muted">
+                                    {t("media.emptyUnsortedTitle")}
+                                </span>
+                            )}
+                            <ChevronRight className="h-4 w-4 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                        </div>
+                    </Link>
+                )}
+
+                <div className="flex items-center justify-between gap-2 pt-1">
+                    <span className="font-mono text-xs font-medium uppercase tracking-wide tabular-nums text-ink-muted">
+                        {searchQuery.trim()
+                            ? t("subjects.shownCount", { shown: filteredSubjects.length, total: subjects.length })
+                            : t("subjects.subjectCount", { count: subjects.length })}
+                    </span>
+                    <button
+                        type="button"
+                        onClick={() => { setEditingSubject(null); setShowSubjectModal(true); }}
+                        aria-label={t("subjects.newSubject")}
+                        className="inline-flex items-center gap-1 rounded-full bg-primary-soft px-3 py-1.5 text-xs font-semibold text-primary transition-colors active:scale-95 hover:bg-surface-tint cursor-pointer"
+                    >
+                        <Plus className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
+                        <span>{t("subjects.newSubject")}</span>
+                    </button>
+                </div>
+            </div>
+
+            {/* Desktop Unsorted inbox banner */}
             {!isLoading && unassignedMedia.length > 0 && (
                 <Link
                     href="/dashboard/unsorted"
-                    className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary-soft/60 px-4 py-3 transition-colors duration-150 hover:border-primary/40 hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                    className="mt-5 hidden md:flex items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary-soft/60 px-4 py-3 transition-colors duration-150 hover:border-primary/40 hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                 >
                     <div className="flex min-w-0 items-center gap-3">
                         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-surface text-primary">
@@ -317,9 +423,9 @@ export default function SubjectsPage() {
                 </Link>
             )}
 
-            {/* Search toolbar */}
+            {/* Desktop Search toolbar */}
             {!isLoading && subjects.length > 0 && (
-                <div className="mt-5 flex items-center justify-between gap-4">
+                <div className="mt-5 hidden md:flex items-center justify-between gap-4">
                     <div className="relative w-full max-w-md">
                         <Search
                             className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
@@ -361,7 +467,55 @@ export default function SubjectsPage() {
                     ))}
                 </div>
             ) : filteredSubjects.length > 0 ? (
-                <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <>
+                    {/* Mobile 3-row Subject cards matching Expo app */}
+                    <div className="mt-3 space-y-2.5 md:hidden">
+                        {filteredSubjects.map((subject) => {
+                            const semester = subject.semester?.trim() ?? "";
+                            const itemCount = subjectCounts[subject.id] ?? 0;
+                            return (
+                                <Card
+                                    key={subject.id}
+                                    className="relative flex items-start gap-2 rounded-2xl p-0 transition-colors hover:border-border-strong"
+                                >
+                                    <button
+                                        type="button"
+                                        onClick={() => router.push(`/dashboard/subjects/${subject.id}`)}
+                                        className="flex min-w-0 flex-1 flex-col items-stretch py-3.5 pl-4 pr-1 text-left cursor-pointer"
+                                    >
+                                        {semester && (
+                                            <span className="truncate font-mono text-[11px] font-semibold uppercase tracking-wide text-primary">
+                                                {semester}
+                                            </span>
+                                        )}
+                                        <span className={`line-clamp-2 text-[15px] font-semibold text-ink ${semester ? "mt-0.5" : ""}`}>
+                                            {subject.name}
+                                        </span>
+                                        {subject.description?.trim() && (
+                                            <span className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-secondary">
+                                                {subject.description.trim()}
+                                            </span>
+                                        )}
+                                        <span className="mt-2.5 flex items-center justify-between gap-2 font-mono text-[11px] tabular-nums text-ink-muted">
+                                            <span>{t("subjects.itemCount", { count: itemCount })}</span>
+                                            <span>{formatRelativeTimeLocalized(subject.updatedAt, t, bcp47)}</span>
+                                        </span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        aria-label={t("subjects.optionsAria")}
+                                        onClick={() => setActionSubject(subject)}
+                                        className="mr-1.5 mt-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink cursor-pointer"
+                                    >
+                                        <MoreHorizontal className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                                    </button>
+                                </Card>
+                            );
+                        })}
+                    </div>
+
+                    {/* Desktop 3-column grid (unchanged) */}
+                    <div className="mt-6 hidden gap-4 md:grid sm:grid-cols-2 lg:grid-cols-3">
                     {filteredSubjects.map((subject) => {
                         return (
                             <Card
@@ -462,7 +616,8 @@ export default function SubjectsPage() {
                             </Card>
                         );
                     })}
-                </div>
+                    </div>
+                </>
             ) : subjects.length > 0 ? (
                 <div className="mt-10 flex flex-col items-center justify-center rounded-xl border border-border bg-surface px-6 py-12 text-center">
                     <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-surface-subtle text-ink-muted">
@@ -499,6 +654,43 @@ export default function SubjectsPage() {
                     </Button>
                 </div>
             )}
+
+            {/* Mobile Subject Actions BottomSheet */}
+            <BottomSheet
+                open={Boolean(actionSubject)}
+                onClose={() => setActionSubject(null)}
+                title={actionSubject?.name ?? t("subjects.defaultTitle")}
+            >
+                {actionSubject && (
+                    <div className="space-y-1 px-4 pb-6 pt-2">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const target = actionSubject;
+                                setActionSubject(null);
+                                setEditingSubject(target);
+                                setShowSubjectModal(true);
+                            }}
+                            className="flex min-h-[48px] w-full items-center gap-3 rounded-xl px-4 py-3 text-[15px] font-medium text-ink transition-colors hover:bg-surface-hover cursor-pointer"
+                        >
+                            <Pencil className="h-5 w-5 text-primary" strokeWidth={1.75} aria-hidden="true" />
+                            {t("common.edit")}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const target = actionSubject;
+                                setActionSubject(null);
+                                void handleDelete(target.id, target.name);
+                            }}
+                            className="flex min-h-[48px] w-full items-center gap-3 rounded-xl px-4 py-3 text-[15px] font-medium text-danger transition-colors hover:bg-danger-soft cursor-pointer"
+                        >
+                            <Trash2 className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                            {t("common.delete")}
+                        </button>
+                    </div>
+                )}
+            </BottomSheet>
 
             {/* Subject Modal */}
             {showSubjectModal && (

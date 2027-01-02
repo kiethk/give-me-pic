@@ -3,11 +3,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
+    AlertCircle,
+    AlertTriangle,
+    ArrowLeft,
     CheckCircle2,
     ChevronDown,
     ChevronLeft,
+    Eye,
     FileText,
+    FolderInput,
     Loader2,
+    MoreVertical,
     Plus,
     Presentation,
     RotateCw,
@@ -27,6 +33,7 @@ import {
     Subject,
     updateMediaSubject,
 } from "@/lib/api-client";
+import { BottomSheet } from "@/components/BottomSheet";
 import { DocumentDetailModal } from "@/components/DocumentDetailModal";
 import { useI18n } from "@/components/I18nProvider";
 import { PdfThumbnail } from "@/components/preview/PdfThumbnail";
@@ -34,7 +41,24 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input, Select } from "@/components/ui/Input";
+import { formatRelativeTimeLocalized } from "@/lib/i18n-format";
 import type { TranslateFn } from "@/lib/i18n";
+
+function canRetryOcr(m: MediaItem): boolean {
+    return (
+        m.ocrStatus === "failed" ||
+        m.embeddingStatus === "failed" ||
+        Boolean(m.ocrWarning?.trim())
+    );
+}
+
+function formatBytes(bytes: number): string {
+    if (!Number.isFinite(bytes) || bytes <= 0) return "0 KB";
+    if (bytes < 1024 * 1024) {
+        return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+    }
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 type UnsortedTypeFilter = "all" | "photos" | "docs";
 
@@ -50,7 +74,7 @@ function getFriendlyMediaTitle(
 }
 
 export default function UnsortedMediaPage() {
-    const { t } = useI18n();
+    const { t, bcp47 } = useI18n();
     const tRef = useRef(t);
     useEffect(() => {
         tRef.current = t;
@@ -64,6 +88,20 @@ export default function UnsortedMediaPage() {
     const [newSubjectName, setNewSubjectName] = useState("");
     const [isCreatingSubject, setIsCreatingSubject] = useState(false);
     const [previewMedia, setPreviewMedia] = useState<MediaItem | null>(null);
+    const [assignTarget, setAssignTarget] = useState<MediaItem | null>(null);
+    const [actionMedia, setActionMedia] = useState<MediaItem | null>(null);
+
+    const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const longPressTriggeredRef = useRef(false);
+
+    const clearLongPress = useCallback(() => {
+        if (longPressTimerRef.current) {
+            clearTimeout(longPressTimerRef.current);
+            longPressTimerRef.current = null;
+        }
+    }, []);
+
+    useEffect(() => () => clearLongPress(), [clearLongPress]);
 
     const load = useCallback(async () => {
         try {
@@ -117,7 +155,7 @@ export default function UnsortedMediaPage() {
                 prev && prev.id === mediaId ? { ...prev, ...resetPatch } : prev,
             );
         } catch (err) {
-            alert(err instanceof Error ? err.message : tRef.current("media.processingFailed"));
+            alert(err instanceof Error ? err.message : t("media.processingFailed"));
         } finally {
             setIsRetrying((p) => ({ ...p, [mediaId]: false }));
         }
@@ -141,8 +179,8 @@ export default function UnsortedMediaPage() {
         if (
             !confirm(
                 isDocument
-                    ? tRef.current("media.deleteDocConfirmPermanent")
-                    : tRef.current("media.deletePhotoConfirmPermanent"),
+                    ? t("media.deleteDocConfirmPermanent")
+                    : t("media.deletePhotoConfirmPermanent"),
             )
         ) {
             return;
@@ -157,8 +195,8 @@ export default function UnsortedMediaPage() {
                 err instanceof Error
                     ? err.message
                     : isDocument
-                    ? tRef.current("media.deleteDocFailed")
-                    : tRef.current("media.deletePhotoFailed"),
+                    ? t("media.deleteDocFailed")
+                    : t("media.deletePhotoFailed"),
             );
         } finally {
             setBusyIds((p) => ({ ...p, [mediaId]: false }));
@@ -192,69 +230,103 @@ export default function UnsortedMediaPage() {
         return typeFilter === "photos" ? isImg : !isImg;
     });
 
-    return (
-        <div className="mx-auto max-w-5xl px-4 py-6 md:px-8 md:py-8">
-            <Link
-                href="/dashboard"
-                className="inline-flex items-center gap-1 rounded-md text-xs font-medium text-ink-secondary transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
-            >
-                <ChevronLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                {t("nav.subjects")}
-            </Link>
+    const mobilePhotoItems = items.filter(
+        (m) => (m.sourceType ?? inferSourceType(m.fileName, m.contentType)) === "image",
+    );
+    const mobileDocItems = items.filter(
+        (m) => (m.sourceType ?? inferSourceType(m.fileName, m.contentType)) !== "image",
+    );
+    const livePreviewMedia = previewMedia
+        ? (items.find((m) => m.id === previewMedia.id) ?? previewMedia)
+        : null;
 
-            <div className="mt-2 flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                    <div className="flex items-center gap-2.5">
-                        <h1 className="text-2xl font-bold tracking-tight text-ink">
-                            {t("subjects.unsortedTitle")}
-                        </h1>
-                        <Badge variant="primary" className="font-mono tabular-nums">
-                            {items.length}
-                        </Badge>
-                    </div>
-                    <p className="mt-1 text-sm text-ink-secondary">
-                        {t("subjects.unsortedPageSubtitle")}
+    return (
+        <div className="mx-auto max-w-5xl px-4 pb-6 md:px-8 md:py-8">
+            {/* Mobile sticky top bar matching Expo app */}
+            <div className="sticky top-0 z-20 -mx-4 mb-4 flex items-center gap-3 border-b border-border bg-surface px-4 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] md:hidden">
+                <Link
+                    href="/dashboard"
+                    aria-label={t("nav.subjects")}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-ink transition-colors hover:bg-surface-hover"
+                >
+                    <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                </Link>
+                <div className="min-w-0 flex-1">
+                    <h1 className="truncate text-lg font-bold tracking-tight text-ink">
+                        {t("subjects.unsortedTitle")}
+                    </h1>
+                    <p className="font-mono text-xs tabular-nums text-ink-muted">
+                        {t("subjects.itemCount", { count: items.length })}
                     </p>
                 </div>
+            </div>
 
+            {/* Desktop breadcrumb + header (unchanged) */}
+            <div className="hidden md:block">
                 <Link
-                    href="/dashboard/upload"
-                    aria-label={t("nav.upload")}
-                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-2 rounded-full bg-primary text-sm font-medium text-white transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 md:w-auto md:rounded-lg md:px-4"
+                    href="/dashboard"
+                    className="inline-flex items-center gap-1 rounded-md text-xs font-medium text-ink-secondary transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                 >
-                    <Upload className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                    <span className="hidden md:inline">{t("nav.upload")}</span>
+                    <ChevronLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                    {t("nav.subjects")}
                 </Link>
+
+                <div className="mt-2 flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                        <div className="flex items-center gap-2.5">
+                            <h1 className="text-2xl font-bold tracking-tight text-ink">
+                                {t("subjects.unsortedTitle")}
+                            </h1>
+                            <Badge variant="primary" className="font-mono tabular-nums">
+                                {items.length}
+                            </Badge>
+                        </div>
+                        <p className="mt-1 text-sm text-ink-secondary">
+                            {t("subjects.unsortedPageSubtitle")}
+                        </p>
+                    </div>
+
+                    <Link
+                        href="/dashboard/upload"
+                        aria-label={t("nav.upload")}
+                        className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-white transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                    >
+                        <Upload className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                        <span>{t("nav.upload")}</span>
+                    </Link>
+                </div>
             </div>
 
             {/* Quick create subject inline bar */}
-            <form
-                onSubmit={handleQuickCreateSubject}
-                className="mt-5 flex flex-col gap-2 sm:max-w-md sm:flex-row sm:items-center"
-            >
-                <Input
-                    value={newSubjectName}
-                    onChange={(e) => setNewSubjectName(e.target.value)}
-                    placeholder={t("subjects.quickCreatePlaceholder")}
-                    aria-label={t("subjects.newSubjectNameAria")}
-                    className="h-11 bg-surface sm:h-10"
-                />
-                <Button
-                    type="submit"
-                    variant="secondary"
-                    size="md"
-                    loading={isCreatingSubject}
-                    disabled={!newSubjectName.trim() || isCreatingSubject}
-                    className="h-11 shrink-0 sm:h-10"
+            {items.length > 0 && (
+                <form
+                    onSubmit={handleQuickCreateSubject}
+                    className="mt-1 md:mt-5 flex flex-row items-center gap-2 sm:max-w-md"
                 >
-                    <Plus className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                    {t("subjects.addSubject")}
-                </Button>
-            </form>
+                    <Input
+                        value={newSubjectName}
+                        onChange={(e) => setNewSubjectName(e.target.value)}
+                        placeholder={t("subjects.quickCreatePlaceholder")}
+                        aria-label={t("subjects.newSubjectNameAria")}
+                        className="h-11 min-w-0 flex-1 bg-surface sm:h-10"
+                    />
+                    <Button
+                        type="submit"
+                        variant="secondary"
+                        size="md"
+                        loading={isCreatingSubject}
+                        disabled={!newSubjectName.trim() || isCreatingSubject}
+                        className="h-11 shrink-0 sm:h-10"
+                    >
+                        <Plus className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                        {t("subjects.addSubject")}
+                    </Button>
+                </form>
+            )}
 
-            {/* Type filter chips (only when both photos and docs are present) */}
+            {/* Desktop Type filter chips (only when both photos and docs are present) */}
             {!isLoading && hasBothTypes && (
-                <div className="mt-4 flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                <div className="mt-4 hidden md:flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
                     <button
                         type="button"
                         onClick={() => setTypeFilter("all")}
@@ -320,7 +392,156 @@ export default function UnsortedMediaPage() {
                     </Link>
                 </Card>
             ) : (
-                <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <>
+                    {/* Mobile split gallery matching mobile/app/unsorted.tsx */}
+                    <div className="mt-4 space-y-5 md:hidden">
+                        {mobilePhotoItems.length > 0 && (
+                            <section aria-label={t("media.photos")}>
+                                {mobileDocItems.length > 0 && (
+                                    <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                                        {t("media.photos")} (<span className="font-mono tabular-nums">{mobilePhotoItems.length}</span>)
+                                    </h2>
+                                )}
+                                <div className="grid grid-cols-3 gap-1.5">
+                                    {mobilePhotoItems.map((item) => {
+                                        const isFailed = item.ocrStatus === "failed" || item.embeddingStatus === "failed";
+                                        const hasWarning = Boolean(item.ocrWarning?.trim());
+                                        const isBusyItem =
+                                            item.ocrStatus === "pending" ||
+                                            item.ocrStatus === "processing" ||
+                                            item.embeddingStatus === "pending" ||
+                                            item.embeddingStatus === "processing";
+                                        const friendlyTitle = getFriendlyMediaTitle(item, "image", t);
+
+                                        return (
+                                            <button
+                                                key={item.id}
+                                                type="button"
+                                                aria-label={friendlyTitle}
+                                                onClick={() => {
+                                                    if (longPressTriggeredRef.current) {
+                                                        longPressTriggeredRef.current = false;
+                                                        return;
+                                                    }
+                                                    setPreviewMedia(item);
+                                                }}
+                                                onTouchStart={() => {
+                                                    longPressTriggeredRef.current = false;
+                                                    clearLongPress();
+                                                    longPressTimerRef.current = setTimeout(() => {
+                                                        longPressTriggeredRef.current = true;
+                                                        setActionMedia(item);
+                                                    }, 450);
+                                                }}
+                                                onTouchEnd={clearLongPress}
+                                                onTouchMove={clearLongPress}
+                                                onTouchCancel={clearLongPress}
+                                                className="relative aspect-square overflow-hidden rounded-lg bg-surface-subtle cursor-pointer"
+                                            >
+                                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                <img
+                                                    src={item.url}
+                                                    alt={friendlyTitle}
+                                                    className="h-full w-full object-cover"
+                                                />
+                                                {isFailed ? (
+                                                    <span className="pointer-events-none absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-danger text-white shadow-sm">
+                                                        <AlertCircle className="h-3.5 w-3.5" strokeWidth={2.25} aria-hidden="true" />
+                                                    </span>
+                                                ) : hasWarning ? (
+                                                    <span className="pointer-events-none absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-warning text-white shadow-sm">
+                                                        <AlertTriangle className="h-3.5 w-3.5" strokeWidth={2.25} aria-hidden="true" />
+                                                    </span>
+                                                ) : isBusyItem ? (
+                                                    <span className="pointer-events-none absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-ink/75 text-white shadow-sm">
+                                                        <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2.25} aria-hidden="true" />
+                                                    </span>
+                                                ) : null}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </section>
+                        )}
+
+                        {mobileDocItems.length > 0 && (
+                            <section aria-label={t("media.documents")}>
+                                {mobilePhotoItems.length > 0 && (
+                                    <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                                        {t("media.documents")} (<span className="font-mono tabular-nums">{mobileDocItems.length}</span>)
+                                    </h2>
+                                )}
+                                <div className="space-y-2.5">
+                                    {mobileDocItems.map((item) => {
+                                        const sourceType = item.sourceType ?? inferSourceType(item.fileName, item.contentType);
+                                        const DocIcon = sourceType === "pptx" ? Presentation : FileText;
+                                        const isFailed = item.ocrStatus === "failed" || item.embeddingStatus === "failed";
+                                        const totalPages = item.totalPageCount ?? 1;
+                                        const processedPages = item.processedPageCount ?? totalPages;
+
+                                        return (
+                                            <Card key={item.id} className="overflow-hidden p-0">
+                                                <div className="flex items-center gap-1 pr-1.5">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPreviewMedia(item)}
+                                                        className="flex min-w-0 flex-1 items-center gap-3 p-3 text-left cursor-pointer"
+                                                    >
+                                                        <div className="flex h-12 w-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border border-border bg-primary-soft text-primary">
+                                                            <DocIcon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                                                            <span className="font-mono text-[9px] font-bold uppercase leading-none">
+                                                                {sourceType}
+                                                            </span>
+                                                        </div>
+                                                        <div className="min-w-0 flex-1">
+                                                            <p className="truncate text-sm font-semibold text-ink">
+                                                                {item.fileName}
+                                                            </p>
+                                                            <div className="mt-1 flex flex-wrap items-center gap-x-2 font-mono text-[11px] tabular-nums text-ink-muted">
+                                                                <span>{formatBytes(item.sizeBytes)}</span>
+                                                                <span>
+                                                                    {item.truncated
+                                                                        ? t("media.pagesProgress", { processed: processedPages, total: totalPages })
+                                                                        : t("media.pageCount", { count: totalPages })}
+                                                                </span>
+                                                                <span>{formatRelativeTimeLocalized(item.createdAt, t, bcp47)}</span>
+                                                            </div>
+                                                        </div>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setActionMedia(item)}
+                                                        aria-label={t("media.docOptionsAria")}
+                                                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface-hover cursor-pointer"
+                                                    >
+                                                        <MoreVertical className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                                                    </button>
+                                                </div>
+                                                {isFailed && canRetryOcr(item) && (
+                                                    <div className="flex items-center justify-between gap-2 border-t border-danger/25 bg-danger-soft px-3 py-2 text-danger-ink">
+                                                        <span className="min-w-0 flex-1 truncate text-[11px] font-medium">
+                                                            {item.ocrError || item.embeddingError || t("media.processingFailed")}
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            disabled={isRetrying[item.id]}
+                                                            onClick={() => void handleRetry(item.id)}
+                                                            className="shrink-0 rounded-md border border-danger/30 bg-surface px-2.5 py-1 text-[11px] font-semibold text-danger disabled:opacity-50 cursor-pointer"
+                                                        >
+                                                            {isRetrying[item.id] ? "…" : t("common.retry")}
+                                                        </button>
+                                                    </div>
+                                                )}
+                                            </Card>
+                                        );
+                                    })}
+                                </div>
+                            </section>
+                        )}
+                    </div>
+
+                    {/* Desktop grid (unchanged) */}
+                    <div className="mt-6 hidden md:grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {filteredItems.map((item) => {
                         const isSorting = item.classificationStatus === "pending";
                         const isBusy = !!busyIds[item.id];
@@ -481,7 +702,7 @@ export default function UnsortedMediaPage() {
                                             </div>
                                         </div>
 
-                                        {(item.ocrStatus === "failed" || item.embeddingStatus === "failed") && (
+                                        {canRetryOcr(item) && (
                                             <button
                                                 type="button"
                                                 disabled={isBusy || isRetrying[item.id]}
@@ -515,15 +736,130 @@ export default function UnsortedMediaPage() {
                             </Card>
                         );
                     })}
-                </div>
+                    </div>
+                </>
             )}
 
             <DocumentDetailModal
-                media={previewMedia ? (items.find((m) => m.id === previewMedia.id) ?? previewMedia) : null}
+                media={livePreviewMedia}
                 onClose={() => setPreviewMedia(null)}
                 onRetry={handleRetry}
-                isRetrying={previewMedia ? Boolean(isRetrying[previewMedia.id]) : false}
+                isRetrying={livePreviewMedia ? Boolean(isRetrying[livePreviewMedia.id]) : false}
+                onMove={(item) => {
+                    setPreviewMedia(null);
+                    setAssignTarget(item);
+                }}
+                onDelete={(item) => {
+                    const isDoc = (item.sourceType ?? inferSourceType(item.fileName, item.contentType)) !== "image";
+                    setPreviewMedia(null);
+                    void handleDelete(item.id, isDoc);
+                }}
             />
+
+            {/* Mobile item action sheet */}
+            <BottomSheet
+                open={Boolean(actionMedia)}
+                onClose={() => setActionMedia(null)}
+                title={
+                    actionMedia &&
+                    (actionMedia.sourceType ?? inferSourceType(actionMedia.fileName, actionMedia.contentType)) !== "image"
+                        ? t("media.docActionsTitle")
+                        : t("media.photoActionsTitle")
+                }
+            >
+                {actionMedia && (() => {
+                    const isDoc = (actionMedia.sourceType ?? inferSourceType(actionMedia.fileName, actionMedia.contentType)) !== "image";
+                    return (
+                        <div className="space-y-1 px-4 pb-6 pt-2">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setPreviewMedia(actionMedia);
+                                    setActionMedia(null);
+                                }}
+                                className="flex min-h-[48px] w-full items-center gap-3 rounded-xl px-4 py-3 text-[15px] font-medium text-ink hover:bg-surface-hover cursor-pointer"
+                            >
+                                <Eye className="h-5 w-5 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                                {isDoc ? t("media.viewDetails") : t("media.viewFullscreen")}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setAssignTarget(actionMedia);
+                                    setActionMedia(null);
+                                }}
+                                className="flex min-h-[48px] w-full items-center gap-3 rounded-xl px-4 py-3 text-[15px] font-medium text-ink hover:bg-surface-hover cursor-pointer"
+                            >
+                                <FolderInput className="h-5 w-5 text-primary" strokeWidth={1.75} aria-hidden="true" />
+                                {t("subjects.assignToSubject")}
+                            </button>
+                            {canRetryOcr(actionMedia) && (
+                                <button
+                                    type="button"
+                                    disabled={isRetrying[actionMedia.id]}
+                                    onClick={() => {
+                                        void handleRetry(actionMedia.id);
+                                        setActionMedia(null);
+                                    }}
+                                    className="flex min-h-[48px] w-full items-center gap-3 rounded-xl px-4 py-3 text-[15px] font-medium text-ink hover:bg-surface-hover disabled:opacity-50 cursor-pointer"
+                                >
+                                    <RotateCw
+                                        className={`h-5 w-5 text-ink-muted ${isRetrying[actionMedia.id] ? "animate-spin" : ""}`}
+                                        strokeWidth={1.75}
+                                        aria-hidden="true"
+                                    />
+                                    {isRetrying[actionMedia.id] ? t("media.retryingOcr") : t("media.retryOcr")}
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                disabled={busyIds[actionMedia.id]}
+                                onClick={() => {
+                                    void handleDelete(actionMedia.id, isDoc);
+                                    setActionMedia(null);
+                                }}
+                                className="flex min-h-[48px] w-full items-center gap-3 rounded-xl px-4 py-3 text-[15px] font-medium text-danger hover:bg-danger-soft disabled:opacity-50 cursor-pointer"
+                            >
+                                <Trash2 className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                                {isDoc ? t("media.deleteFile") : t("media.deletePhoto")}
+                            </button>
+                        </div>
+                    );
+                })()}
+            </BottomSheet>
+
+            {/* Subject picker sheet */}
+            <BottomSheet
+                open={Boolean(assignTarget)}
+                onClose={() => setAssignTarget(null)}
+                title={t("subjects.assignToSubject")}
+            >
+                {assignTarget && (
+                    <div className="space-y-1.5 px-4 pb-6 pt-2">
+                        {subjects.length === 0 ? (
+                            <p className="px-2 py-4 text-center text-sm text-ink-muted">
+                                {t("subjects.createSubjectFirst")}
+                            </p>
+                        ) : (
+                            subjects.map((s) => (
+                                <button
+                                    key={s.id}
+                                    type="button"
+                                    disabled={busyIds[assignTarget.id]}
+                                    onClick={() => {
+                                        const targetId = assignTarget.id;
+                                        setAssignTarget(null);
+                                        void handleAssign(targetId, s.id);
+                                    }}
+                                    className="flex min-h-[48px] w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium text-ink transition-colors hover:bg-surface-hover disabled:opacity-50 cursor-pointer"
+                                >
+                                    <span className="min-w-0 flex-1 truncate">{s.name}</span>
+                                </button>
+                            ))
+                        )}
+                    </div>
+                )}
+            </BottomSheet>
         </div>
     );
 }

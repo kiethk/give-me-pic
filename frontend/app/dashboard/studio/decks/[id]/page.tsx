@@ -14,6 +14,8 @@ import {
     CheckCircle2,
     ImageIcon,
     Loader2,
+    MoreHorizontal,
+    Pencil,
     Trash2,
 } from "lucide-react";
 import {
@@ -23,12 +25,14 @@ import {
     FlashcardItem,
     FlashcardRating,
     getFlashcardDeck,
+    updateFlashcardDeck,
 } from "@/lib/api-client";
 import {
     computeEarliestReviewInLocalized,
     formatNextReviewLocalized,
 } from "@/lib/i18n-format";
 import { useI18n } from "@/components/I18nProvider";
+import { BottomSheet } from "@/components/BottomSheet";
 import { CitationPreviewModal } from "@/components/CitationPreviewModal";
 import { FlashcardSessionPlayer } from "@/components/studio/FlashcardSessionPlayer";
 import { Badge } from "@/components/ui/Badge";
@@ -56,6 +60,12 @@ export default function FlashcardDeckPage() {
     const [listFilter, setListFilter] = useState<"all" | "due">("all");
     const [previewCitation, setPreviewCitation] = useState<ChatCitation | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
+    const [moreSheetOpen, setMoreSheetOpen] = useState(false);
+    const [renameSheetOpen, setRenameSheetOpen] = useState(false);
+    const [renameDraft, setRenameDraft] = useState("");
+    const [renameError, setRenameError] = useState("");
+    const [isRenaming, setIsRenaming] = useState(false);
+    const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
     const [nowMs, setNowMs] = useState(() => Date.now());
 
     const stageRef = useRef<HTMLElement | null>(null);
@@ -178,16 +188,53 @@ export default function FlashcardDeckPage() {
         stageRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
 
-    async function handleDelete() {
+    async function executeDelete() {
         if (!deck || deck.status === "generating" || isDeleting) return;
-        if (!confirm(tRef.current("studio.deleteItemConfirm", { title: deck.title }))) return;
         setIsDeleting(true);
         try {
             await deleteFlashcardDeck(deck.id);
+            setDeleteConfirmOpen(false);
             router.push("/dashboard/studio");
         } catch (err) {
-            setError(err instanceof Error ? err.message : tRef.current("flashcards.deleteFailed"));
+            setDeleteConfirmOpen(false);
+            setError(err instanceof Error ? err.message : t("flashcards.deleteFailed"));
             setIsDeleting(false);
+        }
+    }
+
+    function handleDelete() {
+        if (!deck || deck.status === "generating" || isDeleting) return;
+        setDeleteConfirmOpen(true);
+    }
+
+    function closeRenameSheet() {
+        if (isRenaming) return;
+        setRenameSheetOpen(false);
+        setRenameDraft("");
+        setRenameError("");
+    }
+
+    async function handleRenameSubmit(e: React.FormEvent<HTMLFormElement>) {
+        e.preventDefault();
+        if (!deck || isRenaming) return;
+        const trimmed = renameDraft.trim();
+        if (!trimmed) return;
+        if (trimmed === deck.title) {
+            closeRenameSheet();
+            return;
+        }
+        setIsRenaming(true);
+        setRenameError("");
+        try {
+            const updated = await updateFlashcardDeck(deck.id, { title: trimmed });
+            setDeck(updated);
+            setRenameSheetOpen(false);
+            setRenameDraft("");
+            setRenameError("");
+        } catch (err) {
+            setRenameError(err instanceof Error ? err.message : t("studio.renameFailed"));
+        } finally {
+            setIsRenaming(false);
         }
     }
 
@@ -210,8 +257,8 @@ export default function FlashcardDeckPage() {
 
     if (!deck) {
         return (
-            <div className="min-h-full bg-canvas">
-                <header className="sticky top-0 z-20 border-b border-border bg-surface">
+            <div className="min-h-full bg-canvas pb-[env(safe-area-inset-bottom)]">
+                <header className="sticky top-0 z-20 border-b border-border bg-surface pt-[env(safe-area-inset-top)]">
                     <div className="flex min-h-[56px] items-center gap-3 px-3 py-1.5 sm:px-5">
                         <Link
                             href="/dashboard/studio"
@@ -246,14 +293,46 @@ export default function FlashcardDeckPage() {
     const activeCards = mode === "due" ? dueCards : deck.cards;
 
     return (
-        <div className="min-h-full bg-canvas">
+        <div className="min-h-full bg-canvas pb-[env(safe-area-inset-bottom)]">
             {/* Sticky Focus Topbar */}
-            <header className="sticky top-0 z-20 border-b border-border bg-surface">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-1.5 sm:min-h-[56px] sm:flex-nowrap sm:px-5 sm:py-2">
+            <header className="sticky top-0 z-20 border-b border-border bg-surface pt-[env(safe-area-inset-top)]">
+                {/* Mobile Single-Row Header: ← · Title · Counter · ⋯ */}
+                <div className="flex md:hidden min-h-[52px] items-center gap-1.5 px-2 py-1.5">
+                    <Link
+                        href="/dashboard/studio"
+                        aria-label={t("studio.title")}
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-ink-secondary transition-colors active:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                    >
+                        <ArrowLeft className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                    </Link>
+
+                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">
+                        {deck.title}
+                    </span>
+
+                    {isReady && (
+                        <span className="shrink-0 font-mono text-xs font-medium tabular-nums text-ink-muted">
+                            {progress.current}/{progress.total}
+                        </span>
+                    )}
+
+                    <button
+                        type="button"
+                        disabled={deck.status === "generating" || isDeleting}
+                        aria-label={t("studio.moreActionsAria")}
+                        onClick={() => setMoreSheetOpen(true)}
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-ink-secondary transition-colors active:bg-surface-hover disabled:opacity-40 cursor-pointer"
+                    >
+                        <MoreHorizontal className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                    </button>
+                </div>
+
+                {/* Desktop Sticky Header */}
+                <div className="hidden md:flex min-h-[56px] items-center gap-3 px-5 py-2">
                     {/* Left: Back link */}
                     <Link
                         href="/dashboard/studio"
-                        className="order-1 inline-flex shrink-0 min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm sm:text-xs lg:text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                        className="order-1 inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs lg:text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                     >
                         <ArrowLeft
                             className="h-4 w-4 shrink-0"
@@ -263,8 +342,8 @@ export default function FlashcardDeckPage() {
                         <span>{t("studio.title")}</span>
                     </Link>
 
-                    {/* Right: Delete button (Row 1 right on mobile, far right on desktop) */}
-                    <div className="order-2 ml-auto sm:order-4 sm:ml-0 shrink-0">
+                    {/* Right: Delete button */}
+                    <div className="order-4 shrink-0">
                         <Button
                             type="button"
                             variant="ghost"
@@ -273,7 +352,7 @@ export default function FlashcardDeckPage() {
                             disabled={deck.status === "generating" || isDeleting}
                             loading={isDeleting}
                             onClick={handleDelete}
-                            className="min-h-[44px] sm:min-h-0 px-2.5 text-ink-muted hover:text-danger"
+                            className="px-2.5 text-ink-muted hover:text-danger"
                         >
                             <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                             <span>{t("studio.deleteArtifact")}</span>
@@ -281,8 +360,8 @@ export default function FlashcardDeckPage() {
                     </div>
 
                     {/* Single Deck Title H1 */}
-                    <div className="order-3 w-full min-w-0 sm:order-2 sm:w-auto sm:flex-1 flex items-center gap-2">
-                        <span className="hidden sm:inline text-border-strong" aria-hidden="true">
+                    <div className="order-2 min-w-0 flex-1 flex items-center gap-2">
+                        <span className="text-border-strong" aria-hidden="true">
                             /
                         </span>
                         <h1 className="min-w-0 flex-1 truncate text-sm lg:text-base font-bold tracking-tight text-ink">
@@ -290,9 +369,9 @@ export default function FlashcardDeckPage() {
                         </h1>
                     </div>
 
-                    {/* Counter (clean topbar — Smart schedule switch lives directly above the card stage) */}
+                    {/* Counter */}
                     {isReady && (
-                        <div className="order-4 sm:order-3 flex items-center gap-2 shrink-0">
+                        <div className="order-3 flex items-center gap-2 shrink-0">
                             <span className="font-mono text-xs font-medium tabular-nums text-ink-muted">
                                 {progress.current} / {progress.total}
                             </span>
@@ -367,17 +446,17 @@ export default function FlashcardDeckPage() {
                         ref={stageRef}
                         className="mx-auto w-full max-w-3xl px-4 pt-6 pb-8 sm:px-6 md:pt-8 space-y-4 scroll-mt-36 sm:scroll-mt-20"
                     >
-                        {/* Unified Smart Schedule Switch Bar */}
-                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-2.5">
+                        {/* Unified Smart Schedule Switch Bar (compact single-line on mobile) */}
+                        <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 rounded-xl border border-border bg-surface px-3 py-2 sm:px-4 sm:py-2.5">
                             <div className="min-w-0 flex-1">
-                                <p className="text-xs font-semibold text-ink">
+                                <p className="text-xs font-semibold text-ink truncate">
                                     {mode === "due"
                                         ? t("flashcards.smartScheduleOn")
                                         : dueCards.length === 0
                                         ? t("flashcards.allCaughtUpToday")
                                         : t("flashcards.freePractice")}
                                 </p>
-                                <p className="text-xs text-ink-muted">
+                                <p className="hidden sm:block text-xs text-ink-muted">
                                     {mode === "due"
                                         ? t("flashcards.smartScheduleOnDesc")
                                         : dueCards.length === 0
@@ -627,6 +706,125 @@ export default function FlashcardDeckPage() {
                 citation={previewCitation}
                 onClose={() => setPreviewCitation(null)}
             />
+
+            {/* Deck More Actions Sheet (Rename / Delete) */}
+            <BottomSheet
+                open={moreSheetOpen}
+                onClose={() => setMoreSheetOpen(false)}
+                title={deck.title}
+            >
+                <div className="px-4 pb-6 pt-1 space-y-1">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setMoreSheetOpen(false);
+                            setRenameDraft(deck.title);
+                            setRenameError("");
+                            setRenameSheetOpen(true);
+                        }}
+                        className="flex w-full min-h-[48px] items-center gap-3 rounded-xl px-3.5 text-left text-sm font-medium text-ink transition-colors hover:bg-surface-hover active:bg-surface-subtle cursor-pointer"
+                    >
+                        <Pencil className="h-4 w-4 shrink-0 text-ink-secondary" strokeWidth={1.75} aria-hidden="true" />
+                        <span>{t("studio.renameArtifact")}</span>
+                    </button>
+                    <button
+                        type="button"
+                        disabled={deck.status === "generating" || isDeleting}
+                        onClick={() => {
+                            setMoreSheetOpen(false);
+                            setDeleteConfirmOpen(true);
+                        }}
+                        className="flex w-full min-h-[48px] items-center gap-3 rounded-xl px-3.5 text-left text-sm font-medium text-danger transition-colors hover:bg-danger-soft/50 active:bg-danger-soft disabled:opacity-40 cursor-pointer"
+                    >
+                        <Trash2 className="h-4 w-4 shrink-0 text-danger" strokeWidth={1.75} aria-hidden="true" />
+                        <span>{t("studio.deleteArtifact")}</span>
+                    </button>
+                </div>
+            </BottomSheet>
+
+            {/* Rename Deck Sheet */}
+            <BottomSheet
+                open={renameSheetOpen}
+                onClose={closeRenameSheet}
+                title={t("studio.renameTitle")}
+            >
+                <form onSubmit={handleRenameSubmit} className="px-4 pb-6 pt-2 space-y-4">
+                    <div className="space-y-1.5">
+                        <input
+                            type="text"
+                            value={renameDraft}
+                            onChange={(e) => setRenameDraft(e.target.value)}
+                            placeholder={t("studio.renamePlaceholder")}
+                            aria-label={t("studio.renamePlaceholder")}
+                            disabled={isRenaming}
+                            maxLength={255}
+                            autoFocus
+                            className="h-11 w-full rounded-xl border border-border bg-canvas px-3.5 text-base text-ink placeholder:text-ink-muted outline-none focus:border-primary focus:bg-surface focus:ring-2 focus:ring-primary/20 disabled:opacity-60"
+                        />
+                        {renameError && (
+                            <p role="alert" className="text-xs text-danger-ink">
+                                {renameError}
+                            </p>
+                        )}
+                    </div>
+                    <div className="flex items-center justify-end gap-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isRenaming}
+                            onClick={closeRenameSheet}
+                        >
+                            {t("common.cancel")}
+                        </Button>
+                        <Button
+                            type="submit"
+                            variant="primary"
+                            size="sm"
+                            loading={isRenaming}
+                            disabled={isRenaming || !renameDraft.trim()}
+                        >
+                            {t("common.save")}
+                        </Button>
+                    </div>
+                </form>
+            </BottomSheet>
+
+            {/* Confirm Delete Deck Sheet */}
+            <BottomSheet
+                open={deleteConfirmOpen}
+                onClose={() => {
+                    if (!isDeleting) setDeleteConfirmOpen(false);
+                }}
+                title={t("studio.deleteConfirmTitle")}
+            >
+                <div className="px-4 pb-6 pt-1 space-y-4">
+                    <p className="text-sm text-ink-secondary">
+                        {t("studio.deleteItemConfirm", { title: deck.title })}
+                    </p>
+                    <div className="flex items-center justify-end gap-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isDeleting}
+                            onClick={() => setDeleteConfirmOpen(false)}
+                        >
+                            {t("common.cancel")}
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="danger"
+                            size="sm"
+                            loading={isDeleting}
+                            disabled={isDeleting}
+                            onClick={() => void executeDelete()}
+                        >
+                            {t("studio.deleteConfirmAction")}
+                        </Button>
+                    </div>
+                </div>
+            </BottomSheet>
         </div>
     );
 }

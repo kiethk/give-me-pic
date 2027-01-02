@@ -13,6 +13,7 @@ import {
     ArrowUp,
     Check,
     ChevronDown,
+    ChevronUp,
     Copy,
     FileText,
     Folder,
@@ -21,7 +22,6 @@ import {
     ImageIcon,
     Layers,
     Loader2,
-    Menu,
     Pencil,
     Plus,
     Presentation,
@@ -46,6 +46,7 @@ import { CitationPreviewModal } from "@/components/CitationPreviewModal";
 import { useDashboardShell } from "@/components/DashboardShellContext";
 import { useI18n } from "@/components/I18nProvider";
 import { Button } from "@/components/ui/Button";
+import { deduplicateCitations } from "@/lib/citation-helpers";
 import type { TranslateFn } from "@/lib/i18n";
 
 function generateTempId(prefix: string): string {
@@ -397,6 +398,11 @@ export default function ChatPage() {
     const [isLoadingHistory, setIsLoadingHistory] = useState(false);
     const [previewCitation, setPreviewCitation] = useState<ChatCitation | null>(null);
     const [showHistorySheet, setShowHistorySheet] = useState(false);
+    const [showMobileScopeSheet, setShowMobileScopeSheet] = useState(false);
+    const [showMobileRenameSheet, setShowMobileRenameSheet] = useState(false);
+    const [mobileRenameDraft, setMobileRenameDraft] = useState("");
+    const [mobileRenameError, setMobileRenameError] = useState("");
+    const [isMobileRenaming, setIsMobileRenaming] = useState(false);
     const [openSourcesMap, setOpenSourcesMap] = useState<Record<string, boolean>>({});
     const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
 
@@ -948,6 +954,52 @@ export default function ChatPage() {
         }
     }
 
+    function openMobileRenameSheet() {
+        if (!currentSessionId) return;
+        setMobileRenameDraft(activeSessionTitle);
+        setMobileRenameError("");
+        setShowMobileRenameSheet(true);
+    }
+
+    function closeMobileRenameSheet() {
+        if (isMobileRenaming) return;
+        setShowMobileRenameSheet(false);
+        setMobileRenameDraft("");
+        setMobileRenameError("");
+    }
+
+    async function handleMobileRenameSubmit(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (!currentSessionId || isMobileRenaming) return;
+        const trimmed = mobileRenameDraft.trim();
+        if (!trimmed || trimmed === activeSessionTitle) {
+            closeMobileRenameSheet();
+            return;
+        }
+        const targetSessionId = currentSessionId;
+        const previousSessions = sessions;
+        setIsMobileRenaming(true);
+        setMobileRenameError("");
+        setSessions((prev) =>
+            prev.map((s) =>
+                s.sessionId === targetSessionId ? { ...s, title: trimmed } : s
+            )
+        );
+        try {
+            await renameChatSession(targetSessionId, trimmed);
+            setShowMobileRenameSheet(false);
+            setMobileRenameDraft("");
+            setMobileRenameError("");
+        } catch (err) {
+            setSessions(previousSessions);
+            setMobileRenameError(
+                err instanceof Error ? err.message : t("chat.renameFailed")
+            );
+        } finally {
+            setIsMobileRenaming(false);
+        }
+    }
+
     return (
         <div className="flex h-full flex-col">
             {/* Portal Desktop Chat Sidebar into Unified Left Sidebar */}
@@ -1032,32 +1084,43 @@ export default function ChatPage() {
                     )}
                 </div>
 
-                {/* Mobile controls (History + Title + New Chat) */}
-                <div className="md:hidden flex items-center gap-2 border-b border-border bg-surface px-3 py-2 shrink-0">
+                {/* Mobile controls (History + Session title + Rename + New Chat) */}
+                <div className="md:hidden flex items-center gap-1.5 border-b border-border bg-surface px-3 py-2 shrink-0">
                     <button
                         type="button"
                         onClick={() => setShowHistorySheet(true)}
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink-secondary active:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 transition-colors cursor-pointer"
+                        className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-xl border border-border bg-canvas px-3 text-left text-ink active:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 transition-colors cursor-pointer"
                         aria-label={t("chat.historyAria")}
                     >
-                        <Menu className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                        <History className="h-4 w-4 shrink-0 text-ink-secondary" strokeWidth={1.85} aria-hidden="true" />
+                        <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-ink">
+                            {activeSessionTitle}
+                        </span>
+                        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
                     </button>
 
-                    <h2 className="flex-1 truncate text-center text-[15px] font-semibold text-ink">
-                        {currentSessionId
-                            ? sessions.find((s) => s.sessionId === currentSessionId)?.title ||
-                              t("chat.chatFallbackTitle")
-                            : draftTitle || t("chat.newChat")}
-                    </h2>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                        {currentSessionId && (
+                            <button
+                                type="button"
+                                onClick={openMobileRenameSheet}
+                                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-canvas text-ink-secondary active:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 transition-colors cursor-pointer"
+                                aria-label={t("chat.renameConversationTitle")}
+                            >
+                                <Pencil className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                            </button>
+                        )}
 
-                    <button
-                        type="button"
-                        onClick={() => startNewChat()}
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-primary active:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 transition-colors cursor-pointer"
-                        aria-label={t("chat.newChat")}
-                    >
-                        <Plus className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-                    </button>
+                        <button
+                            type="button"
+                            onClick={() => startNewChat()}
+                            className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-primary px-3 text-xs font-semibold text-white active:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 transition-colors cursor-pointer"
+                            aria-label={t("chat.newChat")}
+                        >
+                            <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
+                            <span>{t("chat.newChat")}</span>
+                        </button>
+                    </div>
                 </div>
 
                 {/* Error banner */}
@@ -1087,9 +1150,9 @@ export default function ChatPage() {
                             <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-primary/15 bg-primary-soft text-primary">
                                 <Sparkles className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
                             </div>
-                            <h1 className="mt-4 text-lg font-semibold tracking-tight text-ink">
+                            <h2 className="mt-4 text-lg font-semibold tracking-tight text-ink">
                                 {t("chat.askAboutNotesTitle")}
-                            </h1>
+                            </h2>
                             <p className="mt-1 text-sm text-ink-secondary">
                                 {t("chat.askAboutNotesBody")}
                             </p>
@@ -1121,6 +1184,20 @@ export default function ChatPage() {
                                 const isStreamingThis =
                                     isStreaming && message.messageId === streamingMessageId;
                                 const isSourcesOpen = !!openSourcesMap[message.messageId];
+                                const uniqueCitations =
+                                    message.role === "assistant"
+                                        ? deduplicateCitations(message.citations ?? [])
+                                        : [];
+                                const photoCitations = uniqueCitations.filter(
+                                    (c) =>
+                                        (c.sourceType ?? inferSourceType(c.fileName, null)) ===
+                                        "image"
+                                );
+                                const docCitations = uniqueCitations.filter(
+                                    (c) =>
+                                        (c.sourceType ?? inferSourceType(c.fileName, null)) !==
+                                        "image"
+                                );
 
                                 if (message.role === "user") {
                                     return (
@@ -1180,60 +1257,197 @@ export default function ChatPage() {
                                                     )}
                                                 </div>
 
-                                                {/* Citations / Sources collapsible dropdown */}
-                                                {!isError &&
-                                                    message.role === "assistant" &&
-                                                    message.citations &&
-                                                    message.citations.length > 0 && (
-                                                        <div className="mt-3">
-                                                            <button
-                                                                type="button"
-                                                                aria-expanded={isSourcesOpen}
-                                                                onClick={() =>
-                                                                    toggleSources(message.messageId)
-                                                                }
-                                                                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-canvas px-2.5 py-1 text-xs font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 transition-colors cursor-pointer"
-                                                            >
-                                                                <ImageIcon
-                                                                    className="h-3.5 w-3.5 text-ink-muted"
-                                                                    strokeWidth={1.75}
-                                                                    aria-hidden="true"
-                                                                />
-                                                                <span>
-                                                                    {t("chat.sources")} (
-                                                                    <span className="font-mono tabular-nums">
-                                                                        {message.citations.length}
+                                                {/* Assistant footer (Copy + Sources toggle pills) */}
+                                                {!isStreamingThis && displayContent && (
+                                                    <div className="mt-2.5 flex flex-wrap items-center gap-2 text-ink-muted opacity-100 md:opacity-80 md:group-hover:opacity-100 md:group-focus-within:opacity-100 transition-opacity">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                handleCopy(
+                                                                    displayContent,
+                                                                    message.messageId
+                                                                )
+                                                            }
+                                                            className="inline-flex h-8 min-w-[32px] md:h-7 md:min-w-[28px] items-center justify-center gap-1 rounded-full md:rounded-md border border-border md:border-transparent bg-canvas md:bg-transparent px-2 md:px-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 transition-colors cursor-pointer"
+                                                            title={t("chat.copyResponse")}
+                                                            aria-label={t("chat.copyResponse")}
+                                                        >
+                                                            {copiedMessageId ===
+                                                            message.messageId ? (
+                                                                <>
+                                                                    <Check
+                                                                        className="h-3.5 w-3.5 text-success"
+                                                                        strokeWidth={2}
+                                                                        aria-hidden="true"
+                                                                    />
+                                                                    <span className="hidden md:inline text-[11px] font-medium text-success">
+                                                                        {t("common.copied")}
                                                                     </span>
-                                                                    )
-                                                                </span>
-                                                                <ChevronDown
-                                                                    className={`h-3.5 w-3.5 transition-transform duration-200 ${
-                                                                        isSourcesOpen
-                                                                            ? "rotate-180"
-                                                                            : ""
-                                                                    }`}
+                                                                </>
+                                                            ) : (
+                                                                <Copy
+                                                                    className="h-3.5 w-3.5"
                                                                     strokeWidth={1.75}
                                                                     aria-hidden="true"
                                                                 />
-                                                            </button>
+                                                            )}
+                                                        </button>
 
-                                                            {isSourcesOpen && (
-                                                                <div className="mt-2 flex flex-wrap gap-2.5 pt-1">
-                                                                    {message.citations.map(
-                                                                        (citation, idx) => {
+                                                        {message.role === "assistant" &&
+                                                            uniqueCitations.length > 0 && (
+                                                                <button
+                                                                    type="button"
+                                                                    aria-expanded={isSourcesOpen}
+                                                                    onClick={() =>
+                                                                        toggleSources(message.messageId)
+                                                                    }
+                                                                    className={`inline-flex items-center gap-1.5 rounded-full md:rounded-lg border px-2.5 py-1 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 transition-colors cursor-pointer ${
+                                                                        isSourcesOpen
+                                                                            ? "border-primary/30 bg-primary-soft text-primary"
+                                                                            : "border-border bg-canvas text-ink-secondary hover:bg-surface-hover hover:text-ink"
+                                                                    }`}
+                                                                >
+                                                                    <ImageIcon
+                                                                        className={`h-3.5 w-3.5 ${
+                                                                            isSourcesOpen
+                                                                                ? "text-primary"
+                                                                                : "text-ink-muted"
+                                                                        }`}
+                                                                        strokeWidth={1.75}
+                                                                        aria-hidden="true"
+                                                                    />
+                                                                    <span>
+                                                                        {t("chat.sources")} (
+                                                                        <span className="font-mono tabular-nums">
+                                                                            {uniqueCitations.length}
+                                                                        </span>
+                                                                        )
+                                                                    </span>
+                                                                    {isSourcesOpen ? (
+                                                                        <ChevronUp
+                                                                            className="h-3.5 w-3.5"
+                                                                            strokeWidth={1.75}
+                                                                            aria-hidden="true"
+                                                                        />
+                                                                    ) : (
+                                                                        <ChevronDown
+                                                                            className="h-3.5 w-3.5"
+                                                                            strokeWidth={1.75}
+                                                                            aria-hidden="true"
+                                                                        />
+                                                                    )}
+                                                                </button>
+                                                            )}
+                                                    </div>
+                                                )}
+
+                                                {/* Expanded deduplicated citations */}
+                                                {!isStreamingThis &&
+                                                    displayContent &&
+                                                    message.role === "assistant" &&
+                                                    uniqueCitations.length > 0 &&
+                                                    isSourcesOpen && (
+                                                        <div className="mt-2.5 space-y-2 pt-0.5">
+                                                            {photoCitations.length > 0 && (
+                                                                <div className="flex flex-wrap gap-2 md:gap-2.5">
+                                                                    {photoCitations.map((citation, idx) => (
+                                                                        <button
+                                                                            key={`${citation.chunkId ?? citation.mediaId}-${idx}`}
+                                                                            type="button"
+                                                                            onClick={() =>
+                                                                                setPreviewCitation(citation)
+                                                                            }
+                                                                            className="group relative h-16 w-16 md:h-20 md:w-20 overflow-hidden rounded-xl border border-border bg-surface transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
+                                                                            title={t("chat.viewSourceCitationTitle", {
+                                                                                index: idx + 1,
+                                                                            })}
+                                                                        >
+                                                                            <Image
+                                                                                src={citation.imageUrl}
+                                                                                alt={t("chat.sourceAlt", {
+                                                                                    index: idx + 1,
+                                                                                })}
+                                                                                fill
+                                                                                unoptimized
+                                                                                className="object-cover transition-transform group-hover:scale-105"
+                                                                            />
+                                                                            <span className="hidden md:inline-flex absolute bottom-1 left-1 items-center gap-1 rounded bg-ink/80 px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-white">
+                                                                                <ImageIcon className="h-2.5 w-2.5" strokeWidth={1.75} aria-hidden="true" />
+                                                                                {`#${idx + 1}`}
+                                                                            </span>
+                                                                        </button>
+                                                                    ))}
+                                                                </div>
+                                                            )}
+
+                                                            {docCitations.length > 0 && (
+                                                                <>
+                                                                    {/* Mobile compact horizontal document citation cards */}
+                                                                    <div className="flex flex-col gap-2 md:hidden">
+                                                                        {docCitations.map((citation, idx) => {
                                                                             const sourceType =
                                                                                 citation.sourceType ??
                                                                                 inferSourceType(citation.fileName, null);
-                                                                            const isDoc = sourceType !== "image";
+                                                                            const DocIcon =
+                                                                                sourceType === "pptx"
+                                                                                    ? Presentation
+                                                                                    : FileText;
+                                                                            return (
+                                                                                <button
+                                                                                    key={`${citation.chunkId ?? citation.mediaId}-${idx}`}
+                                                                                    type="button"
+                                                                                    onClick={() =>
+                                                                                        setPreviewCitation(citation)
+                                                                                    }
+                                                                                    className="flex w-full items-center gap-2.5 rounded-xl border border-border bg-canvas px-3 py-2 text-left transition-colors active:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
+                                                                                >
+                                                                                    {citation.croppedImageUrl ? (
+                                                                                        <span className="relative h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-border bg-surface">
+                                                                                            <Image
+                                                                                                src={citation.croppedImageUrl}
+                                                                                                alt={t("chat.figureAlt", {
+                                                                                                    name: citation.fileName,
+                                                                                                })}
+                                                                                                fill
+                                                                                                unoptimized
+                                                                                                className="object-cover"
+                                                                                            />
+                                                                                        </span>
+                                                                                    ) : (
+                                                                                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
+                                                                                            <DocIcon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                                                                                        </span>
+                                                                                    )}
+                                                                                    <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink">
+                                                                                        {citation.fileName}
+                                                                                    </span>
+                                                                                    <span className="shrink-0 rounded-md bg-surface-subtle px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tabular-nums text-ink-secondary">
+                                                                                        {citation.pageNumber != null
+                                                                                            ? t("chat.pageBadge", {
+                                                                                                  page: citation.pageNumber,
+                                                                                              })
+                                                                                            : sourceType}
+                                                                                    </span>
+                                                                                </button>
+                                                                            );
+                                                                        })}
+                                                                    </div>
+
+                                                                    {/* Desktop document & cropped-figure citation cards */}
+                                                                    <div className="hidden md:flex md:flex-wrap md:gap-2.5">
+                                                                        {docCitations.map((citation, idx) => {
+                                                                            const sourceType =
+                                                                                citation.sourceType ??
+                                                                                inferSourceType(citation.fileName, null);
                                                                             const DocIcon =
                                                                                 sourceType === "pptx"
                                                                                     ? Presentation
                                                                                     : FileText;
 
-                                                                            if (isDoc && citation.croppedImageUrl) {
+                                                                            if (citation.croppedImageUrl) {
                                                                                 return (
                                                                                     <button
-                                                                                        key={citation.chunkId}
+                                                                                        key={`${citation.chunkId ?? citation.mediaId}-${idx}`}
                                                                                         type="button"
                                                                                         onClick={() =>
                                                                                             setPreviewCitation(citation)
@@ -1271,118 +1485,50 @@ export default function ChatPage() {
                                                                                 );
                                                                             }
 
-                                                                            if (isDoc) {
-                                                                                return (
-                                                                                    <button
-                                                                                        key={citation.chunkId}
-                                                                                        type="button"
-                                                                                        onClick={() =>
-                                                                                            setPreviewCitation(citation)
-                                                                                        }
-                                                                                        className="flex h-20 min-w-[136px] max-w-[188px] flex-col justify-between rounded-xl border border-border bg-surface p-2.5 text-left transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
-                                                                                        title={
-                                                                                            citation.pageNumber != null
-                                                                                                ? t("chat.viewCitationPageTitle", {
-                                                                                                      name: citation.fileName,
-                                                                                                      page: citation.pageNumber,
-                                                                                                  })
-                                                                                                : t("chat.viewCitationTitle", {
-                                                                                                      name: citation.fileName,
-                                                                                                  })
-                                                                                        }
-                                                                                    >
-                                                                                        <div className="flex items-center justify-between gap-1.5">
-                                                                                            <DocIcon
-                                                                                                className="h-4 w-4 shrink-0 text-primary"
-                                                                                                strokeWidth={1.75}
-                                                                                                aria-hidden="true"
-                                                                                            />
-                                                                                            <span className="rounded bg-primary-soft px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tabular-nums text-primary">
-                                                                                                {citation.pageNumber != null
-                                                                                                    ? t("chat.pageBadge", {
-                                                                                                          page: citation.pageNumber,
-                                                                                                      })
-                                                                                                    : sourceType}
-                                                                                            </span>
-                                                                                        </div>
-                                                                                        <p className="line-clamp-2 text-[11px] font-medium leading-tight text-ink">
-                                                                                            {citation.fileName}
-                                                                                        </p>
-                                                                                    </button>
-                                                                                );
-                                                                            }
-
                                                                             return (
                                                                                 <button
-                                                                                    key={citation.chunkId}
+                                                                                    key={`${citation.chunkId ?? citation.mediaId}-${idx}`}
                                                                                     type="button"
                                                                                     onClick={() =>
                                                                                         setPreviewCitation(citation)
                                                                                     }
-                                                                                    className="group relative h-20 w-20 overflow-hidden rounded-xl border border-border bg-surface transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
-                                                                                    title={t("chat.viewSourceCitationTitle", {
-                                                                                        index: idx + 1,
-                                                                                    })}
+                                                                                    className="flex h-20 min-w-[136px] max-w-[188px] flex-col justify-between rounded-xl border border-border bg-surface p-2.5 text-left transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
+                                                                                    title={
+                                                                                        citation.pageNumber != null
+                                                                                            ? t("chat.viewCitationPageTitle", {
+                                                                                                  name: citation.fileName,
+                                                                                                  page: citation.pageNumber,
+                                                                                              })
+                                                                                            : t("chat.viewCitationTitle", {
+                                                                                                  name: citation.fileName,
+                                                                                              })
+                                                                                    }
                                                                                 >
-                                                                                    <Image
-                                                                                        src={citation.imageUrl}
-                                                                                        alt={t("chat.sourceAlt", {
-                                                                                            index: idx + 1,
-                                                                                        })}
-                                                                                        fill
-                                                                                        unoptimized
-                                                                                        className="object-cover transition-transform group-hover:scale-105"
-                                                                                    />
-                                                                                    <span className="absolute bottom-1 left-1 inline-flex items-center gap-1 rounded bg-ink/80 px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-white">
-                                                                                        <ImageIcon className="h-2.5 w-2.5" strokeWidth={1.75} aria-hidden="true" />
-                                                                                        {`#${idx + 1}`}
-                                                                                    </span>
+                                                                                    <div className="flex items-center justify-between gap-1.5">
+                                                                                        <DocIcon
+                                                                                            className="h-4 w-4 shrink-0 text-primary"
+                                                                                            strokeWidth={1.75}
+                                                                                            aria-hidden="true"
+                                                                                        />
+                                                                                        <span className="rounded bg-primary-soft px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tabular-nums text-primary">
+                                                                                            {citation.pageNumber != null
+                                                                                                ? t("chat.pageBadge", {
+                                                                                                      page: citation.pageNumber,
+                                                                                                  })
+                                                                                                : sourceType}
+                                                                                        </span>
+                                                                                    </div>
+                                                                                    <p className="line-clamp-2 text-[11px] font-medium leading-tight text-ink">
+                                                                                        {citation.fileName}
+                                                                                    </p>
                                                                                 </button>
                                                                             );
-                                                                        }
-                                                                    )}
-                                                                </div>
+                                                                        })}
+                                                                    </div>
+                                                                </>
                                                             )}
                                                         </div>
                                                     )}
-
-                                                {/* Action buttons (copy response) */}
-                                                {!isStreamingThis && displayContent && (
-                                                    <div className="mt-2 flex items-center gap-2 text-ink-muted opacity-100 md:opacity-75 md:group-hover:opacity-100 md:group-focus-within:opacity-100 transition-opacity">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() =>
-                                                                handleCopy(
-                                                                    displayContent,
-                                                                    message.messageId
-                                                                )
-                                                            }
-                                                            className="flex items-center gap-1 rounded-md px-1.5 py-1 hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 transition-colors cursor-pointer"
-                                                            title={t("chat.copyResponse")}
-                                                            aria-label={t("chat.copyResponse")}
-                                                        >
-                                                            {copiedMessageId ===
-                                                            message.messageId ? (
-                                                                <>
-                                                                    <Check
-                                                                        className="h-3.5 w-3.5 text-success"
-                                                                        strokeWidth={1.75}
-                                                                        aria-hidden="true"
-                                                                    />
-                                                                    <span className="text-[11px] font-medium text-success">
-                                                                        {t("common.copied")}
-                                                                    </span>
-                                                                </>
-                                                            ) : (
-                                                                <Copy
-                                                                    className="h-3.5 w-3.5"
-                                                                    strokeWidth={1.75}
-                                                                    aria-hidden="true"
-                                                                />
-                                                            )}
-                                                        </button>
-                                                    </div>
-                                                )}
                                             </>
                                         )}
                                     </div>
@@ -1394,14 +1540,14 @@ export default function ChatPage() {
                 </div>
 
                 {/* Input bar */}
-                <div className="shrink-0 border-t border-border bg-surface px-4 md:px-6 pt-3 pb-7 md:py-3">
+                <div className="shrink-0 border-t border-border bg-surface px-3.5 py-2.5 md:px-6 md:py-3">
                     <div className="mx-auto w-full max-w-3xl">
                         <div className="mb-2 flex items-center">
                             {isScopeLocked ? (
                                 <span
                                     data-testid="composer-subject-readonly"
                                     title={t("chat.scopeLockedHint")}
-                                    className="inline-flex h-8 max-w-full cursor-default items-center gap-1.5 rounded-lg border border-border bg-canvas px-2.5 text-xs font-medium text-ink-secondary"
+                                    className="inline-flex h-8 max-w-full cursor-default items-center gap-1.5 rounded-full md:rounded-lg border border-border bg-canvas px-3 md:px-2.5 text-xs font-medium text-ink-secondary"
                                 >
                                     {activeSubject ? (
                                         <Folder
@@ -1421,46 +1567,80 @@ export default function ChatPage() {
                                     </span>
                                 </span>
                             ) : (
-                                <div className="relative inline-flex h-8 max-w-full items-center rounded-lg border border-border bg-surface text-ink transition-colors hover:border-border-strong focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
-                                    {activeSubject ? (
-                                        <Folder
-                                            className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 shrink-0 text-ink-muted"
-                                            strokeWidth={1.75}
-                                            aria-hidden="true"
-                                        />
-                                    ) : (
-                                        <Layers
-                                            className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 shrink-0 text-ink-muted"
-                                            strokeWidth={1.75}
-                                            aria-hidden="true"
-                                        />
-                                    )}
-                                    <select
-                                        aria-label={t("chat.scopeAria")}
-                                        data-testid="composer-subject-select"
-                                        value={subjectFilter}
-                                        onChange={(e) => setSubjectFilter(e.target.value)}
+                                <>
+                                    {/* Mobile scope pill opening BottomSheet */}
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowMobileScopeSheet(true)}
                                         disabled={isSending || isStreaming}
-                                        className="h-full max-w-full appearance-none bg-transparent pl-7 pr-7 text-xs font-medium text-ink outline-none cursor-pointer disabled:opacity-60"
+                                        aria-label={t("chat.scopeAria")}
+                                        className="md:hidden inline-flex h-8 max-w-full items-center gap-1.5 rounded-full border border-border bg-canvas px-3 text-xs font-medium text-ink transition-colors active:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-60 cursor-pointer"
                                     >
-                                        <option value="">{t("chat.scopeAll")}</option>
-                                        {subjects.map((subject) => (
-                                            <option key={subject.id} value={subject.id}>
-                                                {subject.name}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <ChevronDown
-                                        className="pointer-events-none absolute right-2 h-3.5 w-3.5 shrink-0 text-ink-muted"
-                                        strokeWidth={1.75}
-                                        aria-hidden="true"
-                                    />
-                                </div>
+                                        {activeSubject ? (
+                                            <FolderOpen
+                                                className="h-3.5 w-3.5 shrink-0 text-primary"
+                                                strokeWidth={1.85}
+                                                aria-hidden="true"
+                                            />
+                                        ) : (
+                                            <Layers
+                                                className="h-3.5 w-3.5 shrink-0 text-primary"
+                                                strokeWidth={1.85}
+                                                aria-hidden="true"
+                                            />
+                                        )}
+                                        <span className="truncate">
+                                            {activeSubject ? activeSubject.name : t("chat.scopeAll")}
+                                        </span>
+                                        <ChevronDown
+                                            className="h-3.5 w-3.5 shrink-0 text-ink-muted"
+                                            strokeWidth={1.75}
+                                            aria-hidden="true"
+                                        />
+                                    </button>
+
+                                    {/* Desktop native select (unchanged) */}
+                                    <div className="hidden md:inline-flex relative h-8 max-w-full items-center rounded-lg border border-border bg-surface text-ink transition-colors hover:border-border-strong focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
+                                        {activeSubject ? (
+                                            <Folder
+                                                className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 shrink-0 text-ink-muted"
+                                                strokeWidth={1.75}
+                                                aria-hidden="true"
+                                            />
+                                        ) : (
+                                            <Layers
+                                                className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 shrink-0 text-ink-muted"
+                                                strokeWidth={1.75}
+                                                aria-hidden="true"
+                                            />
+                                        )}
+                                        <select
+                                            aria-label={t("chat.scopeAria")}
+                                            data-testid="composer-subject-select"
+                                            value={subjectFilter}
+                                            onChange={(e) => setSubjectFilter(e.target.value)}
+                                            disabled={isSending || isStreaming}
+                                            className="h-full max-w-full appearance-none bg-transparent pl-7 pr-7 text-xs font-medium text-ink outline-none cursor-pointer disabled:opacity-60"
+                                        >
+                                            <option value="">{t("chat.scopeAll")}</option>
+                                            {subjects.map((subject) => (
+                                                <option key={subject.id} value={subject.id}>
+                                                    {subject.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <ChevronDown
+                                            className="pointer-events-none absolute right-2 h-3.5 w-3.5 shrink-0 text-ink-muted"
+                                            strokeWidth={1.75}
+                                            aria-hidden="true"
+                                        />
+                                    </div>
+                                </>
                             )}
                         </div>
 
                         <form onSubmit={handleSend} className="w-full">
-                            <div className="flex w-full items-center gap-2.5 rounded-xl border border-border-strong bg-canvas/60 px-3.5 py-2 transition-colors focus-within:border-primary focus-within:bg-surface focus-within:ring-2 focus-within:ring-primary/15">
+                            <div className="flex w-full items-center gap-2.5 rounded-2xl md:rounded-xl border border-border-strong bg-canvas/60 px-3.5 py-2 transition-colors focus-within:border-primary focus-within:bg-surface focus-within:ring-2 focus-within:ring-primary/15">
                             <input
                                 ref={questionInputRef}
                                 value={question}
@@ -1475,7 +1655,7 @@ export default function ChatPage() {
                                     type="button"
                                     onClick={handleStopGenerating}
                                     aria-label={t("chat.stopGeneratingAria")}
-                                    className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-danger/30 bg-danger-soft/50 px-2.5 text-xs font-semibold text-danger-ink hover:bg-danger-soft active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/30 transition-colors cursor-pointer"
+                                    className="flex h-8 shrink-0 items-center gap-1.5 rounded-full md:rounded-lg border border-danger/30 bg-danger-soft/50 px-2.5 text-xs font-semibold text-danger-ink hover:bg-danger-soft active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/30 transition-colors cursor-pointer"
                                     title={t("chat.stopGeneratingAria")}
                                 >
                                     <Square className="h-2.5 w-2.5 fill-current" strokeWidth={1.75} aria-hidden="true" />
@@ -1486,7 +1666,7 @@ export default function ChatPage() {
                                     type="submit"
                                     disabled={isSending || !question.trim()}
                                     aria-label={t("chat.sendMessageAria")}
-                                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-white hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full md:rounded-lg bg-primary text-white hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
                                 >
                                     {isSending ? (
                                         <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} aria-hidden="true" />
@@ -1497,8 +1677,11 @@ export default function ChatPage() {
                             )}
                         </div>
                         </form>
-                        <p className="mt-2 text-center text-[11px] text-ink-muted">
+                        <p className="mt-2 hidden md:block text-center text-[11px] text-ink-muted">
                             {t("chat.disclaimer")}
+                        </p>
+                        <p className="mt-1.5 md:hidden text-center text-[11px] text-ink-muted truncate">
+                            {t("chat.disclaimerShort")}
                         </p>
                     </div>
                 </div>
@@ -1543,6 +1726,123 @@ export default function ChatPage() {
                         onSubmitRename={handleRenameSubmit}
                     />
                 </div>
+            </BottomSheet>
+
+            {/* Mobile Subject Scope Picker Sheet */}
+            <BottomSheet
+                open={showMobileScopeSheet}
+                onClose={() => setShowMobileScopeSheet(false)}
+                title={t("chat.scopeLabel")}
+            >
+                <div className="max-h-[60vh] overflow-y-auto px-4 pb-6 pt-1 space-y-1.5">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setSubjectFilter("");
+                            setShowMobileScopeSheet(false);
+                        }}
+                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors cursor-pointer ${
+                            !subjectFilter
+                                ? "bg-primary-soft text-primary"
+                                : "text-ink hover:bg-surface-hover active:bg-surface-subtle"
+                        }`}
+                    >
+                        <Layers
+                            className={`h-4 w-4 shrink-0 ${
+                                !subjectFilter ? "text-primary" : "text-ink-muted"
+                            }`}
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                        />
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                            {t("chat.scopeAll")}
+                        </span>
+                        {!subjectFilter && (
+                            <Check className="h-4 w-4 shrink-0 text-primary" strokeWidth={2} aria-hidden="true" />
+                        )}
+                    </button>
+
+                    {subjects.map((subject) => {
+                        const isSelected = subjectFilter === subject.id;
+                        return (
+                            <button
+                                key={subject.id}
+                                type="button"
+                                onClick={() => {
+                                    setSubjectFilter(subject.id);
+                                    setShowMobileScopeSheet(false);
+                                }}
+                                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors cursor-pointer ${
+                                    isSelected
+                                        ? "bg-primary-soft text-primary"
+                                        : "text-ink hover:bg-surface-hover active:bg-surface-subtle"
+                                }`}
+                            >
+                                <FolderOpen
+                                    className={`h-4 w-4 shrink-0 ${
+                                        isSelected ? "text-primary" : "text-ink-muted"
+                                    }`}
+                                    strokeWidth={1.75}
+                                    aria-hidden="true"
+                                />
+                                <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                                    {subject.name}
+                                </span>
+                                {isSelected && (
+                                    <Check className="h-4 w-4 shrink-0 text-primary" strokeWidth={2} aria-hidden="true" />
+                                )}
+                            </button>
+                        );
+                    })}
+                </div>
+            </BottomSheet>
+
+            {/* Mobile Rename Active Session Sheet */}
+            <BottomSheet
+                open={showMobileRenameSheet}
+                onClose={closeMobileRenameSheet}
+                title={t("chat.renameConversationTitle")}
+            >
+                <form onSubmit={handleMobileRenameSubmit} className="px-4 pb-6 pt-2 space-y-4">
+                    <div className="space-y-1.5">
+                        <input
+                            type="text"
+                            value={mobileRenameDraft}
+                            onChange={(e) => setMobileRenameDraft(e.target.value)}
+                            placeholder={t("chat.renamePlaceholder")}
+                            aria-label={t("chat.renameTitleAria")}
+                            disabled={isMobileRenaming}
+                            maxLength={200}
+                            autoFocus
+                            className="h-11 w-full rounded-xl border border-border bg-canvas px-3.5 text-base text-ink placeholder:text-ink-muted outline-none focus:border-primary focus:bg-surface focus:ring-2 focus:ring-primary/20 disabled:opacity-60"
+                        />
+                        {mobileRenameError && (
+                            <p role="alert" className="text-xs text-danger-ink">
+                                {mobileRenameError}
+                            </p>
+                        )}
+                    </div>
+                    <div className="flex items-center justify-end gap-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isMobileRenaming}
+                            onClick={closeMobileRenameSheet}
+                        >
+                            {t("common.cancel")}
+                        </Button>
+                        <Button
+                            type="submit"
+                            variant="primary"
+                            size="sm"
+                            loading={isMobileRenaming}
+                            disabled={isMobileRenaming || !mobileRenameDraft.trim()}
+                        >
+                            {t("common.save")}
+                        </Button>
+                    </div>
+                </form>
             </BottomSheet>
         </div>
     );

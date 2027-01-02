@@ -8,6 +8,7 @@ import {
     AlertCircle,
     AlertTriangle,
     ArrowLeft,
+    Camera,
     Download,
     Eye,
     FileText,
@@ -25,6 +26,7 @@ import {
 import { BottomSheet } from "@/components/BottomSheet";
 import { DocumentDetailModal } from "@/components/DocumentDetailModal";
 import { useI18n } from "@/components/I18nProvider";
+import { MobileCaptureSheet } from "@/components/MobileCaptureSheet";
 import { Badge, BadgeVariant } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -114,6 +116,7 @@ export default function SubjectDetailPage() {
     const [previewMedia, setPreviewMedia] = useState<MediaItem | null>(null);
     const [actionMedia, setActionMedia] = useState<MediaItem | null>(null);
     const [moveMedia, setMoveMedia] = useState<MediaItem | null>(null);
+    const [captureOpen, setCaptureOpen] = useState(false);
     const [menuMediaId, setMenuMediaId] = useState<string | null>(null);
 
     const [editOpen, setEditOpen] = useState(false);
@@ -406,9 +409,10 @@ export default function SubjectDetailPage() {
         : null;
 
     return (
-        <div className="mx-auto max-w-5xl px-4 py-5 md:px-8 md:py-7">
-            {/* Compact mobile-style top bar */}
-            <div className="flex items-center gap-3">
+        <div className="mx-auto max-w-5xl px-4 pb-6 md:px-8 md:py-7">
+            {/* Compact sticky mobile-style top bar */}
+            <div className="sticky top-0 z-20 -mx-4 mb-3 border-b border-border bg-surface px-4 pt-[env(safe-area-inset-top)] md:static md:mx-0 md:mb-0 md:border-0 md:bg-transparent md:p-0">
+            <div className="flex items-center gap-3 py-2.5 md:py-0">
                 <Link
                     href="/dashboard"
                     aria-label={t("nav.subjects")}
@@ -455,15 +459,27 @@ export default function SubjectDetailPage() {
                         </button>
                     )}
 
-                    <Button
-                        onClick={() => router.push(uploadUrl)}
-                        aria-label={t("subjects.uploadPhotos")}
-                        className="h-9 w-9 shrink-0 rounded-full p-0 md:w-auto md:rounded-lg md:px-4"
+                    <button
+                        type="button"
+                        onClick={() => setCaptureOpen(true)}
+                        aria-label={t("nav.captureFabLabel")}
+                        className="flex md:hidden h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary transition-colors hover:bg-surface-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
                     >
-                        <Plus className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                        <span className="hidden md:inline">{t("subjects.uploadPhotos")}</span>
-                    </Button>
+                        <Camera className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+                    </button>
+
+                    <div className="hidden md:block">
+                        <Button
+                            onClick={() => router.push(uploadUrl)}
+                            aria-label={t("subjects.uploadPhotos")}
+                            className="h-9 shrink-0 rounded-lg px-4"
+                        >
+                            <Plus className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                            <span>{t("subjects.uploadPhotos")}</span>
+                        </Button>
+                    </div>
                 </div>
+            </div>
             </div>
 
             {!isLoading && subject?.description?.trim() && (
@@ -1103,6 +1119,12 @@ export default function SubjectDetailPage() {
                     </div>
                 )}
             </BottomSheet>
+
+            <MobileCaptureSheet
+                open={captureOpen}
+                onClose={() => setCaptureOpen(false)}
+                initialSubjectId={id}
+            />
         </div>
     );
 }

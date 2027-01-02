@@ -3,7 +3,14 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, ArrowLeft, Loader2, Trash2 } from "lucide-react";
+import {
+    AlertCircle,
+    ArrowLeft,
+    Loader2,
+    MoreHorizontal,
+    Pencil,
+    Trash2,
+} from "lucide-react";
 import {
     ChatCitation,
     deleteQuiz,
@@ -12,8 +19,10 @@ import {
     QuizDetail,
     QuizQuestionItem,
     submitQuizAttempt,
+    updateQuiz,
 } from "@/lib/api-client";
 import { useI18n } from "@/components/I18nProvider";
+import { BottomSheet } from "@/components/BottomSheet";
 import { CitationPreviewModal } from "@/components/CitationPreviewModal";
 import { QuizLearnPlayer } from "@/components/studio/QuizLearnPlayer";
 import { QuizResultsSummary } from "@/components/studio/QuizResultsSummary";
@@ -60,6 +69,12 @@ export default function QuizPracticePage() {
         percent: 0,
     });
     const [isDeleting, setIsDeleting] = useState(false);
+    const [moreSheetOpen, setMoreSheetOpen] = useState(false);
+    const [renameSheetOpen, setRenameSheetOpen] = useState(false);
+    const [renameDraft, setRenameDraft] = useState("");
+    const [renameError, setRenameError] = useState("");
+    const [isRenaming, setIsRenaming] = useState(false);
+    const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
     const [previewCitation, setPreviewCitation] = useState<ChatCitation | null>(
         null,
     );
@@ -254,26 +269,56 @@ export default function QuizPracticePage() {
         [mode, isResultsView, isDrillRound, liveProgress, startFreshFullRound],
     );
 
-    async function handleDelete() {
-        if (
-            !quiz ||
-            quiz.status === "generating" ||
-            isDeleting ||
-            isSubmitting
-        ) {
-            return;
-        }
-        if (!confirm(tRef.current("studio.deleteItemConfirm", { title: quiz.title }))) return;
+    async function executeDelete() {
+        if (!quiz || quiz.status === "generating" || isDeleting || isSubmitting) return;
         setIsDeleting(true);
         setError("");
         try {
             await deleteQuiz(quiz.id);
+            setDeleteConfirmOpen(false);
             router.push("/dashboard/studio");
         } catch (err) {
+            setDeleteConfirmOpen(false);
             setError(
-                err instanceof Error ? err.message : tRef.current("quiz.deleteFailed"),
+                err instanceof Error ? err.message : t("quiz.deleteFailed"),
             );
             setIsDeleting(false);
+        }
+    }
+
+    function handleDelete() {
+        if (!quiz || quiz.status === "generating" || isDeleting || isSubmitting) return;
+        setDeleteConfirmOpen(true);
+    }
+
+    function closeRenameSheet() {
+        if (isRenaming) return;
+        setRenameSheetOpen(false);
+        setRenameDraft("");
+        setRenameError("");
+    }
+
+    async function handleRenameSubmit(e: React.FormEvent<HTMLFormElement>) {
+        e.preventDefault();
+        if (!quiz || isRenaming) return;
+        const trimmed = renameDraft.trim();
+        if (!trimmed) return;
+        if (trimmed === quiz.title) {
+            closeRenameSheet();
+            return;
+        }
+        setIsRenaming(true);
+        setRenameError("");
+        try {
+            const updated = await updateQuiz(quiz.id, { title: trimmed });
+            setQuiz(updated);
+            setRenameSheetOpen(false);
+            setRenameDraft("");
+            setRenameError("");
+        } catch (err) {
+            setRenameError(err instanceof Error ? err.message : t("studio.renameFailed"));
+        } finally {
+            setIsRenaming(false);
         }
     }
 
@@ -309,7 +354,7 @@ export default function QuizPracticePage() {
     if (!quiz) {
         return (
             <div className="min-h-full bg-canvas">
-                <header className="sticky top-0 z-20 border-b border-border bg-surface">
+                <header className="sticky top-0 z-20 border-b border-border bg-surface pt-[env(safe-area-inset-top)]">
                     <div className="flex min-h-[56px] items-center gap-3 px-3 py-1.5 sm:px-5">
                         <Link
                             href="/dashboard/studio"
@@ -350,12 +395,87 @@ export default function QuizPracticePage() {
     return (
         <div ref={pageRootRef} className="min-h-full bg-canvas">
             {/* Sticky Focus Topbar */}
-            <header className="sticky top-0 z-20 border-b border-border bg-surface">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-1.5 sm:min-h-[56px] sm:flex-nowrap sm:px-5 sm:py-2">
+            <header className="sticky top-0 z-20 border-b border-border bg-surface pt-[env(safe-area-inset-top)]">
+                {/* Mobile Single-Row Header: ← · Title · Counter · ⋯ */}
+                <div className="flex md:hidden min-h-[52px] items-center gap-1.5 px-2 py-1.5">
+                    <Link
+                        href="/dashboard/studio"
+                        aria-label={t("studio.title")}
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-ink-secondary transition-colors active:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                    >
+                        <ArrowLeft className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                    </Link>
+
+                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">
+                        {quiz.title}
+                    </span>
+
+                    {isReady && (
+                        <span className="shrink-0 font-mono text-xs font-medium tabular-nums text-ink-muted">
+                            {displayProgress.current}/{displayProgress.total}
+                        </span>
+                    )}
+
+                    <button
+                        type="button"
+                        disabled={quiz.status === "generating" || isDeleting || isSubmitting}
+                        aria-label={t("studio.moreActionsAria")}
+                        onClick={() => setMoreSheetOpen(true)}
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-ink-secondary transition-colors active:bg-surface-hover disabled:opacity-40 cursor-pointer"
+                    >
+                        <MoreHorizontal className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                    </button>
+                </div>
+
+                {/* Slim Mobile Mode Strip (Learn | Test) */}
+                {isReady && (
+                    <div className="flex md:hidden items-center justify-between gap-2 border-t border-border bg-canvas/70 px-3 py-1.5">
+                        <div className="flex items-center gap-2 min-w-0">
+                            {isDrillRound && (
+                                <Badge variant="primary">{t("quiz.retryMissed")}</Badge>
+                            )}
+                        </div>
+                        <div
+                            role="group"
+                            aria-label={t("quiz.modeAria")}
+                            className="inline-flex items-center rounded-lg border border-border bg-surface p-0.5"
+                        >
+                            <button
+                                type="button"
+                                aria-pressed={mode === "learn"}
+                                disabled={isSubmitting}
+                                onClick={() => handleSwitchMode("learn")}
+                                className={`inline-flex h-8 items-center rounded-md px-3 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer ${
+                                    mode === "learn"
+                                        ? "bg-primary text-white"
+                                        : "text-ink-secondary"
+                                }`}
+                            >
+                                {t("quiz.learnMode")}
+                            </button>
+                            <button
+                                type="button"
+                                aria-pressed={mode === "test"}
+                                disabled={isSubmitting}
+                                onClick={() => handleSwitchMode("test")}
+                                className={`inline-flex h-8 items-center rounded-md px-3 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer ${
+                                    mode === "test"
+                                        ? "bg-primary text-white"
+                                        : "text-ink-secondary"
+                                }`}
+                            >
+                                {t("quiz.testMode")}
+                            </button>
+                        </div>
+                    </div>
+                )}
+
+                {/* Desktop Sticky Header */}
+                <div className="hidden md:flex min-h-[56px] items-center gap-3 px-5 py-2">
                     {/* Left: Back link */}
                     <Link
                         href="/dashboard/studio"
-                        className="order-1 inline-flex shrink-0 min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm sm:text-xs lg:text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                        className="order-1 inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs lg:text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                     >
                         <ArrowLeft
                             className="h-4 w-4 shrink-0"
@@ -365,8 +485,8 @@ export default function QuizPracticePage() {
                         <span>{t("studio.title")}</span>
                     </Link>
 
-                    {/* Right: Delete button (Row 1 right on mobile, far right on desktop) */}
-                    <div className="order-2 ml-auto sm:order-4 sm:ml-0 shrink-0">
+                    {/* Right: Delete button */}
+                    <div className="order-4 shrink-0">
                         <Button
                             type="button"
                             variant="ghost"
@@ -379,7 +499,7 @@ export default function QuizPracticePage() {
                             }
                             loading={isDeleting}
                             onClick={handleDelete}
-                            className="min-h-[44px] sm:min-h-0 px-2.5 text-ink-muted hover:text-danger"
+                            className="px-2.5 text-ink-muted hover:text-danger"
                         >
                             <Trash2
                                 className="h-3.5 w-3.5"
@@ -391,11 +511,8 @@ export default function QuizPracticePage() {
                     </div>
 
                     {/* Single Quiz Title H1 */}
-                    <div className="order-3 w-full min-w-0 sm:order-2 sm:w-auto sm:flex-1 flex items-center gap-2">
-                        <span
-                            className="hidden sm:inline text-border-strong"
-                            aria-hidden="true"
-                        >
+                    <div className="order-2 min-w-0 flex-1 flex items-center gap-2">
+                        <span className="text-border-strong" aria-hidden="true">
                             /
                         </span>
                         <h1 className="min-w-0 flex-1 truncate text-sm lg:text-base font-bold tracking-tight text-ink">
@@ -405,7 +522,7 @@ export default function QuizPracticePage() {
 
                     {/* Center: Drill badge, progress counter & Learn | Test toggle */}
                     {isReady && (
-                        <div className="order-4 sm:order-3 flex w-full sm:w-auto items-center justify-between sm:justify-center gap-2.5 pb-1 sm:pb-0 shrink-0">
+                        <div className="order-3 flex items-center justify-center gap-2.5 shrink-0">
                             <div className="flex items-center gap-2">
                                 {isDrillRound && (
                                     <Badge variant="primary">{t("quiz.retryMissed")}</Badge>
@@ -426,7 +543,7 @@ export default function QuizPracticePage() {
                                     aria-pressed={mode === "learn"}
                                     disabled={isSubmitting}
                                     onClick={() => handleSwitchMode("learn")}
-                                    className={`inline-flex min-h-[44px] sm:min-h-[32px] items-center rounded-md px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-50 cursor-pointer ${
+                                    className={`inline-flex min-h-[32px] items-center rounded-md px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-50 cursor-pointer ${
                                         mode === "learn"
                                             ? "bg-primary text-white"
                                             : "text-ink-secondary hover:bg-surface-hover hover:text-ink"
@@ -439,7 +556,7 @@ export default function QuizPracticePage() {
                                     aria-pressed={mode === "test"}
                                     disabled={isSubmitting}
                                     onClick={() => handleSwitchMode("test")}
-                                    className={`inline-flex min-h-[44px] sm:min-h-[32px] items-center rounded-md px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-50 cursor-pointer ${
+                                    className={`inline-flex min-h-[32px] items-center rounded-md px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-50 cursor-pointer ${
                                         mode === "test"
                                             ? "bg-primary text-white"
                                             : "text-ink-secondary hover:bg-surface-hover hover:text-ink"
@@ -486,7 +603,7 @@ export default function QuizPracticePage() {
                 </div>
             )}
 
-            <div className="px-4 py-6 sm:px-6 md:py-10">
+            <div className="px-4 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 md:py-10">
                 {quiz.status === "generating" ? (
                     <div className="mx-auto max-w-xl py-6">
                         <Card className="p-8 text-center space-y-3">
@@ -559,6 +676,125 @@ export default function QuizPracticePage() {
                 citation={previewCitation}
                 onClose={handleCloseCitation}
             />
+
+            {/* Quiz More Actions Sheet (Rename / Delete) */}
+            <BottomSheet
+                open={moreSheetOpen}
+                onClose={() => setMoreSheetOpen(false)}
+                title={quiz.title}
+            >
+                <div className="px-4 pb-6 pt-1 space-y-1">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setMoreSheetOpen(false);
+                            setRenameDraft(quiz.title);
+                            setRenameError("");
+                            setRenameSheetOpen(true);
+                        }}
+                        className="flex w-full min-h-[48px] items-center gap-3 rounded-xl px-3.5 text-left text-sm font-medium text-ink transition-colors hover:bg-surface-hover active:bg-surface-subtle cursor-pointer"
+                    >
+                        <Pencil className="h-4 w-4 shrink-0 text-ink-secondary" strokeWidth={1.75} aria-hidden="true" />
+                        <span>{t("studio.renameArtifact")}</span>
+                    </button>
+                    <button
+                        type="button"
+                        disabled={quiz.status === "generating" || isDeleting || isSubmitting}
+                        onClick={() => {
+                            setMoreSheetOpen(false);
+                            setDeleteConfirmOpen(true);
+                        }}
+                        className="flex w-full min-h-[48px] items-center gap-3 rounded-xl px-3.5 text-left text-sm font-medium text-danger transition-colors hover:bg-danger-soft/50 active:bg-danger-soft disabled:opacity-40 cursor-pointer"
+                    >
+                        <Trash2 className="h-4 w-4 shrink-0 text-danger" strokeWidth={1.75} aria-hidden="true" />
+                        <span>{t("studio.deleteArtifact")}</span>
+                    </button>
+                </div>
+            </BottomSheet>
+
+            {/* Rename Quiz Sheet */}
+            <BottomSheet
+                open={renameSheetOpen}
+                onClose={closeRenameSheet}
+                title={t("studio.renameTitle")}
+            >
+                <form onSubmit={handleRenameSubmit} className="px-4 pb-6 pt-2 space-y-4">
+                    <div className="space-y-1.5">
+                        <input
+                            type="text"
+                            value={renameDraft}
+                            onChange={(e) => setRenameDraft(e.target.value)}
+                            placeholder={t("studio.renamePlaceholder")}
+                            aria-label={t("studio.renamePlaceholder")}
+                            disabled={isRenaming}
+                            maxLength={255}
+                            autoFocus
+                            className="h-11 w-full rounded-xl border border-border bg-canvas px-3.5 text-base text-ink placeholder:text-ink-muted outline-none focus:border-primary focus:bg-surface focus:ring-2 focus:ring-primary/20 disabled:opacity-60"
+                        />
+                        {renameError && (
+                            <p role="alert" className="text-xs text-danger-ink">
+                                {renameError}
+                            </p>
+                        )}
+                    </div>
+                    <div className="flex items-center justify-end gap-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isRenaming}
+                            onClick={closeRenameSheet}
+                        >
+                            {t("common.cancel")}
+                        </Button>
+                        <Button
+                            type="submit"
+                            variant="primary"
+                            size="sm"
+                            loading={isRenaming}
+                            disabled={isRenaming || !renameDraft.trim()}
+                        >
+                            {t("common.save")}
+                        </Button>
+                    </div>
+                </form>
+            </BottomSheet>
+
+            {/* Confirm Delete Quiz Sheet */}
+            <BottomSheet
+                open={deleteConfirmOpen}
+                onClose={() => {
+                    if (!isDeleting) setDeleteConfirmOpen(false);
+                }}
+                title={t("studio.deleteConfirmTitle")}
+            >
+                <div className="px-4 pb-6 pt-1 space-y-4">
+                    <p className="text-sm text-ink-secondary">
+                        {t("studio.deleteItemConfirm", { title: quiz.title })}
+                    </p>
+                    <div className="flex items-center justify-end gap-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isDeleting}
+                            onClick={() => setDeleteConfirmOpen(false)}
+                        >
+                            {t("common.cancel")}
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="danger"
+                            size="sm"
+                            loading={isDeleting}
+                            disabled={isDeleting}
+                            onClick={() => void executeDelete()}
+                        >
+                            {t("studio.deleteConfirmAction")}
+                        </Button>
+                    </div>
+                </div>
+            </BottomSheet>
         </div>
     );
 }

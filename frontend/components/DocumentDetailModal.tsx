@@ -381,7 +381,7 @@ function DocumentDetailContent({
                     </div>
                 )}
 
-                {media?.ocrWarning && (
+                {media && Boolean(media.ocrWarning?.trim()) && (
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warning/20 bg-warning-soft/60 px-5 py-2 text-xs text-warning">
                         <div className="flex min-w-0 flex-1 items-center gap-2">
                             <AlertTriangle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />

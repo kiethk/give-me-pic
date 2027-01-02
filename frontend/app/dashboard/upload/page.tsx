@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import {
     AlertCircle,
+    ArrowLeft,
     Camera,
     Check,
     ChevronDown,
@@ -13,6 +14,7 @@ import {
     ImagePlus,
     Inbox,
     Loader2,
+    Plus,
     Presentation,
     RotateCw,
     Upload,
@@ -38,9 +40,10 @@ import {
     uploadMedia,
 } from "@/lib/api-client";
 import { useUploadQueue, type QueuedUploadItem } from "@/lib/use-upload-queue";
-import { consumePendingUploadFiles, subscribePendingUploadFiles } from "@/lib/pending-upload-store";
+import { consumePendingUploadPayload, subscribePendingUploadPayload } from "@/lib/pending-upload-store";
 import { DocumentDetailModal } from "@/components/DocumentDetailModal";
 import { useI18n } from "@/components/I18nProvider";
+import { MobileCaptureSheet } from "@/components/MobileCaptureSheet";
 import { PdfThumbnail } from "@/components/preview/PdfThumbnail";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -189,6 +192,7 @@ export default function UploadPage() {
     const [retryingRecentId, setRetryingRecentId] = useState<string | null>(null);
     const [previewMedia, setPreviewMedia] = useState<MediaItem | null>(null);
     const [previewLocalFile, setPreviewLocalFile] = useState<File | null>(null);
+    const [showCaptureSheet, setShowCaptureSheet] = useState(false);
 
     const fileInputRef = useRef<HTMLInputElement>(null);
     const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -383,12 +387,20 @@ export default function UploadPage() {
     );
 
     const handleIncomingFiles = useCallback(
-        async (files: FileList | File[], options?: { fromPaste?: boolean }) => {
+        async (
+            files: FileList | File[],
+            options?: { fromPaste?: boolean; subjectIdOverride?: string | null },
+        ) => {
             try {
                 const rawFiles = Array.from(files);
                 if (rawFiles.length === 0) return;
 
                 setUploadError(null);
+                const hasSubjectOverride =
+                    options !== undefined && Object.prototype.hasOwnProperty.call(options, "subjectIdOverride");
+                if (hasSubjectOverride) {
+                    setSelectedSubjectId(options.subjectIdOverride ?? AUTO_SORT_VALUE);
+                }
 
                 const normalizedFiles = rawFiles.map((file, idx) => {
                     let fileName = file.name;
@@ -454,7 +466,9 @@ export default function UploadPage() {
                     const hasUploadableDocs = docFiles.length > 0 && !offline;
                     if (imageFiles.length === 0 && !hasUploadableDocs) return;
 
-                    const targetSubjectId = await resolveTargetSubjectId();
+                    const targetSubjectId = hasSubjectOverride
+                        ? (options.subjectIdOverride ?? null)
+                        : await resolveTargetSubjectId();
                     if (targetSubjectId === "invalid") return;
 
                     const trimmedCaption = caption.trim() || undefined;
@@ -575,26 +589,39 @@ export default function UploadPage() {
         });
     }
 
+    const handleIncomingFilesRef = useRef(handleIncomingFiles);
     useEffect(() => {
-        const pending = consumePendingUploadFiles();
-        if (pending.length > 0) {
+        handleIncomingFilesRef.current = handleIncomingFiles;
+    }, [handleIncomingFiles]);
+
+    useEffect(() => {
+        const pending = consumePendingUploadPayload();
+        if (pending.files.length > 0) {
+            const hasOverride = Object.prototype.hasOwnProperty.call(pending, "subjectId");
             const timer = setTimeout(() => {
-                void handleIncomingFiles(pending);
+                void handleIncomingFilesRef.current(
+                    pending.files,
+                    hasOverride ? { subjectIdOverride: pending.subjectId ?? null } : undefined,
+                );
             }, 0);
             return () => clearTimeout(timer);
         }
 
-        const unsubscribe = subscribePendingUploadFiles((files) => {
-            if (files.length > 0) {
-                const consumed = consumePendingUploadFiles();
-                if (consumed.length > 0) {
-                    void handleIncomingFiles(consumed);
+        const unsubscribe = subscribePendingUploadPayload((payload) => {
+            if (payload.files.length > 0) {
+                const consumed = consumePendingUploadPayload();
+                if (consumed.files.length > 0) {
+                    const hasOverride = Object.prototype.hasOwnProperty.call(consumed, "subjectId");
+                    void handleIncomingFilesRef.current(
+                        consumed.files,
+                        hasOverride ? { subjectIdOverride: consumed.subjectId ?? null } : undefined,
+                    );
                 }
             }
         });
 
         return unsubscribe;
-    }, [handleIncomingFiles]);
+    }, []);
 
     useEffect(() => {
         function handlePaste(e: ClipboardEvent) {
@@ -765,9 +792,33 @@ export default function UploadPage() {
     const unassignedCount = recentUploads.filter((m) => !m.subjectId).length;
 
     return (
-        <div className="mx-auto max-w-5xl px-4 py-6 md:px-8 md:py-8">
-            {/* Header */}
-            <div className="flex items-start justify-between gap-4">
+        <div className="mx-auto max-w-5xl px-4 pb-6 md:px-8 md:py-8">
+            {/* Mobile sticky top bar matching Expo app */}
+            <div className="sticky top-0 z-20 -mx-4 mb-4 flex items-center justify-between gap-3 border-b border-border bg-surface px-4 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] md:hidden">
+                <div className="flex min-w-0 items-center gap-3">
+                    <Link
+                        href="/dashboard"
+                        aria-label={t("nav.subjects")}
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-ink transition-colors hover:bg-surface-hover"
+                    >
+                        <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                    </Link>
+                    <h1 className="truncate text-lg font-bold tracking-tight text-ink">
+                        {t("upload.pageTitle")}
+                    </h1>
+                </div>
+                <button
+                    type="button"
+                    onClick={() => setShowCaptureSheet(true)}
+                    aria-label={t("upload.addNotes")}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-white shadow-sm transition-colors hover:bg-primary-hover cursor-pointer"
+                >
+                    <Plus className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
+                </button>
+            </div>
+
+            {/* Desktop Header */}
+            <div className="hidden md:flex items-start justify-between gap-4">
                 <div className="min-w-0">
                     <h1 className="text-2xl font-bold tracking-tight text-ink">
                         {t("upload.pageTitle")}
@@ -885,8 +936,8 @@ export default function UploadPage() {
 
             {/* Main Single-Column Workspace */}
             <div className="mt-5 space-y-5">
-                {/* Compact 1-Row Inline Control Bar */}
-                <div className="rounded-xl border border-border bg-surface px-4 py-2.5">
+                {/* Compact 1-Row Inline Control Bar (Desktop only — MobileCaptureSheet handles destination) */}
+                <div className="hidden md:block rounded-xl border border-border bg-surface px-4 py-2.5">
                     <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex min-w-0 flex-1 items-center gap-2.5">
                             <label
@@ -952,29 +1003,33 @@ export default function UploadPage() {
                     )}
                 </div>
 
-                {/* Mobile Capture Actions */}
-                <div className="grid grid-cols-1 gap-2.5 md:hidden">
-                    <Button
-                        type="button"
-                        variant="primary"
-                        size="lg"
-                        onClick={() => cameraInputRef.current?.click()}
-                        className="h-12 w-full text-sm font-semibold"
-                    >
-                        <Camera className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                        {t("upload.takePhoto")}
-                    </Button>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="lg"
-                        onClick={() => fileInputRef.current?.click()}
-                        className="h-11 w-full text-sm"
-                    >
-                        <ImagePlus className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                        {t("upload.chooseFromGallery")}
-                    </Button>
-                </div>
+                {/* Mobile-only empty state when no queue, staged, or recent items exist */}
+                {uploading.length === 0 &&
+                    failed.length === 0 &&
+                    uploadingDocs.length === 0 &&
+                    failedDocs.length === 0 &&
+                    stagedFiles.length === 0 &&
+                    recentUploads.length === 0 && (
+                        <div className="flex md:hidden flex-col items-center justify-center rounded-2xl border border-border bg-surface px-6 py-12 text-center">
+                            <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-primary/15 bg-primary-soft text-primary">
+                                <Camera className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                            </div>
+                            <p className="mt-3 text-sm font-semibold text-ink">
+                                {t("upload.addNotes")}
+                            </p>
+                            <p className="mt-1 text-xs text-ink-secondary">
+                                {t("upload.camera")} / {t("upload.photos")} / {t("upload.files")}
+                            </p>
+                            <Button
+                                type="button"
+                                onClick={() => setShowCaptureSheet(true)}
+                                className="mt-4"
+                            >
+                                <Plus className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+                                {t("upload.addNotes")}
+                            </Button>
+                        </div>
+                    )}
 
                 {/* Desktop Dropzone */}
                 <div
@@ -1473,7 +1528,7 @@ export default function UploadPage() {
                                     return (
                                     <div
                                         key={item.id}
-                                        className="flex flex-col gap-2.5 py-2.5 first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between"
+                                        className="flex flex-row items-center justify-between gap-2.5 py-2.5 first:pt-1 last:pb-1"
                                     >
                                         <button
                                             type="button"
@@ -1542,7 +1597,7 @@ export default function UploadPage() {
                                         </button>
 
                                         {/* Single compact subject select */}
-                                        <div className="relative w-full shrink-0 sm:w-44">
+                                        <div className="relative w-[136px] shrink-0 sm:w-44">
                                             <Select
                                                 aria-label={t("upload.assignSubjectForAria", { title: friendlyTitle })}
                                                 disabled={movingMediaId === item.id}
@@ -1580,6 +1635,12 @@ export default function UploadPage() {
                 }}
                 onRetry={handleRetryRecent}
                 isRetrying={previewMedia ? retryingRecentId === previewMedia.id : false}
+            />
+
+            <MobileCaptureSheet
+                open={showCaptureSheet}
+                onClose={() => setShowCaptureSheet(false)}
+                hideQueueLink
             />
         </div>
     );

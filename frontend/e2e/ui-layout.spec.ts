@@ -1007,8 +1007,8 @@ test.describe('Clean Workspace Canvas — Desktop (1280x800)', () => {
     await expect(page.getByText('Docs: PDF, DOCX, PPTX (max 25 MB)')).toBeVisible();
     await expect(page.getByText(/how background sorting works/i)).toHaveCount(0);
 
-    // Technical image filenames hidden in Recent uploads (fallback to "Lecture photo")
-    await expect(page.getByText('Lecture photo').first()).toBeVisible();
+    // Uncaptioned image filenames & default "Lecture photo" headings stay hidden in Recent uploads
+    await expect(page.getByText('Lecture photo')).toHaveCount(0);
     await expect(page.getByText(/Screenshot 2025-01-07/i)).toHaveCount(0);
 
     const uploadOverflow = await page.evaluate(
@@ -1524,6 +1524,7 @@ test.describe('Clean Workspace Canvas — Mobile PWA (375x812)', () => {
       '/dashboard/studio/review',
       '/dashboard/studio/quizzes/quiz-1',
       '/dashboard/upload',
+      '/dashboard/billing',
       '/dashboard/profile',
     ]) {
       await page.goto(route);
@@ -1533,15 +1534,15 @@ test.describe('Clean Workspace Canvas — Mobile PWA (375x812)', () => {
       );
       expect(noOverflow, `Horizontal overflow detected on ${route}`).toBe(true);
 
-      const isFocusRoute =
-        route.startsWith('/dashboard/studio/guides/') ||
-        route.startsWith('/dashboard/studio/decks/') ||
-        route.startsWith('/dashboard/studio/quizzes/') ||
-        route.startsWith('/dashboard/studio/review');
-      if (isFocusRoute) {
-        await expect(page.getByRole('navigation', { name: 'Mobile navigation' })).toHaveCount(0);
-      } else {
+      const isRootTabRoute =
+        route === '/dashboard' ||
+        route === '/dashboard/chat' ||
+        route === '/dashboard/studio' ||
+        route === '/dashboard/profile';
+      if (isRootTabRoute) {
         await expect(page.getByRole('navigation', { name: 'Mobile navigation' })).toBeVisible();
+      } else {
+        await expect(page.getByRole('navigation', { name: 'Mobile navigation' })).toHaveCount(0);
       }
     }
 
@@ -1591,35 +1592,48 @@ test.describe('Clean Workspace Canvas — Mobile PWA (375x812)', () => {
     await expect(subjectSheet).toBeHidden();
     await expect(page.getByText('Calculus Derivatives Guide')).toBeVisible();
 
-    // Verify Study Guide mobile toolbar places single Study Studio + Delete on top row without an orphan 3rd row
+    // Verify Study Guide mobile single-row header: ← · Read/Edit · Outline · Sources · ⋯
     await page.goto('/dashboard/studio/guides/guide-1');
     await expect(page.getByRole('heading', { level: 1, name: 'Calculus Derivatives Guide' })).toBeVisible();
-    const deleteButtons = page.locator('main').getByRole('button', { name: /^Delete$/i });
-    await expect(deleteButtons).toHaveCount(1);
+    await expect(page.getByRole('tab', { name: /^Read$/i })).toBeVisible();
+    await expect(page.getByRole('tab', { name: /^Edit$/i })).toBeVisible();
+    const moreBtn = page.locator('main').getByRole('button', { name: /Study guide options/i });
+    await expect(moreBtn).toBeVisible();
     const backBox = await page.locator('main').getByRole('link', { name: /Study Studio/i }).boundingBox();
-    const deleteBox = await deleteButtons.first().boundingBox();
+    const moreBox = await moreBtn.boundingBox();
     expect(backBox).not.toBeNull();
-    expect(deleteBox).not.toBeNull();
-    expect(Math.abs(deleteBox!.y - backBox!.y)).toBeLessThanOrEqual(12);
+    expect(moreBox).not.toBeNull();
+    expect(Math.abs(moreBox!.y - backBox!.y)).toBeLessThanOrEqual(12);
+    await moreBtn.click();
+    const guideSheet = page.getByRole('dialog');
+    await expect(guideSheet).toBeVisible();
+    await expect(guideSheet.getByRole('button', { name: /Rename/i })).toBeVisible();
+    await expect(guideSheet.getByRole('button', { name: /Export Markdown/i })).toBeVisible();
+    await expect(guideSheet.getByRole('button', { name: /Export PDF/i })).toBeVisible();
+    await expect(guideSheet.getByRole('button', { name: /^Delete$/i })).toBeVisible();
 
-    // Verify mobile bottom nav and Camera FAB -> BottomSheet on /dashboard
+    // Verify 5-slot QuietStudyTabBar and 3-step MobileCaptureSheet on /dashboard
     await page.goto('/dashboard');
     await expect(page.locator('aside')).toBeHidden();
 
     const bottomNav = page.getByRole('navigation', { name: 'Mobile navigation' });
     await expect(bottomNav).toBeVisible();
     await expect(bottomNav.getByRole('link', { name: /ask ai/i })).toBeVisible();
-    await expect(bottomNav.getByRole('link', { name: /studio/i })).toBeVisible();
     await expect(bottomNav.getByRole('link', { name: /subjects/i })).toBeVisible();
+    await expect(bottomNav.getByRole('link', { name: /studio/i })).toBeVisible();
+    await expect(bottomNav.getByRole('link', { name: /profile/i })).toBeVisible();
 
-    const cameraFab = page.getByRole('button', { name: /take photo or upload/i });
+    const cameraFab = page.getByRole('button', { name: /capture or upload/i });
     await expect(cameraFab).toBeVisible();
     await cameraFab.click();
 
     const sheetDialog = page.getByRole('dialog');
     await expect(sheetDialog).toBeVisible();
-    await expect(sheetDialog.getByText(/take photo/i)).toBeVisible();
-    await expect(sheetDialog.getByText(/choose from library/i)).toBeVisible();
+    await expect(sheetDialog.getByText(/save to/i)).toBeVisible();
+    await expect(sheetDialog.getByRole('button', { name: /^camera$/i })).toBeVisible();
+    await expect(sheetDialog.getByRole('button', { name: /^photos$/i })).toBeVisible();
+    await expect(sheetDialog.getByRole('button', { name: /^files$/i })).toBeVisible();
+    await expect(sheetDialog.getByRole('link', { name: /recent & uploads/i })).toBeVisible();
 
     expect(errors).toEqual([]);
   });

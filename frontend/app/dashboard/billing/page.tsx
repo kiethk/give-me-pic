@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
     AlertCircle,
+    ArrowLeft,
     ArrowRight,
     Check,
     Copy,
@@ -75,6 +76,7 @@ function isSafeHttpsUrl(raw: string | null | undefined): raw is string {
 }
 
 function BillingPageInner() {
+    const router = useRouter();
     const searchParams = useSearchParams();
     const { t, bcp47 } = useI18n();
     const tRef = useRef(t);
@@ -252,6 +254,14 @@ function BillingPageInner() {
         setErrorMessage(null);
     }
 
+    function handleMobileBack() {
+        if (typeof window !== "undefined" && window.history.length > 1) {
+            router.back();
+        } else {
+            router.push("/dashboard/profile");
+        }
+    }
+
     const isPro = summary?.tier === "pro";
     const proExpiresLabel = formatExpiryDate(summary?.expiresAt ?? null, bcp47);
     const isOrderTerminalFailure = order?.status === "cancelled" || order?.status === "expired";
@@ -313,33 +323,73 @@ function BillingPageInner() {
         : [];
 
     return (
-        <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 md:py-10 space-y-6">
-            {/* Header */}
-            <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                    <div className="flex flex-wrap items-center gap-2.5">
-                        <h1 className="text-2xl font-bold tracking-tight text-ink">
-                            {t("billing.managePageTitle")}
-                        </h1>
-                        {summary && (
-                            <Badge variant={isPro ? "pro" : "primary"}>
-                                {isPro ? "PRO" : t("billing.freePlan")}
-                            </Badge>
-                        )}
+        <div className="min-h-full bg-canvas">
+            {/* Sticky Mobile Stack Header */}
+            <header className="md:hidden sticky top-0 z-20 border-b border-border bg-surface pt-[env(safe-area-inset-top)]">
+                <div className="flex min-h-[52px] items-center gap-2 px-2 py-1.5">
+                    <button
+                        type="button"
+                        onClick={handleMobileBack}
+                        aria-label={t("common.back")}
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-ink-secondary transition-colors active:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
+                    >
+                        <ArrowLeft className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                    </button>
+
+                    <span className="min-w-0 flex-1 truncate text-base font-bold tracking-tight text-ink">
+                        {t("billing.title")}
+                    </span>
+
+                    {step !== "select" ? (
+                        <button
+                            type="button"
+                            onClick={handleBackToPlans}
+                            className="shrink-0 rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink active:bg-surface-hover cursor-pointer"
+                        >
+                            {t("billing.changePlan")}
+                        </button>
+                    ) : summary ? (
+                        <Badge variant={isPro ? "pro" : "primary"} className="shrink-0 mr-1.5">
+                            {isPro ? "PRO" : t("billing.freePlan")}
+                        </Badge>
+                    ) : null}
+                </div>
+            </header>
+
+            <div className="mx-auto max-w-4xl px-4 pt-4 pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-6 md:py-10 space-y-5 md:space-y-6">
+                {/* Desktop Header */}
+                <div className="hidden md:flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                            <h1 className="text-2xl font-bold tracking-tight text-ink">
+                                {t("billing.managePageTitle")}
+                            </h1>
+                            {summary && (
+                                <Badge variant={isPro ? "pro" : "primary"}>
+                                    {isPro ? "PRO" : t("billing.freePlan")}
+                                </Badge>
+                            )}
+                        </div>
+                        <p className="mt-1 text-sm text-ink-secondary">
+                            {isPro && proExpiresLabel
+                                ? `${t("billing.activeUntil", { date: proExpiresLabel })}. ${t("billing.proRenewExtendHint")}`
+                                : t("billing.monthlyResetHint")}
+                        </p>
                     </div>
-                    <p className="mt-1 text-sm text-ink-secondary">
-                        {isPro && proExpiresLabel
-                            ? `${t("billing.activeUntil", { date: proExpiresLabel })}. ${t("billing.proRenewExtendHint")}`
-                            : t("billing.monthlyResetHint")}
-                    </p>
+
+                    {step !== "select" && (
+                        <Button type="button" variant="outline" size="sm" onClick={handleBackToPlans}>
+                            {t("billing.changePlan")}
+                        </Button>
+                    )}
                 </div>
 
-                {step !== "select" && (
-                    <Button type="button" variant="outline" size="sm" onClick={handleBackToPlans}>
-                        {t("billing.changePlan")}
-                    </Button>
-                )}
-            </div>
+                {/* Compact Mobile Subtitle */}
+                <p className="md:hidden text-xs leading-relaxed text-ink-secondary">
+                    {isPro && proExpiresLabel
+                        ? `${t("billing.activeUntil", { date: proExpiresLabel })}. ${t("billing.proRenewExtendHint")}`
+                        : t("billing.monthlyResetHint")}
+                </p>
 
             {/* Redirect return banners */}
             {paymentParam === "success" && step === "select" && (
@@ -737,6 +787,7 @@ function BillingPageInner() {
                     </div>
                 </Card>
             )}
+            </div>
         </div>
     );
 }

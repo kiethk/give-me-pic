@@ -678,32 +678,24 @@ export function FlashcardSessionPlayer({
                     </div>
                 )}
 
-                {/* Practice Mode Live Counters Row */}
-                {mode === "practice" && (
-                    <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-warning/30 bg-warning-soft px-3 py-1 text-xs font-medium text-warning">
-                            {t("flashcards.stillLearningCount", { count: learningCount })}
-                        </span>
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success-soft px-3 py-1 text-xs font-medium text-success">
-                            {t("flashcards.knowCount", { count: knownCount })}
-                        </span>
-                    </div>
-                )}
-
-                {/* Utility Strip OUTSIDE .studio-flip-scene (only rendered when status badge or View source exists) */}
-                {((mode === "due" && requeuedIds[currentCard.id]) ||
-                    currentPracticeStatus !== undefined ||
+                {/* Practice Mode Live Counters + View Source on one clean strip */}
+                {(mode === "practice" ||
+                    (mode === "due" && requeuedIds[currentCard.id]) ||
                     currentCard.citation !== null) && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                        <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                            {mode === "practice" && (
+                                <>
+                                    <span className="inline-flex items-center rounded-full border border-warning/30 bg-warning-soft px-2.5 py-1 text-xs font-medium text-warning">
+                                        {t("flashcards.stillLearningCount", { count: learningCount })}
+                                    </span>
+                                    <span className="inline-flex items-center rounded-full border border-success/30 bg-success-soft px-2.5 py-1 text-xs font-medium text-success">
+                                        {t("flashcards.knowCount", { count: knownCount })}
+                                    </span>
+                                </>
+                            )}
                             {mode === "due" && requeuedIds[currentCard.id] && (
                                 <Badge variant="warning">{t("flashcards.reviewAgainBadge")}</Badge>
-                            )}
-                            {currentPracticeStatus === "learning" && (
-                                <Badge variant="warning">{t("flashcards.markedStillLearning")}</Badge>
-                            )}
-                            {currentPracticeStatus === "known" && (
-                                <Badge variant="success">{t("flashcards.markedKnow")}</Badge>
                             )}
                         </div>
 
@@ -712,7 +704,7 @@ export function FlashcardSessionPlayer({
                                 ref={viewSourceBtnRef}
                                 type="button"
                                 onClick={() => setPreviewCitation(currentCard.citation)}
-                                className="ml-auto inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-ink-secondary transition-colors hover:border-primary hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
+                                className="ml-auto inline-flex min-h-[40px] sm:min-h-[34px] items-center gap-1.5 rounded-full sm:rounded-lg border border-border bg-surface px-3 text-xs font-medium text-ink-secondary transition-colors hover:border-primary hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
                             >
                                 <ImageIcon
                                     className="h-3.5 w-3.5 text-primary"
@@ -743,9 +735,6 @@ export function FlashcardSessionPlayer({
                         >
                             <div className="flex w-full items-center justify-between gap-2 text-[11px] text-ink-muted">
                                 <span className="font-medium uppercase tracking-wider">{t("flashcards.promptLabel")}</span>
-                                <span className="font-mono tabular-nums">
-                                    {t("flashcards.cardNumber", { index: currentCard.cardIndex + 1 })}
-                                </span>
                             </div>
 
                             <div
@@ -769,8 +758,9 @@ export function FlashcardSessionPlayer({
                                 </ReactMarkdown>
                             </div>
 
-                            <div className="flex w-full items-center justify-between gap-2 text-[11px] text-ink-muted">
-                                <span>{t("flashcards.clickOrSpaceFlipPrompt")}</span>
+                            <div className="flex w-full items-center justify-center sm:justify-start gap-2 text-[11px] text-ink-muted">
+                                <span className="sm:hidden">{t("flashcards.tapToFlipMobile")}</span>
+                                <span className="hidden sm:inline">{t("flashcards.clickOrSpaceFlipPrompt")}</span>
                             </div>
                         </div>
 
@@ -790,9 +780,6 @@ export function FlashcardSessionPlayer({
                             <div className="flex w-full items-center justify-between gap-2 text-[11px] text-ink-muted">
                                 <span className="font-medium uppercase tracking-wider text-primary">
                                     {t("flashcards.answerLabel")}
-                                </span>
-                                <span className="font-mono tabular-nums">
-                                    {t("flashcards.cardNumber", { index: currentCard.cardIndex + 1 })}
                                 </span>
                             </div>
 
@@ -817,8 +804,9 @@ export function FlashcardSessionPlayer({
                                 </ReactMarkdown>
                             </div>
 
-                            <div className="flex w-full items-center justify-between gap-2 text-[11px] text-ink-muted">
-                                <span>{t("flashcards.clickOrSpaceFlipBack")}</span>
+                            <div className="flex w-full items-center justify-center sm:justify-start gap-2 text-[11px] text-ink-muted">
+                                <span className="sm:hidden">{t("flashcards.tapToFlipBackMobile")}</span>
+                                <span className="hidden sm:inline">{t("flashcards.clickOrSpaceFlipBack")}</span>
                             </div>
                         </div>
                     </div>
@@ -836,7 +824,7 @@ export function FlashcardSessionPlayer({
                                 className="min-h-[44px] min-w-[200px]"
                             >
                                 <span>{t("flashcards.showAnswer")}</span>
-                                <kbd className="rounded bg-white/20 px-1.5 py-0.5 font-mono text-[11px] text-white">
+                                <kbd className="hidden sm:inline rounded bg-white/20 px-1.5 py-0.5 font-mono text-[11px] text-white">
                                     Space
                                 </kbd>
                             </Button>
@@ -902,228 +890,316 @@ export function FlashcardSessionPlayer({
                         </div>
                     )
                 ) : (
-                    <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 pt-1">
-                        {/* Left zone: Shuffle + Restart */}
-                        <div className="order-2 sm:order-1 flex items-center gap-1.5">
-                            <button
-                                type="button"
-                                aria-pressed={isShuffled}
-                                onClick={handleToggleShuffle}
-                                title={
-                                    isShuffled
-                                        ? t("flashcards.shuffleOffTitle")
-                                        : t("flashcards.shuffleTitle")
-                                }
-                                className={`inline-flex min-h-[44px] sm:min-h-[40px] items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
-                                    isShuffled
-                                        ? "border-primary bg-primary-soft text-primary"
-                                        : "border-border-strong bg-surface text-ink-secondary hover:bg-surface-hover hover:text-ink"
-                                }`}
-                            >
-                                <Shuffle
-                                    className="h-3.5 w-3.5 shrink-0"
-                                    strokeWidth={1.75}
-                                    aria-hidden="true"
-                                />
-                                <span>{t("flashcards.shuffle")}</span>
-                            </button>
-
-                            <button
-                                type="button"
-                                aria-label={t("flashcards.restartPracticeAria")}
-                                title={t("flashcards.restart")}
-                                onClick={handlePracticeRestart}
-                                className="inline-flex min-h-[44px] sm:min-h-[40px] items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
-                            >
-                                <RotateCcw
-                                    className="h-3.5 w-3.5 shrink-0"
-                                    strokeWidth={1.75}
-                                    aria-hidden="true"
-                                />
-                                <span className="hidden md:inline">{t("flashcards.restart")}</span>
-                            </button>
-                        </div>
-
-                        {/* Center zone: Previous, Still learning, Know, Next */}
-                        <div className="order-1 w-full sm:w-auto sm:order-2 flex items-center justify-center gap-2">
-                            <button
-                                type="button"
-                                aria-label={t("flashcards.previousCardAria")}
-                                title={t("flashcards.previousCardTitle")}
-                                disabled={currentIndex === 0}
-                                onClick={handlePrevious}
-                                className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-[40px] items-center justify-center rounded-full border border-border-strong bg-surface text-ink transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                            >
-                                <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() => handlePracticeMark("learning")}
-                                className={`inline-flex min-h-[44px] sm:min-h-[40px] items-center gap-1.5 rounded-xl border px-3 sm:px-3.5 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
-                                    currentPracticeStatus === "learning"
-                                        ? "border-warning bg-warning-soft text-warning"
-                                        : "border-warning/35 bg-surface text-warning hover:bg-warning-soft"
-                                }`}
-                            >
-                                <X className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
-                                <span>{t("flashcards.stillLearning")}</span>
-                                <kbd className="hidden sm:inline rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-ink-muted">
-                                    1
-                                </kbd>
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() => handlePracticeMark("known")}
-                                className={`inline-flex min-h-[44px] sm:min-h-[40px] items-center gap-1.5 rounded-xl border px-3 sm:px-3.5 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
-                                    currentPracticeStatus === "known"
-                                        ? "border-success bg-success-soft text-success"
-                                        : "border-success/35 bg-surface text-success hover:bg-success-soft"
-                                }`}
-                            >
-                                <Check className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
-                                <span>{t("flashcards.knowLabel")}</span>
-                                <kbd className="hidden sm:inline rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-ink-muted">
-                                    2
-                                </kbd>
-                            </button>
-
-                            <button
-                                type="button"
-                                aria-label={t("flashcards.nextCardAria")}
-                                title={t("flashcards.nextCardTitle")}
-                                disabled={currentIndex >= orderedCards.length - 1}
-                                onClick={handleNext}
-                                className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-[40px] items-center justify-center rounded-full border border-border-strong bg-surface text-ink transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                            >
-                                <ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                            </button>
-                        </div>
-
-                        {/* Right zone: Fullscreen + Keyboard Shortcuts popover */}
-                        <div className="order-3 flex items-center gap-1.5">
-                            <button
-                                type="button"
-                                aria-pressed={isFullscreen}
-                                aria-label={
-                                    isFullscreen
-                                        ? t("flashcards.exitFullscreen")
-                                        : t("flashcards.enterFullscreen")
-                                }
-                                title={
-                                    isFullscreen
-                                        ? t("flashcards.exitFullscreenTitle")
-                                        : t("flashcards.fullscreenTitle")
-                                }
-                                onClick={() => setIsFullscreen((prev) => !prev)}
-                                className={`inline-flex min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-[40px] items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
-                                    isFullscreen
-                                        ? "border-primary bg-primary-soft text-primary"
-                                        : "border-border-strong bg-surface text-ink-secondary hover:bg-surface-hover hover:text-ink"
-                                }`}
-                            >
-                                {isFullscreen ? (
-                                    <Minimize2
-                                        className="h-4 w-4"
-                                        strokeWidth={1.75}
-                                        aria-hidden="true"
-                                    />
-                                ) : (
-                                    <Maximize2
-                                        className="h-4 w-4"
-                                        strokeWidth={1.75}
-                                        aria-hidden="true"
-                                    />
-                                )}
-                            </button>
-
-                            <div ref={shortcutsWrapperRef} className="relative">
+                    <div className="pt-1">
+                        {/* Mobile Practice Dock: 2 balanced rows, icon-only Shuffle/Restart, no Fullscreen/Shortcuts */}
+                        <div className="sm:hidden space-y-2.5">
+                            <div className="grid grid-cols-2 gap-2.5">
                                 <button
                                     type="button"
-                                    aria-expanded={showShortcuts}
-                                    aria-label={t("flashcards.shortcutsTitle")}
-                                    title={t("flashcards.shortcutsTitle")}
-                                    onClick={() => setShowShortcuts((prev) => !prev)}
-                                    className={`inline-flex min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-[40px] items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
-                                        showShortcuts
+                                    onClick={() => handlePracticeMark("learning")}
+                                    className={`inline-flex h-12 items-center justify-center gap-1.5 rounded-xl border text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
+                                        currentPracticeStatus === "learning"
+                                            ? "border-warning bg-warning-soft text-warning"
+                                            : "border-warning/35 bg-surface text-warning active:bg-warning-soft"
+                                    }`}
+                                >
+                                    <X className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+                                    <span>{t("flashcards.stillLearning")}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => handlePracticeMark("known")}
+                                    className={`inline-flex h-12 items-center justify-center gap-1.5 rounded-xl border text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
+                                        currentPracticeStatus === "known"
+                                            ? "border-success bg-success-soft text-success"
+                                            : "border-success/35 bg-surface text-success active:bg-success-soft"
+                                    }`}
+                                >
+                                    <Check className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+                                    <span>{t("flashcards.knowLabel")}</span>
+                                </button>
+                            </div>
+
+                            <div className="flex items-center justify-between pt-0.5">
+                                <button
+                                    type="button"
+                                    aria-label={t("flashcards.previousCardAria")}
+                                    title={t("flashcards.previousCardTitle")}
+                                    disabled={currentIndex === 0}
+                                    onClick={handlePrevious}
+                                    className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-border-strong bg-surface text-ink transition-colors active:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                                >
+                                    <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                                </button>
+
+                                <div className="flex items-center gap-2">
+                                    <button
+                                        type="button"
+                                        aria-pressed={isShuffled}
+                                        aria-label={t("flashcards.shuffle")}
+                                        title={
+                                            isShuffled
+                                                ? t("flashcards.shuffleOffTitle")
+                                                : t("flashcards.shuffleTitle")
+                                        }
+                                        onClick={handleToggleShuffle}
+                                        className={`inline-flex h-11 w-11 items-center justify-center rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
+                                            isShuffled
+                                                ? "border-primary bg-primary-soft text-primary"
+                                                : "border-border-strong bg-surface text-ink-secondary active:bg-surface-hover"
+                                        }`}
+                                    >
+                                        <Shuffle className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        aria-label={t("flashcards.restartPracticeAria")}
+                                        title={t("flashcards.restart")}
+                                        onClick={handlePracticeRestart}
+                                        className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-border-strong bg-surface text-ink-secondary transition-colors active:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
+                                    >
+                                        <RotateCcw className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                    </button>
+                                </div>
+
+                                <button
+                                    type="button"
+                                    aria-label={t("flashcards.nextCardAria")}
+                                    title={t("flashcards.nextCardTitle")}
+                                    disabled={currentIndex >= orderedCards.length - 1}
+                                    onClick={handleNext}
+                                    className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-border-strong bg-surface text-ink transition-colors active:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                                >
+                                    <ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Desktop Practice Dock: 3-zone layout (Shuffle icon-only with aria-label) */}
+                        <div className="hidden sm:flex items-center justify-between gap-2">
+                            {/* Left zone: Shuffle + Restart */}
+                            <div className="flex items-center gap-1.5">
+                                <button
+                                    type="button"
+                                    aria-pressed={isShuffled}
+                                    aria-label={t("flashcards.shuffle")}
+                                    onClick={handleToggleShuffle}
+                                    title={
+                                        isShuffled
+                                            ? t("flashcards.shuffleOffTitle")
+                                            : t("flashcards.shuffleTitle")
+                                    }
+                                    className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
+                                        isShuffled
                                             ? "border-primary bg-primary-soft text-primary"
                                             : "border-border-strong bg-surface text-ink-secondary hover:bg-surface-hover hover:text-ink"
                                     }`}
                                 >
-                                    <HelpCircle
-                                        className="h-4 w-4"
+                                    <Shuffle
+                                        className="h-4 w-4 shrink-0"
                                         strokeWidth={1.75}
                                         aria-hidden="true"
                                     />
                                 </button>
 
-                                {showShortcuts && (
-                                    <div
-                                        role="region"
+                                <button
+                                    type="button"
+                                    aria-label={t("flashcards.restartPracticeAria")}
+                                    title={t("flashcards.restart")}
+                                    onClick={handlePracticeRestart}
+                                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer"
+                                >
+                                    <RotateCcw
+                                        className="h-3.5 w-3.5 shrink-0"
+                                        strokeWidth={1.75}
+                                        aria-hidden="true"
+                                    />
+                                    <span className="hidden md:inline">{t("flashcards.restart")}</span>
+                                </button>
+                            </div>
+
+                            {/* Center zone: Previous, Still learning, Know, Next */}
+                            <div className="flex items-center justify-center gap-2">
+                                <button
+                                    type="button"
+                                    aria-label={t("flashcards.previousCardAria")}
+                                    title={t("flashcards.previousCardTitle")}
+                                    disabled={currentIndex === 0}
+                                    onClick={handlePrevious}
+                                    className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full border border-border-strong bg-surface text-ink transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                                >
+                                    <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => handlePracticeMark("learning")}
+                                    className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
+                                        currentPracticeStatus === "learning"
+                                            ? "border-warning bg-warning-soft text-warning"
+                                            : "border-warning/35 bg-surface text-warning hover:bg-warning-soft"
+                                    }`}
+                                >
+                                    <X className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+                                    <span>{t("flashcards.stillLearning")}</span>
+                                    <kbd className="rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-ink-muted">
+                                        1
+                                    </kbd>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => handlePracticeMark("known")}
+                                    className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
+                                        currentPracticeStatus === "known"
+                                            ? "border-success bg-success-soft text-success"
+                                            : "border-success/35 bg-surface text-success hover:bg-success-soft"
+                                    }`}
+                                >
+                                    <Check className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+                                    <span>{t("flashcards.knowLabel")}</span>
+                                    <kbd className="rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-ink-muted">
+                                        2
+                                    </kbd>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    aria-label={t("flashcards.nextCardAria")}
+                                    title={t("flashcards.nextCardTitle")}
+                                    disabled={currentIndex >= orderedCards.length - 1}
+                                    onClick={handleNext}
+                                    className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full border border-border-strong bg-surface text-ink transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                                >
+                                    <ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                                </button>
+                            </div>
+
+                            {/* Right zone: Fullscreen + Keyboard Shortcuts popover */}
+                            <div className="flex items-center gap-1.5">
+                                <button
+                                    type="button"
+                                    aria-pressed={isFullscreen}
+                                    aria-label={
+                                        isFullscreen
+                                            ? t("flashcards.exitFullscreen")
+                                            : t("flashcards.enterFullscreen")
+                                    }
+                                    title={
+                                        isFullscreen
+                                            ? t("flashcards.exitFullscreenTitle")
+                                            : t("flashcards.fullscreenTitle")
+                                    }
+                                    onClick={() => setIsFullscreen((prev) => !prev)}
+                                    className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
+                                        isFullscreen
+                                            ? "border-primary bg-primary-soft text-primary"
+                                            : "border-border-strong bg-surface text-ink-secondary hover:bg-surface-hover hover:text-ink"
+                                    }`}
+                                >
+                                    {isFullscreen ? (
+                                        <Minimize2
+                                            className="h-4 w-4"
+                                            strokeWidth={1.75}
+                                            aria-hidden="true"
+                                        />
+                                    ) : (
+                                        <Maximize2
+                                            className="h-4 w-4"
+                                            strokeWidth={1.75}
+                                            aria-hidden="true"
+                                        />
+                                    )}
+                                </button>
+
+                                <div ref={shortcutsWrapperRef} className="relative">
+                                    <button
+                                        type="button"
+                                        aria-expanded={showShortcuts}
                                         aria-label={t("flashcards.shortcutsTitle")}
-                                        className="absolute right-0 bottom-full mb-2 z-30 w-64 rounded-xl border border-border bg-surface p-3.5 shadow-lg"
+                                        title={t("flashcards.shortcutsTitle")}
+                                        onClick={() => setShowShortcuts((prev) => !prev)}
+                                        className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 cursor-pointer ${
+                                            showShortcuts
+                                                ? "border-primary bg-primary-soft text-primary"
+                                                : "border-border-strong bg-surface text-ink-secondary hover:bg-surface-hover hover:text-ink"
+                                        }`}
                                     >
-                                        <div className="mb-2 flex items-center justify-between">
-                                            <span className="text-xs font-semibold text-ink">
-                                                {t("flashcards.shortcutsTitle")}
-                                            </span>
-                                            <button
-                                                type="button"
-                                                aria-label={t("flashcards.closeShortcutsAria")}
-                                                onClick={() => setShowShortcuts(false)}
-                                                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-ink-muted hover:bg-surface-hover hover:text-ink cursor-pointer"
-                                            >
-                                                <X className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
-                                            </button>
+                                        <HelpCircle
+                                            className="h-4 w-4"
+                                            strokeWidth={1.75}
+                                            aria-hidden="true"
+                                        />
+                                    </button>
+
+                                    {showShortcuts && (
+                                        <div
+                                            role="region"
+                                            aria-label={t("flashcards.shortcutsTitle")}
+                                            className="absolute right-0 bottom-full mb-2 z-30 w-64 rounded-xl border border-border bg-surface p-3.5 shadow-lg"
+                                        >
+                                            <div className="mb-2 flex items-center justify-between">
+                                                <span className="text-xs font-semibold text-ink">
+                                                    {t("flashcards.shortcutsTitle")}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    aria-label={t("flashcards.closeShortcutsAria")}
+                                                    onClick={() => setShowShortcuts(false)}
+                                                    className="inline-flex h-6 w-6 items-center justify-center rounded-md text-ink-muted hover:bg-surface-hover hover:text-ink cursor-pointer"
+                                                >
+                                                    <X className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                                                </button>
+                                            </div>
+                                            <dl className="space-y-1.5 text-xs">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <dt className="text-ink-secondary">{t("flashcards.shortcutFlip")}</dt>
+                                                    <dd className="flex items-center gap-1">
+                                                        <kbd className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-ink">
+                                                            Space
+                                                        </kbd>
+                                                        <kbd className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-ink">
+                                                            ↑/↓
+                                                        </kbd>
+                                                    </dd>
+                                                </div>
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <dt className="text-ink-secondary">{t("flashcards.stillLearning")}</dt>
+                                                    <dd>
+                                                        <kbd className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-ink">
+                                                            1
+                                                        </kbd>
+                                                    </dd>
+                                                </div>
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <dt className="text-ink-secondary">{t("flashcards.knowLabel")}</dt>
+                                                    <dd>
+                                                        <kbd className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-ink">
+                                                            2
+                                                        </kbd>
+                                                    </dd>
+                                                </div>
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <dt className="text-ink-secondary">{t("flashcards.shortcutPrevNext")}</dt>
+                                                    <dd>
+                                                        <kbd className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-ink">
+                                                            ←/→
+                                                        </kbd>
+                                                    </dd>
+                                                </div>
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <dt className="text-ink-secondary">{t("flashcards.shortcutCloseExit")}</dt>
+                                                    <dd>
+                                                        <kbd className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-ink">
+                                                            Esc
+                                                        </kbd>
+                                                    </dd>
+                                                </div>
+                                            </dl>
                                         </div>
-                                        <dl className="space-y-1.5 text-xs">
-                                            <div className="flex items-center justify-between gap-2">
-                                                <dt className="text-ink-secondary">{t("flashcards.shortcutFlip")}</dt>
-                                                <dd className="flex items-center gap-1">
-                                                    <kbd className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-ink">
-                                                        Space
-                                                    </kbd>
-                                                    <kbd className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-ink">
-                                                        ↑/↓
-                                                    </kbd>
-                                                </dd>
-                                            </div>
-                                            <div className="flex items-center justify-between gap-2">
-                                                <dt className="text-ink-secondary">{t("flashcards.stillLearning")}</dt>
-                                                <dd>
-                                                    <kbd className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-ink">
-                                                        1
-                                                    </kbd>
-                                                </dd>
-                                            </div>
-                                            <div className="flex items-center justify-between gap-2">
-                                                <dt className="text-ink-secondary">{t("flashcards.knowLabel")}</dt>
-                                                <dd>
-                                                    <kbd className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-ink">
-                                                        2
-                                                    </kbd>
-                                                </dd>
-                                            </div>
-                                            <div className="flex items-center justify-between gap-2">
-                                                <dt className="text-ink-secondary">{t("flashcards.shortcutPrevNext")}</dt>
-                                                <dd>
-                                                    <kbd className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-ink">
-                                                        ←/→
-                                                    </kbd>
-                                                </dd>
-                                            </div>
-                                            <div className="flex items-center justify-between gap-2">
-                                                <dt className="text-ink-secondary">{t("flashcards.shortcutCloseExit")}</dt>
-                                                <dd>
-                                                    <kbd className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-ink">
-                                                        Esc
-                                                    </kbd>
-                                                </dd>
-                                            </div>
-                                        </dl>
-                                    </div>
-                                )}
+                                    )}
+                                </div>
                             </div>
                         </div>
                     </div>

@@ -3,13 +3,28 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, Check, FileText, Globe, KeyRound, Loader2, Sparkles, Trash2, Upload } from "lucide-react";
+import {
+    AlertCircle,
+    Camera,
+    Check,
+    ChevronRight,
+    Crown,
+    FileText,
+    Globe,
+    KeyRound,
+    Loader2,
+    LogOut,
+    Sparkles,
+    Trash2,
+    Upload,
+} from "lucide-react";
 import {
     BillingSummary,
     deleteAccount,
     getBillingOrderStatus,
     getBillingSummary,
     getProfile,
+    logout,
     updatePassword,
     updateProfile,
     uploadAvatar,
@@ -24,7 +39,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
-import type { TranslateFn } from "@/lib/i18n";
+import { SUPPORTED_LOCALES, type TranslateFn } from "@/lib/i18n";
 import { consumePendingUploadFiles } from "@/lib/pending-upload-store";
 import { clearAllUploads } from "@/lib/upload-queue";
 
@@ -82,7 +97,7 @@ function getUsageTextColor(rawPercent: number): string {
 
 export default function ProfilePage() {
     const router = useRouter();
-    const { t, bcp47, syncServerProfile } = useI18n();
+    const { t, bcp47, locale, setLocale, syncError, syncServerProfile } = useI18n();
     const tRef = useRef(t);
     useEffect(() => {
         tRef.current = t;
@@ -155,6 +170,45 @@ export default function ProfilePage() {
     const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
     const [passwordError, setPasswordError] = useState("");
     const [passwordSuccess, setPasswordSuccess] = useState("");
+    const [languageSheetOpen, setLanguageSheetOpen] = useState(false);
+    const [passwordSheetOpen, setPasswordSheetOpen] = useState(false);
+    const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+    const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+    function resetPasswordForm() {
+        setCurrentPassword("");
+        setNewPassword("");
+        setConfirmPassword("");
+        setPasswordError("");
+    }
+
+    function openPasswordSheet() {
+        resetPasswordForm();
+        setPasswordSuccess("");
+        setPasswordSheetOpen(true);
+    }
+
+    function closePasswordSheet() {
+        if (isUpdatingPassword) return;
+        setPasswordSheetOpen(false);
+        resetPasswordForm();
+    }
+
+    async function handleConfirmLogout() {
+        if (isLoggingOut) return;
+        setIsLoggingOut(true);
+        try {
+            syncServerProfile(null);
+            await logout();
+            setLogoutConfirmOpen(false);
+            router.replace("/login");
+        } catch (err) {
+            setLogoutConfirmOpen(false);
+            setError(err instanceof Error ? err.message : t("common.networkError"));
+        } finally {
+            setIsLoggingOut(false);
+        }
+    }
 
     useEffect(() => {
         getProfile()
@@ -348,6 +402,7 @@ export default function ProfilePage() {
                     ? t("profile.passwordSetSuccess")
                     : t("profile.passwordChangedSuccess")
             );
+            setPasswordSheetOpen(false);
         } catch (err) {
             setPasswordError(
                 err instanceof Error ? err.message : t("profile.passwordUpdateFailed")
@@ -374,10 +429,12 @@ export default function ProfilePage() {
 
     const tierLabel = billingSummary?.tier ?? profile.subscriptionTier;
     const expiryLabel = billingSummary ? formatExpiryDate(billingSummary.expiresAt, bcp47) : null;
+    const currentLocaleMeta =
+        SUPPORTED_LOCALES.find((item) => item.code === locale) ?? SUPPORTED_LOCALES[0];
 
     return (
-        <div className="mx-auto max-w-5xl px-4 py-6 md:px-8 md:py-8">
-            <div className="flex items-start justify-between gap-4">
+        <div className="mx-auto max-w-5xl px-4 py-4 md:px-8 md:py-8">
+            <div className="hidden md:flex items-start justify-between gap-4">
                 <div className="min-w-0">
                     <h1 className="text-2xl font-bold tracking-tight text-ink">{t("profile.title")}</h1>
                     <p className="mt-1 text-sm text-ink-secondary">
@@ -395,26 +452,26 @@ export default function ProfilePage() {
             </div>
 
             {error && (
-                <div className="mt-5 flex items-start gap-3 rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger-ink">
+                <div className="mt-0 mb-4 md:mb-0 md:mt-5 flex items-start gap-3 rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger-ink">
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" strokeWidth={1.75} />
                     <span>{error}</span>
                 </div>
             )}
             {successMsg && (
-                <div className="mt-5 flex items-center gap-3 rounded-xl border border-success/25 bg-success-soft px-4 py-3 text-sm text-success">
+                <div className="mt-0 mb-4 md:mb-0 md:mt-5 flex items-center gap-3 rounded-xl border border-success/25 bg-success-soft px-4 py-3 text-sm text-success">
                     <Check className="h-4 w-4 shrink-0" strokeWidth={2} />
                     <span>{successMsg}</span>
                 </div>
             )}
             {paymentNotice && (
-                <div className="mt-5 flex items-start gap-3 rounded-xl border border-warning/30 bg-warning-soft px-4 py-3 text-sm text-warning">
+                <div className="mt-0 mb-4 md:mb-0 md:mt-5 flex items-start gap-3 rounded-xl border border-warning/30 bg-warning-soft px-4 py-3 text-sm text-warning">
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
                     <span>{paymentNotice}</span>
                 </div>
             )}
 
-            <div className="mt-6 grid items-start gap-6 lg:grid-cols-12">
-                <div className="space-y-6 lg:col-span-6">
+            <div className="md:mt-6 grid items-start gap-4 md:gap-6 lg:grid-cols-12">
+                <div className="space-y-4 md:space-y-6 lg:col-span-6">
                     <form onSubmit={handleSave}>
                         <Card className="p-5 md:p-6">
                             <h2 className="text-[15px] font-semibold text-ink">{t("profile.accountInfoTitle")}</h2>
@@ -428,43 +485,62 @@ export default function ProfilePage() {
                                     onClick={() => fileInputRef.current?.click()}
                                     disabled={isUploading}
                                     aria-label={t("profile.uploadAvatarAria")}
-                                    className="group relative h-20 w-20 shrink-0 overflow-hidden rounded-full ring-2 ring-border transition-all hover:ring-primary/40 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 cursor-pointer"
+                                    className="group relative h-20 w-20 shrink-0 rounded-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2"
                                 >
-                                    {previewUrl ? (
-                                        <Image
-                                            src={previewUrl}
-                                            alt={profile.displayName}
-                                            width={80}
-                                            height={80}
-                                            unoptimized
-                                            className="h-full w-full object-cover"
-                                        />
-                                    ) : (
-                                        <div className="flex h-full w-full items-center justify-center bg-primary text-2xl font-bold text-white">
-                                            {profile.displayName?.[0]?.toUpperCase() ?? "U"}
-                                        </div>
-                                    )}
-
-                                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-ink/50 opacity-0 transition-opacity group-hover:opacity-100">
-                                        {isUploading ? (
-                                            <Loader2
-                                                className="h-5 w-5 animate-spin text-white"
-                                                strokeWidth={1.75}
-                                                aria-hidden="true"
+                                    <div className="relative h-full w-full overflow-hidden rounded-full ring-2 ring-border transition-all group-hover:ring-primary/40">
+                                        {previewUrl ? (
+                                            <Image
+                                                src={previewUrl}
+                                                alt={profile.displayName}
+                                                width={80}
+                                                height={80}
+                                                unoptimized
+                                                className="h-full w-full object-cover"
                                             />
                                         ) : (
-                                            <>
-                                                <Upload
-                                                    className="h-4 w-4 text-white"
-                                                    strokeWidth={2}
+                                            <div className="flex h-full w-full items-center justify-center bg-primary text-2xl font-bold text-white">
+                                                {profile.displayName?.[0]?.toUpperCase() ?? "U"}
+                                            </div>
+                                        )}
+
+                                        <div className="hidden md:flex absolute inset-0 flex-col items-center justify-center bg-ink/50 opacity-0 transition-opacity group-hover:opacity-100">
+                                            {isUploading ? (
+                                                <Loader2
+                                                    className="h-5 w-5 animate-spin text-white"
+                                                    strokeWidth={1.75}
                                                     aria-hidden="true"
                                                 />
-                                                <span className="mt-1 text-[10px] font-semibold text-white">
-                                                    {t("profile.uploadShort")}
-                                                </span>
-                                            </>
+                                            ) : (
+                                                <>
+                                                    <Upload
+                                                        className="h-4 w-4 text-white"
+                                                        strokeWidth={2}
+                                                        aria-hidden="true"
+                                                    />
+                                                    <span className="mt-1 text-[10px] font-semibold text-white">
+                                                        {t("profile.uploadShort")}
+                                                    </span>
+                                                </>
+                                            )}
+                                        </div>
+
+                                        {isUploading && (
+                                            <div className="flex md:hidden absolute inset-0 items-center justify-center bg-ink/50">
+                                                <Loader2
+                                                    className="h-5 w-5 animate-spin text-white"
+                                                    strokeWidth={1.75}
+                                                    aria-hidden="true"
+                                                />
+                                            </div>
                                         )}
                                     </div>
+
+                                    <span
+                                        aria-hidden="true"
+                                        className="md:hidden absolute bottom-0 right-0 flex h-6 w-6 items-center justify-center rounded-full border-2 border-surface bg-primary text-white"
+                                    >
+                                        <Camera className="h-3 w-3" strokeWidth={2} />
+                                    </span>
                                 </button>
 
                                 <div className="min-w-0 flex-1">
@@ -564,23 +640,29 @@ export default function ProfilePage() {
                         </Card>
                     </form>
 
-                    <Card className="p-5 md:p-6">
-                        <div className="flex items-start gap-2">
-                            <Globe className="mt-0.5 h-4 w-4 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />
-                            <div className="min-w-0 flex-1">
-                                <h2 className="text-[15px] font-semibold text-ink">
-                                    {t("language.title")}
-                                </h2>
-                                <p className="mt-0.5 text-[13px] text-ink-muted">
-                                    {t("profile.languageHint")}
-                                </p>
+                    {/* Desktop Language Card */}
+                    <div className="hidden md:block">
+                        <Card className="p-5 md:p-6">
+                            <div className="flex items-start gap-2">
+                                <Globe className="mt-0.5 h-4 w-4 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />
+                                <div className="min-w-0 flex-1">
+                                    <h2 className="text-[15px] font-semibold text-ink">
+                                        {t("language.title")}
+                                    </h2>
+                                    <p className="mt-0.5 text-[13px] text-ink-muted">
+                                        {t("profile.languageHint")}
+                                    </p>
+                                </div>
                             </div>
-                        </div>
-                        <div className="mt-4">
-                            <LanguageSelect id="profile-language-select" showSyncError={false} />
-                        </div>
-                    </Card>
-                    <Card className="p-5 md:p-6">
+                            <div className="mt-4">
+                                <LanguageSelect id="profile-language-select" showSyncError={false} />
+                            </div>
+                        </Card>
+                    </div>
+
+                    {/* Desktop Password Card */}
+                    <div className="hidden md:block">
+                        <Card className="p-5 md:p-6">
                         <div className="flex flex-wrap items-start justify-between gap-2">
                             <div>
                                 <div className="flex items-center gap-2">
@@ -694,44 +776,52 @@ export default function ProfilePage() {
                             </div>
                         </form>
                     </Card>
+                    </div>
                 </div>
 
-                <div className="lg:col-span-6">
+                <div className="space-y-4 md:space-y-6 lg:col-span-6">
                     <Card className="p-5 md:p-6 space-y-5">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div>
-                                <div className="flex items-center gap-2">
-                                    <h2 className="text-[15px] font-semibold text-ink">
-                                        {t("profile.billingTitle")}
-                                    </h2>
-                                    {billingSummary && (
-                                        <Badge
-                                            variant={
-                                                billingSummary.tier === "pro" ? "pro" : "primary"
-                                            }
-                                        >
-                                            {formatPlanLabel(billingSummary, t)}
-                                        </Badge>
-                                    )}
+                        <div className="flex items-start justify-between gap-3">
+                            <div className="flex min-w-0 items-start gap-3">
+                                <div className="flex md:hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
+                                    <Crown className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
                                 </div>
-                                <p className="mt-0.5 text-[13px] text-ink-muted">
-                                    {billingSummary?.tier === "pro" && expiryLabel
-                                        ? t("billing.activeUntil", { date: expiryLabel })
-                                        : t("billing.monthlyResetHint")}
-                                </p>
+                                <div className="min-w-0">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <h2 className="text-[15px] font-semibold text-ink">
+                                            {t("profile.billingTitle")}
+                                        </h2>
+                                        {billingSummary && (
+                                            <Badge
+                                                variant={
+                                                    billingSummary.tier === "pro" ? "pro" : "primary"
+                                                }
+                                            >
+                                                {formatPlanLabel(billingSummary, t)}
+                                            </Badge>
+                                        )}
+                                    </div>
+                                    <p className="mt-0.5 text-[13px] text-ink-muted">
+                                        {billingSummary?.tier === "pro" && expiryLabel
+                                            ? t("billing.activeUntil", { date: expiryLabel })
+                                            : t("billing.monthlyResetHint")}
+                                    </p>
+                                </div>
                             </div>
 
-                            <Button
-                                type="button"
-                                variant="primary"
-                                size="sm"
-                                onClick={() => router.push("/dashboard/billing")}
-                            >
-                                <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-                                {billingSummary?.tier === "pro"
-                                    ? t("billing.renewExtendPro")
-                                    : t("profile.upgradeToPro")}
-                            </Button>
+                            <div className="hidden md:block shrink-0">
+                                <Button
+                                    type="button"
+                                    variant="primary"
+                                    size="sm"
+                                    onClick={() => router.push("/dashboard/billing")}
+                                >
+                                    <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                    {billingSummary?.tier === "pro"
+                                        ? t("billing.renewExtendPro")
+                                        : t("profile.upgradeToPro")}
+                                </Button>
+                            </div>
                         </div>
 
                         {billingSummary ? (
@@ -824,39 +914,148 @@ export default function ProfilePage() {
                             </div>
                         )}
 
-                        <p className="text-xs leading-relaxed text-ink-muted">
+                        <p className="hidden md:block text-xs leading-relaxed text-ink-muted">
                             {billingSummary?.tier === "pro"
                                 ? t("profile.proFooterNote")
                                 : t("profile.freeFooterNote")}
                         </p>
+
+                        <div className="md:hidden">
+                            <Button
+                                type="button"
+                                variant="primary"
+                                size="md"
+                                onClick={() => router.push("/dashboard/billing")}
+                                className="w-full"
+                            >
+                                <Crown className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                                {billingSummary?.tier === "pro"
+                                    ? t("billing.renewExtendPro")
+                                    : t("profile.upgradeToPro")}
+                            </Button>
+                        </div>
                     </Card>
 
-                    <Card className="p-5 md:p-6 space-y-3">
-                        <div className="flex items-start gap-2.5">
-                            <FileText className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
-                            <div>
-                                <h2 className="text-[15px] font-semibold text-ink">
-                                    {t("profile.legalSectionTitle")}
-                                </h2>
-                                <p className="mt-0.5 text-[13px] text-ink-muted">
-                                    {t("profile.legalSectionSubtitle")}
-                                </p>
+                    {/* Mobile Grouped Settings Rows (Language + Password) */}
+                    <div className="md:hidden space-y-3">
+                        <Card className="overflow-hidden">
+                            <button
+                                type="button"
+                                onClick={() => setLanguageSheetOpen(true)}
+                                className="flex w-full min-h-[56px] items-center gap-3 px-4 py-3 text-left transition-colors active:bg-surface-hover cursor-pointer"
+                            >
+                                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
+                                    <Globe className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+                                </span>
+                                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">
+                                    {t("language.label")}
+                                </span>
+                                <span className="max-w-[120px] truncate text-xs font-medium text-ink-muted">
+                                    {currentLocaleMeta.nativeLabel}
+                                </span>
+                                <ChevronRight className="h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                            </button>
+                            {syncError && (
+                                <div role="status" className="flex items-center gap-2 border-t border-warning/20 bg-warning-soft px-4 py-2 text-xs text-warning">
+                                    <AlertCircle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                    <span className="truncate">{syncError}</span>
+                                </div>
+                            )}
+                        </Card>
+
+                        {passwordSuccess && (
+                            <div className="flex items-center gap-2.5 rounded-xl border border-success/25 bg-success-soft px-4 py-3 text-xs text-success">
+                                <Check className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+                                <span>{passwordSuccess}</span>
                             </div>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                            <Link
-                                href="/terms"
-                                className="inline-flex min-h-[38px] items-center rounded-lg border border-border bg-surface px-3.5 text-xs font-semibold text-ink transition-colors hover:bg-surface-hover"
+                        )}
+
+                        <Card className="overflow-hidden">
+                            <button
+                                type="button"
+                                onClick={openPasswordSheet}
+                                className="flex w-full min-h-[56px] items-center gap-3 px-4 py-3 text-left transition-colors active:bg-surface-hover cursor-pointer"
                             >
+                                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
+                                    <KeyRound className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+                                </span>
+                                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">
+                                    {profile.hasPassword
+                                        ? t("profile.changePassword")
+                                        : t("profile.setPassword")}
+                                </span>
+                                {!profile.hasPassword && (
+                                    <Badge variant="primary" className="shrink-0">
+                                        {t("profile.googleSignInBadge")}
+                                    </Badge>
+                                )}
+                                <ChevronRight className="h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                            </button>
+                        </Card>
+                    </div>
+
+                    {/* Desktop Legal Card */}
+                    <div className="hidden md:block">
+                        <Card className="p-5 md:p-6 space-y-3">
+                            <div className="flex items-start gap-2.5">
+                                <FileText className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                                <div>
+                                    <h2 className="text-[15px] font-semibold text-ink">
+                                        {t("profile.legalSectionTitle")}
+                                    </h2>
+                                    <p className="mt-0.5 text-[13px] text-ink-muted">
+                                        {t("profile.legalSectionSubtitle")}
+                                    </p>
+                                </div>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                                <Link
+                                    href="/terms"
+                                    className="inline-flex min-h-[38px] items-center rounded-lg border border-border bg-surface px-3.5 text-xs font-semibold text-ink transition-colors hover:bg-surface-hover"
+                                >
+                                    {t("legal.termsTitle")}
+                                </Link>
+                                <Link
+                                    href="/privacy"
+                                    className="inline-flex min-h-[38px] items-center rounded-lg border border-border bg-surface px-3.5 text-xs font-semibold text-ink transition-colors hover:bg-surface-hover"
+                                >
+                                    {t("legal.privacyTitle")}
+                                </Link>
+                            </div>
+                        </Card>
+                    </div>
+
+                    {/* Mobile Grouped Legal Card */}
+                    <Card className="md:hidden overflow-hidden divide-y divide-border">
+                        <div className="px-4 pt-4 pb-2">
+                            <p className="text-[15px] font-semibold text-ink">
+                                {t("profile.legalSectionTitle")}
+                            </p>
+                        </div>
+                        <Link
+                            href="/terms"
+                            className="flex min-h-[52px] items-center gap-3 px-4 py-2.5 transition-colors active:bg-surface-hover"
+                        >
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
+                                <FileText className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+                            </span>
+                            <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">
                                 {t("legal.termsTitle")}
-                            </Link>
-                            <Link
-                                href="/privacy"
-                                className="inline-flex min-h-[38px] items-center rounded-lg border border-border bg-surface px-3.5 text-xs font-semibold text-ink transition-colors hover:bg-surface-hover"
-                            >
+                            </span>
+                            <ChevronRight className="h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                        </Link>
+                        <Link
+                            href="/privacy"
+                            className="flex min-h-[52px] items-center gap-3 px-4 py-2.5 transition-colors active:bg-surface-hover"
+                        >
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
+                                <FileText className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+                            </span>
+                            <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">
                                 {t("legal.privacyTitle")}
-                            </Link>
-                        </div>
+                            </span>
+                            <ChevronRight className="h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                        </Link>
                     </Card>
 
                     <Card className="border-danger/30 bg-danger-soft/20 p-5 md:p-6 space-y-3">
@@ -871,7 +1070,7 @@ export default function ProfilePage() {
                         <Button
                             type="button"
                             variant="outline"
-                            className="border-danger/40 text-danger hover:bg-danger-soft"
+                            className="w-full md:w-auto border-danger/40 text-danger hover:bg-danger-soft"
                             onClick={() => {
                                 setDeleteConfirmText("");
                                 setDeletePassword("");
@@ -884,6 +1083,16 @@ export default function ProfilePage() {
                             {t("profile.deleteAccountButton")}
                         </Button>
                     </Card>
+
+                    {/* Mobile Full-Width Sign Out Button */}
+                    <button
+                        type="button"
+                        onClick={() => setLogoutConfirmOpen(true)}
+                        className="md:hidden flex w-full min-h-[48px] items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-ink transition-colors active:bg-surface-hover cursor-pointer"
+                    >
+                        <LogOut className="h-4 w-4 text-ink-secondary" strokeWidth={1.75} aria-hidden="true" />
+                        <span>{t("nav.logOut")}</span>
+                    </button>
                 </div>
             </div>
 
@@ -979,6 +1188,177 @@ export default function ProfilePage() {
                             onClick={handleDeleteAccount}
                         >
                             {t("profile.deleteAccountButton")}
+                        </Button>
+                    </div>
+                </div>
+            </BottomSheet>
+
+            {/* Mobile Language Picker Sheet */}
+            <BottomSheet
+                open={languageSheetOpen}
+                onClose={() => setLanguageSheetOpen(false)}
+                title={t("language.label")}
+            >
+                <div className="px-4 pb-6 pt-1 space-y-1.5">
+                    {SUPPORTED_LOCALES.map((item) => {
+                        const isSelected = locale === item.code;
+                        return (
+                            <button
+                                key={item.code}
+                                type="button"
+                                onClick={() => {
+                                    void setLocale(item.code);
+                                    setLanguageSheetOpen(false);
+                                }}
+                                className={`flex w-full min-h-[48px] items-center justify-between gap-3 rounded-xl px-3.5 text-left transition-colors cursor-pointer ${
+                                    isSelected
+                                        ? "bg-primary-soft text-primary font-semibold"
+                                        : "text-ink hover:bg-surface-hover active:bg-surface-subtle font-medium"
+                                }`}
+                            >
+                                <span className="text-sm">{item.nativeLabel}</span>
+                                {isSelected && (
+                                    <Check className="h-4 w-4 shrink-0 text-primary" strokeWidth={2} aria-hidden="true" />
+                                )}
+                            </button>
+                        );
+                    })}
+                </div>
+            </BottomSheet>
+
+            {/* Mobile Set / Change Password Sheet */}
+            <BottomSheet
+                open={passwordSheetOpen}
+                onClose={closePasswordSheet}
+                title={profile.hasPassword ? t("profile.changePassword") : t("profile.setPassword")}
+            >
+                <form onSubmit={handlePasswordSubmit} className="space-y-4 px-5 pb-6 pt-2">
+                    {passwordError && (
+                        <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-xs text-danger-ink">
+                            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" strokeWidth={1.75} aria-hidden="true" />
+                            <span>{passwordError}</span>
+                        </div>
+                    )}
+
+                    {profile.hasPassword && (
+                        <div>
+                            <label
+                                htmlFor="mobile-current-password"
+                                className="block text-sm font-medium text-ink-secondary"
+                            >
+                                {t("profile.currentPassword")}
+                            </label>
+                            <Input
+                                id="mobile-current-password"
+                                type="password"
+                                required
+                                value={currentPassword}
+                                onChange={(e) => setCurrentPassword(e.target.value)}
+                                className="mt-1.5"
+                                placeholder={t("profile.currentPasswordPlaceholder")}
+                                autoComplete="current-password"
+                            />
+                        </div>
+                    )}
+
+                    <div>
+                        <label
+                            htmlFor="mobile-new-password"
+                            className="block text-sm font-medium text-ink-secondary"
+                        >
+                            {t("profile.newPassword")}
+                        </label>
+                        <Input
+                            id="mobile-new-password"
+                            type="password"
+                            required
+                            minLength={8}
+                            value={newPassword}
+                            onChange={(e) => setNewPassword(e.target.value)}
+                            className="mt-1.5"
+                            placeholder={t("profile.newPasswordPlaceholder")}
+                            autoComplete="new-password"
+                        />
+                    </div>
+
+                    <div>
+                        <label
+                            htmlFor="mobile-confirm-password"
+                            className="block text-sm font-medium text-ink-secondary"
+                        >
+                            {t("profile.confirmNewPassword")}
+                        </label>
+                        <Input
+                            id="mobile-confirm-password"
+                            type="password"
+                            required
+                            minLength={8}
+                            value={confirmPassword}
+                            onChange={(e) => setConfirmPassword(e.target.value)}
+                            className="mt-1.5"
+                            placeholder={t("profile.confirmPasswordPlaceholder")}
+                            autoComplete="new-password"
+                        />
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2 pt-1">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isUpdatingPassword}
+                            onClick={closePasswordSheet}
+                        >
+                            {t("common.cancel")}
+                        </Button>
+                        <Button
+                            type="submit"
+                            variant="primary"
+                            size="sm"
+                            loading={isUpdatingPassword}
+                            disabled={isUpdatingPassword || !newPassword || !confirmPassword}
+                        >
+                            {isUpdatingPassword
+                                ? t("common.saving")
+                                : profile.hasPassword
+                                ? t("profile.changePassword")
+                                : t("profile.setPassword")}
+                        </Button>
+                    </div>
+                </form>
+            </BottomSheet>
+
+            {/* Mobile Sign Out Confirmation Sheet */}
+            <BottomSheet
+                open={logoutConfirmOpen}
+                onClose={() => {
+                    if (!isLoggingOut) setLogoutConfirmOpen(false);
+                }}
+                title={t("profile.signOutConfirmTitle")}
+            >
+                <div className="space-y-4 px-5 pb-6 pt-1">
+                    <p className="text-sm text-ink-secondary">
+                        {t("profile.signOutConfirmBody")}
+                    </p>
+                    <div className="flex items-center justify-end gap-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isLoggingOut}
+                            onClick={() => setLogoutConfirmOpen(false)}
+                        >
+                            {t("common.cancel")}
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="danger"
+                            size="sm"
+                            loading={isLoggingOut}
+                            disabled={isLoggingOut}
+                            onClick={() => void handleConfirmLogout()}
+                        >
+                            {t("nav.logOut")}
                         </Button>
                     </div>
                 </div>
