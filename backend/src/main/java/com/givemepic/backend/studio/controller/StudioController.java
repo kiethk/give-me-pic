@@ -11,6 +11,7 @@ import com.givemepic.backend.studio.dto.ReviewFlashcardRequest;
 import com.givemepic.backend.studio.dto.StudioOverviewResponse;
 import com.givemepic.backend.studio.dto.StudyGuideResponse;
 import com.givemepic.backend.studio.dto.SubmitQuizAttemptRequest;
+import com.givemepic.backend.studio.dto.UpdateStudioTitleRequest;
 import com.givemepic.backend.studio.dto.UpdateStudyGuideRequest;
 import com.givemepic.backend.studio.service.FlashcardReviewService;
 import com.givemepic.backend.studio.service.StudioService;
@@ -117,6 +118,14 @@ public class StudioController {
         return ResponseEntity.ok(flashcardReviewService.review(userId, cardId, request.rating()));
     }
 
+    @PatchMapping("/decks/{id}")
+    public ResponseEntity<FlashcardDeckDetailResponse> updateDeck(
+            @AuthenticationPrincipal UUID userId,
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateStudioTitleRequest request) {
+        return ResponseEntity.ok(studioService.updateDeck(userId, id, request));
+    }
+
     @DeleteMapping("/decks/{id}")
     public ResponseEntity<Void> deleteDeck(
             @AuthenticationPrincipal UUID userId,
@@ -149,6 +158,14 @@ public class StudioController {
             @Valid @RequestBody SubmitQuizAttemptRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(studioService.submitQuizAttempt(userId, id, request));
+    }
+
+    @PatchMapping("/quizzes/{id}")
+    public ResponseEntity<QuizDetailResponse> updateQuiz(
+            @AuthenticationPrincipal UUID userId,
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateStudioTitleRequest request) {
+        return ResponseEntity.ok(studioService.updateQuiz(userId, id, request));
     }
 
     @DeleteMapping("/quizzes/{id}")

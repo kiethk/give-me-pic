@@ -20,6 +20,7 @@ import com.givemepic.backend.studio.dto.StudioOverviewResponse;
 import com.givemepic.backend.studio.dto.StudyGuideResponse;
 import com.givemepic.backend.studio.dto.StudyGuideSummary;
 import com.givemepic.backend.studio.dto.SubmitQuizAttemptRequest;
+import com.givemepic.backend.studio.dto.UpdateStudioTitleRequest;
 import com.givemepic.backend.studio.dto.UpdateStudyGuideRequest;
 import com.givemepic.backend.studio.entity.Flashcard;
 import com.givemepic.backend.studio.entity.FlashcardDeck;
@@ -298,6 +299,28 @@ public class StudioService {
     }
 
     @Transactional
+    public FlashcardDeckDetailResponse updateDeck(UUID userId, UUID deckId, UpdateStudioTitleRequest request) {
+        if (request == null || request.title() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Title must not be blank");
+        }
+        FlashcardDeck deck = flashcardDeckRepository.findByIdAndUserId(deckId, userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Flashcard deck not found"));
+        if (STATUS_GENERATING.equals(deck.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot rename flashcard deck while generation is in progress");
+        }
+        String trimmedTitle = request.title().trim();
+        if (trimmedTitle.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Title must not be blank");
+        }
+        if (DANGEROUS_HTML_OR_URI_PATTERN.matcher(trimmedTitle).find()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Title contains disallowed markup");
+        }
+        deck.setTitle(trimmedTitle);
+        FlashcardDeck saved = flashcardDeckRepository.save(deck);
+        return getDeck(userId, saved.getId());
+    }
+
+    @Transactional
     public void deleteDeck(UUID userId, UUID deckId) {
         FlashcardDeck deck = flashcardDeckRepository.findByIdAndUserId(deckId, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Flashcard deck not found"));
@@ -444,6 +467,28 @@ public class StudioService {
                 .build());
 
         return toQuizAttemptResponse(attempt);
+    }
+
+    @Transactional
+    public QuizDetailResponse updateQuiz(UUID userId, UUID quizId, UpdateStudioTitleRequest request) {
+        if (request == null || request.title() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Title must not be blank");
+        }
+        Quiz quiz = quizRepository.findByIdAndUserId(quizId, userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Quiz not found"));
+        if (STATUS_GENERATING.equals(quiz.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot rename quiz while generation is in progress");
+        }
+        String trimmedTitle = request.title().trim();
+        if (trimmedTitle.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Title must not be blank");
+        }
+        if (DANGEROUS_HTML_OR_URI_PATTERN.matcher(trimmedTitle).find()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Title contains disallowed markup");
+        }
+        quiz.setTitle(trimmedTitle);
+        Quiz saved = quizRepository.save(quiz);
+        return getQuiz(userId, saved.getId());
     }
 
     @Transactional

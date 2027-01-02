@@ -615,6 +615,100 @@ class StudioControllerIntegrationTests {
         jdbcTemplate.update("UPDATE flashcard_decks SET status = 'ready' WHERE id = ?", deckId);
     }
 
+    @Test
+    void renameDeckAndQuizEnforcesValidationGeneratingConflictAndOwnership() throws Exception {
+        AuthUser owner = registerUser("studio-rename-owner");
+        AuthUser other = registerUser("studio-rename-other");
+        Subject subject = createSubject(owner.userId(), "Operating Systems", false);
+
+        FlashcardDeck readyDeck = flashcardDeckRepository.save(FlashcardDeck.builder()
+                .userId(owner.userId())
+                .subjectId(subject.getId())
+                .title("Old Deck")
+                .sourceMediaIds(List.of())
+                .quotaYearMonth("2027-01")
+                .status("ready")
+                .build());
+        FlashcardDeck generatingDeck = flashcardDeckRepository.save(FlashcardDeck.builder()
+                .userId(owner.userId())
+                .subjectId(subject.getId())
+                .title("Gen Deck")
+                .sourceMediaIds(List.of())
+                .quotaYearMonth("2027-01")
+                .status("generating")
+                .build());
+        Quiz readyQuiz = quizRepository.save(Quiz.builder()
+                .userId(owner.userId())
+                .subjectId(subject.getId())
+                .title("Old Quiz")
+                .sourceMediaIds(List.of())
+                .quotaYearMonth("2027-01")
+                .status("ready")
+                .build());
+        Quiz generatingQuiz = quizRepository.save(Quiz.builder()
+                .userId(owner.userId())
+                .subjectId(subject.getId())
+                .title("Gen Quiz")
+                .sourceMediaIds(List.of())
+                .quotaYearMonth("2027-01")
+                .status("generating")
+                .build());
+
+        // Owner rename succeeds
+        mockMvc.perform(patch("/api/studio/decks/" + readyDeck.getId())
+                        .cookie(owner.cookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"  Renamed Deck  \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Renamed Deck"));
+
+        mockMvc.perform(patch("/api/studio/quizzes/" + readyQuiz.getId())
+                        .cookie(owner.cookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"  Renamed Quiz  \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Renamed Quiz"));
+
+        // Blank & XSS markup rejected
+        mockMvc.perform(patch("/api/studio/decks/" + readyDeck.getId())
+                        .cookie(owner.cookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"   \"}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(patch("/api/studio/quizzes/" + readyQuiz.getId())
+                        .cookie(owner.cookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"<script>alert(1)</script>\"}"))
+                .andExpect(status().isBadRequest());
+
+        // Generating conflict
+        mockMvc.perform(patch("/api/studio/decks/" + generatingDeck.getId())
+                        .cookie(owner.cookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"New\"}"))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(patch("/api/studio/quizzes/" + generatingQuiz.getId())
+                        .cookie(owner.cookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"New\"}"))
+                .andExpect(status().isConflict());
+
+        // Non-owner blocked with 404
+        mockMvc.perform(patch("/api/studio/decks/" + readyDeck.getId())
+                        .cookie(other.cookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Hacked\"}"))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(patch("/api/studio/quizzes/" + readyQuiz.getId())
+                        .cookie(other.cookie())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Hacked\"}"))
+                .andExpect(status().isNotFound());
+    }
+
     private Subject createSubject(UUID userId, String name, boolean archived) {
         return subjectRepository.save(Subject.builder()
                 .userId(userId)
